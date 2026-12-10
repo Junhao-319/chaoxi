@@ -1,0 +1,8 @@
+release/
+.env
+.env.*
+*.keystore
+*.jks
+*.db
+*.log
+local.properties

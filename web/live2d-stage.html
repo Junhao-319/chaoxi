@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="stage-assets/">
+  <title>大肥鱼 · Live2D</title>
+  <style>
+    html,body,#stage,#avatar { width:100%; height:100%; margin:0; overflow:hidden }
+    #stage { position:relative; background:
+      radial-gradient(ellipse at 48% 35%, #40627866, transparent 48%),
+      radial-gradient(ellipse at 50% 100%, #19423677, transparent 48%),
+      linear-gradient(165deg,#142c43,#0c1520 67%); }
+    #stage::before { content:""; position:absolute; inset:12% 8% 16%; border-radius:50%;
+      background:radial-gradient(ellipse,#819dc719,transparent 67%);
+      border:1px solid #7aaab532; transform:rotate(-20deg) scaleX(.76); pointer-events:none; }
+    #stage::after { content:""; position:absolute; inset:0; pointer-events:none;
+      background:linear-gradient(0deg,#0b1723 1%,transparent 18%); }
+    #avatar { position:absolute; inset:0 }
+    canvas { display:block }
+  </style>
+  <link rel="modulepreload" href="avatar.mjs">
+  <link rel="preload" href="model/deepseek/大肥鱼.moc3" as="fetch" crossorigin>
+  <script>
+    window.stageManifest = fetch('model/Model.model3.json').then(async response => {
+      if (!response.ok) throw new Error('Live2D 模型清单读取失败');
+      return {...await response.json(), url:response.url};
+    });
+    window.stageManifest.catch(() => {});
+  </script>
+  <script defer src="original/vendor/live2dcubismcore.min.js"></script>
+  <script defer src="original/vendor/pixi.min.js"></script>
+  <script defer src="original/vendor/live2d.min.js"></script>
+</head>
+<body>
+  <div id="stage" class="character-stage"><div id="avatar" aria-label="大肥鱼"></div></div>
+  <script type="module">
+    import { Avatar } from './avatar.mjs';
+    import { fresh } from './engine.mjs';
+
+    const state = fresh();
+    const stage = document.getElementById('stage');
+    // Standalone voice audio stays muted. Dance clips keep their original track.
+    new MutationObserver(() => {
+      stage.querySelectorAll('audio').forEach(media => {
+        media.muted = true;
+        media.volume = 0;
+      });
+    }).observe(stage, {childList:true,subtree:true});
+    let switchingDance = false;
+    let last = -Infinity;
+    let danceIndex = 0, manualUntil = 0, manualSequence = 0;
+    const dances = [
+      ['halloween','万圣节舞蹈'],['wuming','无名小舞蹈'],['bixin','比心小舞蹈'],
+      ['sway','左右摇'],['beat','律动']
+    ];
+    const emit = (type, data={}) => parent.postMessage({type,...data},location.origin);
+    const avatar = new Avatar(document.getElementById('avatar'), () => state, () => {});
+    window.PhysioStudio = { avatar };
+    avatar.warmupInteractAssets = () => {};
+    avatar.mount(window.stageManifest).then(() => {
+      if (avatar.app.ticker) avatar.app.ticker.maxFPS = 30;
+      document.body.dataset.live2d = 'ready';
+      window.PhysioStudio.readyAt = performance.now();
+      emit('chaoxi-ready');
+      const catalog = avatar.catalog();
+      window.PhysioStudio.catalog = {type:'chaoxi-catalog',dances,motions:catalog.motions,expressions:catalog.expressions};
+      emit('chaoxi-catalog',window.PhysioStudio.catalog);
+    }).catch(error => {
+      document.body.dataset.live2d = 'error';
+      console.warn('Live2D', error);
+      parent.postMessage({type:'chaoxi-unavailable'}, location.origin);
+    });
+
+    let pendingReaction = null;
+    let reactionTimer = 0;
+    function queueReaction(data) {
+      pendingReaction = {data, until:performance.now()+3200};
+      if (!reactionTimer) tryReaction();
+    }
+    function tryReaction() {
+      reactionTimer = 0;
+      const item = pendingReaction;
+      if (!item || performance.now() > item.until) { pendingReaction = null; return; }
+      if (switchingDance || avatar.dancing || avatar.motionBusy || avatar.pointerPhase !== 'idle' ||
+          avatar.pet?.active || avatar.pet?.resetAt || performance.now() < manualUntil ||
+          performance.now() - last < 7000) {
+        reactionTimer = setTimeout(tryReaction,110);
+        return;
+      }
+      pendingReaction = null;
+      last = performance.now();
+      const data = item.data;
+      if (data.name) {
+        avatar.setExpression(data.name);
+        avatar.expressionHold = {key:data.name,until:performance.now()+3500};
+      }
+      if (data.group && ['Talk','Emotion'].includes(data.group)) {
+        void avatar.playMotion(data.group, Number(data.index) || 0, {loop:false, priority:3});
+      }
+    }
+
+    window.addEventListener('message', event => {
+      if (event.source !== parent || event.origin !== location.origin || !avatar.ready) return;
+      const data = event.data;
+      if (!data || data.type !== 'chaoxi') return;
+      if (data.kind === 'physio') {
+        Object.assign(state.needs,data.state.needs);
+        Object.assign(state.cycle,data.state.cycle);
+        state.energy=data.state.energy;
+        state.motion=data.state.motion??1;
+        return;
+      }
+      if (data.kind === 'dance') {
+        if (switchingDance) return;
+        if (data.style && data.style !== 'stop' && !dances.some(([key]) => key === data.style)) return;
+        avatar.releaseStagePointer?.();
+        switchingDance = true;
+        const toggle = async () => {
+          try {
+            ++manualSequence;
+            const stop = data.style === 'stop' || (!data.style && avatar.dancing);
+            if (avatar.dancing) avatar.stopDance();
+            if (!stop) {
+              const style = data.style || ((danceIndex++ % 2) ? 'beat' : 'sway');
+              if (!(await avatar.dance(style))) emit('chaoxi-action-error',{message:'这支舞没有播放成功'});
+            }
+          } finally {
+            switchingDance = false;
+            emit('chaoxi-dance',{playing:!!avatar.dancing});
+          }
+        };
+        void toggle();
+        return;
+      }
+      if (data.kind === 'manual') {
+        const executeManual = async () => {
+          if (switchingDance) {
+            emit('chaoxi-action-error',{message:'舞蹈正在加载，请稍后再试'});
+            return;
+          }
+          const catalog = avatar.catalog();
+          const sequence = ++manualSequence;
+          avatar.releaseStagePointer?.();
+          if (avatar.dancing) { avatar.stopDance(); emit('chaoxi-dance',{playing:false}); }
+          manualUntil = performance.now()+(data.name?4200:2500);
+          const clip = catalog.motions[data.group]?.find(entry => entry.index === data.index);
+          let ok = false;
+          if (data.command === 'stop' || clip?.group === 'Idle') {
+            ok = await avatar.toIdle();
+          } else if (data.name && catalog.expressions.some(entry => entry.name === data.name)) {
+            ok = await avatar.previewExpression(data.name);
+          } else if (clip) {
+            ok = await avatar.playMotion(clip.group,clip.index,{loop:false,priority:3,replace:true});
+          }
+          if (sequence !== manualSequence) return;
+          const label = clip?.name || data.name || '待机';
+          if (ok) emit('chaoxi-action-result',{label});
+          else emit('chaoxi-action-error',{message:'动作没有播放成功：'+label});
+        };
+        void executeManual().catch(() => emit('chaoxi-action-error',{message:'动作加载失败'}));
+        return;
+      }
+      if (data.kind === 'reaction') queueReaction(data);
+    });
+  </script>
+</body>
+</html>

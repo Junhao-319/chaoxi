@@ -1,0 +1,38 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.yg.cabinet'
+    compileSdk 34
+    sourceSets.main.assets.srcDirs = ["../../web"]
+
+    defaultConfig {
+        applicationId "com.yg.cabinet"
+        minSdk 24
+        targetSdk 34
+        versionCode 3
+        versionName "2.2.1"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+}

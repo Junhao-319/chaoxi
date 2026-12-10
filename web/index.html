@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b131c">
+<meta name="application-name" content="潮汐">
+<meta name="msapplication-TileColor" content="#0f1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="潮汐">
+<meta name="mobile-web-app-capable" content="yes">
+<title>潮汐</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preload" href="app.css?v=20261210-lysmor-house" as="style">
+<style id="boot-dark">html,body{background:#0b131c;color:#eef5f7;margin:0}#app{background:#0b131c}</style>
+<link rel="preload" href="her-temp.webp" as="image">
+<link rel="stylesheet" href="app.css?v=20261210-lysmor-house">
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <a class="app-brand" href="#/chat" aria-label="潮汐聊天"><span class="tide-mark" aria-hidden="true"></span><strong>潮汐</strong></a>
+    <nav id="nav" aria-label="潮汐功能"></nav>
+    <div class="app-status"><div id="netstat" class="netstat">连接中…</div><div id="ver"></div></div>
+  </header>
+
+  <aside id="side" aria-label="大肥鱼 Live2D 舞台">
+    <section class="stagepane" id="stagePane">
+      <iframe id="stageFrame" title="大肥鱼 Live2D" allow="autoplay"></iframe>
+      <img class="stagefb stage-loading-portrait" id="stagePoster" src="her-temp.webp" alt="大肥鱼">
+    </section>
+  </aside>
+  <script>
+    if (innerWidth > 720 && /^(?:#\/?(?:chat(?:\/.*)?)?)?$/.test(location.hash)) {
+      document.getElementById('stageFrame').src = 'live2d-stage.html';
+    }
+  </script>
+
+  <main id="main">
+    <header id="mhead">
+      <button id="back" hidden aria-label="返回">‹</button>
+      <div class="ht">
+        <h1 id="ttl">概览</h1>
+        <p id="sub">她今天的样子</p>
+      </div>
+      <div id="actions"></div>
+    </header>
+    <div id="view"></div>
+  </main>
+
+</div>
+<script src="star.js?v=20261210-lysmor-house"></script>
+<script src="app.js?v=20261210-lysmor-house"></script>
+<script>
+/* 不再用 service worker：外壳每次走网络，永远是最新的。
+   这里只把以前注册过的那几个清掉，并且不重载页面（否则会来回刷屏）。 */
+(function () {
+  try {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (rs) {
+        rs.forEach(function (r) { try { r.unregister(); } catch (e) {} });
+      }).catch(function () {});
+    }
+    if (window.caches && caches.keys) {
+      caches.keys().then(function (ks) {
+        ks.forEach(function (k) { try { caches.delete(k); } catch (e) {} });
+      }).catch(function () {});
+    }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
