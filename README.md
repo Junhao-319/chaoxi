@@ -12,3 +12,7 @@ Windows 与 Android 的私人 AI 伴侣客户端。当前版本为 2.5.8。房�
 
 - 看海支持点按、拖动涟漪和微风模式，海浪声默认关闭。
 - 校正 Lysmor 房间的门洞和第一人称位置，补齐漏画的家具。
+
+## 许可证
+
+本项目以 [GNU AGPL-3.0](LICENSE) 发布。房间页面来自 [Lysmor](https://github.com/Lingximo/Lysmor) v0.9.4，同样按 AGPL-3.0 提供，说明见 `web/house/`。
