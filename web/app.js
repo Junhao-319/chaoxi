@@ -1605,7 +1605,16 @@ function renderSea() {
   var canvas = el('canvas','sea-surface');
   canvas.hidden = true;
   canvas.setAttribute('aria-hidden','true');
+  var hint = el('p','sea-hint','点按或拖过水面，泛起涟漪');
+  hint.hidden = true;
   var controls = el('div','sea-controls');
+  var ripple = el('button','sea-button','拨一下水');
+  ripple.dataset.seaRipple = '';
+  ripple.hidden = true;
+  var wind = el('button','sea-button','微风');
+  wind.dataset.seaWind = '';
+  wind.hidden = true;
+  wind.setAttribute('aria-pressed','false');
   var motion = el('button','sea-button','暂停海浪');
   motion.dataset.seaMotion = '';
   motion.hidden = true;
@@ -1626,8 +1635,8 @@ function renderSea() {
   fullscreen.hidden = true;
   var status = el('p','sea-status');
   status.setAttribute('role','status');
-  controls.append(motion,sound,volume,fullscreen);
-  scene.append(poster,canvas,status,controls);
+  controls.append(ripple,wind,motion,sound,volume,fullscreen);
+  scene.append(poster,canvas,hint,status,controls);
   view.replaceChildren(scene);
   import('./sea.mjs').then(function (module) {
     if (!scene.isConnected) return;
@@ -4227,7 +4236,7 @@ function renderChat() {
 }
 
 /* ---------------- 关于 ---------------- */
-var APP_VERSION = '2.5.7';
+var APP_VERSION = '2.5.8';
 
 function renderAbout() {
   head('关于', '潮汐 · 小鱼丸', true);

@@ -11,6 +11,8 @@ varying vec2 screen;
 uniform sampler2D photo;
 uniform vec2 crop;
 uniform float seconds;
+uniform float wind;
+uniform vec4 drops[6];
 void main() {
   vec2 uv = (screen - 0.5) * crop + 0.5;
   float depth = smoothstep(0.431, 0.9, uv.y);
@@ -18,9 +20,24 @@ void main() {
   float swell = sin(uv.y * 48.0 + uv.x * 10.0 - t * 1.4);
   float ripple = sin(uv.y * 121.0 - uv.x * 21.0 - t * 2.6);
   float cross = sin(uv.y * 83.0 + uv.x * 34.0 + t * 1.75);
-  uv += vec2(swell * 0.005 + cross * 0.003, swell * 0.0034 + ripple * 0.0019) * depth;
+  vec2 shift = vec2(swell * 0.005 + cross * 0.003, swell * 0.0034 + ripple * 0.0019) * depth * wind;
+  float sheen = 0.0;
+  for (int i = 0; i < 6; ++i) {
+    if (drops[i].w > 0.0) {
+      vec2 delta = uv - drops[i].xy;
+      float perspective = mix(3.6, 1.85, smoothstep(0.43, 0.92, drops[i].y));
+      float radius = length(delta * vec2(1.0, perspective));
+      float offset = radius - drops[i].z * mix(0.064, 0.16, drops[i].y);
+      float envelope = (1.0 - smoothstep(0.15, 1.65, drops[i].z)) * drops[i].w;
+      float ring = sin(offset * 390.0) * (1.0 - smoothstep(0.002, 0.034, abs(offset))) * envelope;
+      shift += delta / max(radius, 0.005) * ring * 0.007 * smoothstep(0.431, 0.48, uv.y);
+      sheen += ring * 0.14;
+    }
+  }
+  uv += shift;
   vec3 color = texture2D(photo, uv).rgb;
-  color *= 1.0 + depth * (ripple * 0.045 + swell * 0.024);
+  color *= 1.0 + depth * (ripple * 0.045 + swell * 0.024) * wind;
+  color += vec3(0.64, 0.85, 1.0) * sheen * smoothstep(0.431, 0.49, uv.y);
   gl_FragColor = vec4(color, 1.0);
 }`;
 
@@ -58,6 +75,9 @@ function createSurface(canvas, image) {
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
   const crop = gl.getUniformLocation(program,'crop');
   const seconds = gl.getUniformLocation(program,'seconds');
+  const wind = gl.getUniformLocation(program,'wind');
+  const drops = gl.getUniformLocation(program,'drops[0]');
+  let cropX = 1, cropY = 1;
   return {
     resize(width,height) {
       const resolution = Math.min(devicePixelRatio || 1,1.35,Math.sqrt(1500000/(width*height)));
@@ -65,10 +85,17 @@ function createSurface(canvas, image) {
       canvas.height = Math.max(1,Math.round(height*resolution));
       gl.viewport(0,0,canvas.width,canvas.height);
       const ratio = width/height/(image.naturalWidth/image.naturalHeight);
-      gl.uniform2f(crop,Math.min(1,ratio),Math.min(1,1/ratio));
+      cropX = Math.min(1,ratio);
+      cropY = Math.min(1,1/ratio);
+      gl.uniform2f(crop,cropX,cropY);
     },
-    draw(time) {
+    photoPoint(x,y) {
+      return [(x-0.5)*cropX+0.5,(y-0.5)*cropY+0.5];
+    },
+    draw(time,windStrength,disturbances) {
       gl.uniform1f(seconds,time);
+      gl.uniform1f(wind,windStrength);
+      gl.uniform4fv(drops,disturbances);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     },
     dispose() {
@@ -113,6 +140,9 @@ export function mountSea(scene) {
   const image = scene.querySelector('img');
   const canvas = scene.querySelector('canvas');
   const motion = scene.querySelector('[data-sea-motion]');
+  const ripple = scene.querySelector('[data-sea-ripple]');
+  const wind = scene.querySelector('[data-sea-wind]');
+  const hint = scene.querySelector('.sea-hint');
   const sound = scene.querySelector('[data-sea-sound]');
   const volume = scene.querySelector('input');
   const fullscreen = scene.querySelector('[data-sea-fullscreen]');
@@ -122,15 +152,27 @@ export function mountSea(scene) {
   const on = (node,event,handler) => node.addEventListener(event,handler,{signal:listeners.signal});
   let surface, audio, frame = 0, last = 0, time = 0, stopped = false;
   let playing = !reduced.matches, audible = false;
+  let breezy = false, pointer = null, lastDrop = null, cursor = 0;
+  const disturbances = new Float32Array(24);
   scene.dataset.sound = 'muted';
 
   function draw(now) {
     frame = 0;
     if (!surface || stopped || document.hidden) return;
     if (!last || now-last >= 31 || !playing) {
-      if (last && playing) time += Math.min(78,now-last)/1000;
+      if (last && playing) {
+        const elapsed = Math.min(78,now-last)/1000;
+        time += elapsed;
+        for (let i = 0; i < disturbances.length; i += 4) {
+          disturbances[i+2] += elapsed;
+          if (disturbances[i+2] >= 1.65) {
+            disturbances[i+2] = 0;
+            disturbances[i+3] = 0;
+          }
+        }
+      }
       last = now;
-      surface.draw(time%(40*Math.PI));
+      surface.draw(time%(40*Math.PI),breezy ? 1.95 : 1,disturbances);
     }
     if (playing) frame = requestAnimationFrame(draw);
   }
@@ -150,7 +192,21 @@ export function mountSea(scene) {
     motion.textContent = playing ? '暂停海浪' : '播放海浪';
     motion.setAttribute('aria-pressed',String(!playing));
     scene.dataset.motion = surface ? playing ? 'playing' : 'paused' : 'static';
+    if (!playing) disturbances.fill(0);
+    hint.hidden = ripple.hidden = !surface || !playing;
     invalidate();
+  }
+  function disturb(x,y,strength) {
+    if (!surface || !playing || x < 0 || x > 1 || y < 0 || y > 1) return false;
+    const [u,v] = surface.photoPoint(x,y);
+    if (v <= 0.45) return false;
+    disturbances.set([u,v,0,strength],cursor);
+    cursor = (cursor+4)%disturbances.length;
+    return true;
+  }
+  function pointerDrop(event,strength) {
+    const rect = canvas.getBoundingClientRect();
+    return disturb((event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height,strength);
   }
   function staticScene() {
     surface = null;
@@ -158,6 +214,7 @@ export function mountSea(scene) {
     frame = 0;
     canvas.hidden = true;
     motion.hidden = true;
+    wind.hidden = true;
     status.textContent = '静态海景';
     syncMotion();
   }
@@ -172,10 +229,34 @@ export function mountSea(scene) {
     if (audio.context.state !== 'running') await audio.context.resume();
     if (stopped) return;
     if (!audible || document.hidden) { await audio.context.suspend(); return; }
-    audio.volume.gain.setTargetAtTime(Number(volume.value)/100,audio.context.currentTime,0.12);
+    audio.volume.gain.setTargetAtTime(Number(volume.value)/100*(breezy ? 1.28 : 1),audio.context.currentTime,0.12);
     scene.dataset.sound = 'playing';
   }
   on(motion,'click',() => { playing = !playing; syncMotion(); });
+  on(ripple,'click',() => disturb(0.5,0.68,1));
+  on(wind,'click',() => {
+    breezy = !breezy;
+    wind.setAttribute('aria-pressed',String(breezy));
+    invalidate();
+    void updateAudio().catch(()=>{});
+  });
+  on(canvas,'pointerdown',event => {
+    if (!event.isPrimary || event.button !== 0 || !pointerDrop(event,1)) return;
+    pointer = event.pointerId;
+    lastDrop = event;
+    if (canvas.hasPointerCapture(pointer)) return;
+    try { canvas.setPointerCapture(pointer); } catch {}
+  });
+  on(canvas,'pointermove',event => {
+    if (event.pointerId !== pointer || !lastDrop || event.timeStamp-lastDrop.timeStamp < 125) return;
+    if (Math.hypot(event.clientX-lastDrop.clientX,event.clientY-lastDrop.clientY) < 13) return;
+    if (pointerDrop(event,0.7)) lastDrop = event;
+  });
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) {
+    on(canvas,event,signal => {
+      if (signal.pointerId === pointer) { pointer = null; lastDrop = null; }
+    });
+  }
   on(reduced,'change',() => { playing = !reduced.matches; syncMotion(); });
   on(sound,'click',async () => {
     audible = !audible;
@@ -213,6 +294,7 @@ export function mountSea(scene) {
     surface = createSurface(canvas,image);
     canvas.hidden = false;
     motion.hidden = false;
+    wind.hidden = false;
     status.textContent = '';
     size();
     syncMotion();

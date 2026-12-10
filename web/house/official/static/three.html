@@ -30,6 +30,7 @@
   .hint a { color:rgba(160,220,240,.8); text-decoration:none; border-bottom:1px solid rgba(160,220,240,.3); pointer-events:auto; }
   body.fp .hint { bottom:58px; }
   .fpbar { left:50%; bottom:16px; transform:translateX(-50%); display:none;
+    box-sizing:border-box; width:max-content; max-width:calc(100% - 20px);
     gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;
     pointer-events:auto; z-index:7;
     background:rgba(4,10,16,.78); border:1px solid rgba(103,232,249,.22);
@@ -92,6 +93,11 @@
 </style>
 <style>
 #actbar [data-act]:not([data-act=lamp]),#tvbtn,[data-fp=her],[data-room=gallery]{display:none!important}
+@media(max-width:600px){
+  body.fp .hint{display:none}
+  .fpbar .tag{flex-basis:100%;text-align:center;border:0;padding:0;margin:0}
+  .fpbar button{min-height:36px;padding-inline:9px}
+}
 </style>
 </head>
 <body>
@@ -128,6 +134,7 @@
   <button data-room="gallery">画廊</button>
   <button data-room="balcony">阳台</button>
   <button data-room="dad_room">我的房间</button>
+  <button data-room="hall">玄关</button>
   <button data-fp="exit">俯瞰</button>
 </div>
 <div class="hud gallerybar" id="gallerybar">

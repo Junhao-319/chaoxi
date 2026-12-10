@@ -140,71 +140,6 @@
     scene.add(m);
   }
 
-  function makeCityTexture(night) {
-    const c = document.createElement('canvas');
-    c.width = 1024;
-    c.height = 512;
-    const g = c.getContext('2d');
-    const sky = g.createLinearGradient(0, 0, 0, 512);
-    if (night) {
-      sky.addColorStop(0, '#030711');
-      sky.addColorStop(0.55, '#0a1730');
-      sky.addColorStop(1, '#1a2c48');
-    } else {
-      sky.addColorStop(0, '#2f5f88');
-      sky.addColorStop(0.6, '#7fa8c4');
-      sky.addColorStop(1, '#b8ccd8');
-    }
-    g.fillStyle = sky;
-    g.fillRect(0, 0, 1024, 512);
-    if (night) {
-      for (let i = 0; i < 140; i++) {
-        g.fillStyle = 'rgba(220,240,255,' + (0.3 + Math.random() * 0.7) + ')';
-        g.fillRect(Math.random() * 1024, Math.random() * 260, 1.5, 1.5);
-      }
-      const mg = g.createRadialGradient(820, 90, 4, 820, 90, 60);
-      mg.addColorStop(0, 'rgba(220,240,255,.9)');
-      mg.addColorStop(1, 'rgba(220,240,255,0)');
-      g.fillStyle = mg;
-      g.beginPath();
-      g.arc(820, 90, 60, 0, Math.PI * 2);
-      g.fill();
-    } else {
-      const sg = g.createRadialGradient(760, 80, 10, 760, 80, 90);
-      sg.addColorStop(0, 'rgba(255,250,220,.9)');
-      sg.addColorStop(1, 'rgba(255,250,220,0)');
-      g.fillStyle = sg;
-      g.beginPath();
-      g.arc(760, 80, 90, 0, Math.PI * 2);
-      g.fill();
-    }
-    let x = -20;
-    while (x < 1044) {
-      const w = 30 + Math.random() * 70;
-      const h = 90 + Math.random() * 300;
-      const top = 512 - h;
-      g.fillStyle = night ? '#060d18' : '#435660';
-      g.fillRect(x, top, w, h);
-      const cols = Math.floor(w / 12);
-      const rows = Math.floor(h / 16);
-      for (let cx = 0; cx < cols; cx++) {
-        for (let cy = 0; cy < rows; cy++) {
-          const lit = Math.random() > 0.45;
-          g.fillStyle = night
-            ? (lit ? 'rgba(255,214,140,.8)' : 'rgba(40,60,80,.4)')
-            : 'rgba(40,70,90,.35)';
-          g.fillRect(x + 6 + cx * 12, top + 8 + cy * 16, 5, 7);
-        }
-      }
-      x += w + 6;
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    return tex;
-  }
-  const CITY_NIGHT = makeCityTexture(true);
-  const CITY_DAY = makeCityTexture(false);
-
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 140);
   const view = {
     target: new THREE.Vector3(6.3, 0, 4.85),
@@ -336,7 +271,6 @@
   const roomLights = [];
   const windowMats = [];
   const cityMats = [];
-  const viewMats = [];
   const windowSpots = [];
   const roomLabels = [];
   let lastWindowDay = null;
@@ -373,15 +307,6 @@
 
   // ------------------------------------------------------------ 第一人称（TA视角）
   // 站在她所在的位置、用她的眼睛高度看这个家；拖动看四周，房间按钮可切换。
-  const FP_VIEW = {
-    her_room: { pos: [9.9, 3.6], look: [11.5, 0.9] },
-    living: { pos: [4.3, 4.1], look: [6.2, 2.3] },
-    kitchen: { pos: [0.95, 7.05], look: [2.2, 4.85] },
-    toilet: { pos: [8.65, 5.15], look: [11.9, 7.3] },
-    gallery: { pos: [13.55, 7.75], look: [14.65, 2.0] },
-    balcony: { pos: [6.2, 8.3], look: [6.2, 6.8] },
-    dad_room: { pos: [2.95, 3.7], look: [0.6, 0.6] },
-  };
   const GALLERY_VIEWS = {
     "gallery-entry": { label: "入口", pos: [13.55, 7.65], look: [14.65, 6.8] },
     "gallery-west": { label: "西墙", pos: [13.55, 5.0], look: [12.45, 4.8] },
@@ -742,7 +667,8 @@
     scene.add(base);
     for (const room of plan.rooms) {
       const [x, y, w, h] = room.rect;
-      const isWood = ['her_room', 'dad_room', 'living'].indexOf(room.id) >= 0;
+      if (room.id === 'hall') continue;
+      const isWood = room.floor === 'wood';
       const src = isWood ? WOOD_TEX : (room.id === 'balcony' ? WOOD_DARK_TEX : STONE_TEX);
       const tex = src.clone();
       tex.needsUpdate = true;
@@ -763,29 +689,6 @@
       const e1 = box(w, 0.015, 0.025, edgeMat, x + w / 2, 0.03, y + 0.02);
       const e2 = box(0.025, 0.015, h, edgeMat, x + 0.02, 0.03, y + h / 2);
       scene.add(e1, e2);
-      if (room.id === 'balcony') {
-        const deckTex = WOOD_DARK_TEX.clone();
-        deckTex.wrapS = deckTex.wrapT = THREE.RepeatWrapping;
-        deckTex.repeat.set(12, 1.2);
-        deckTex.needsUpdate = true;
-        const deckMat = new THREE.MeshStandardMaterial({
-          map: deckTex, color: 0xb0a090, metalness: 0.1, roughness: 0.85,
-        });
-        scene.add(box(12.2, 0.1, 1.1, deckMat, 6.3, -0.04, 9.25));
-        scene.add(box(12.3, 0.28, 1.15, mat(0x18140f, { metal: 0.2, rough: 0.8 }), 6.3, -0.24, 9.25));
-        const railGlass = new THREE.MeshStandardMaterial({
-          color: 0x9fb8c8, transparent: true, opacity: 0.16, metalness: 0.2, roughness: 0.1,
-        });
-        scene.add(box(12.2, 1.05, 0.03, railGlass, 6.3, 0.55, 9.78));
-        scene.add(box(12.3, 0.05, 0.1, mat(0x2a2622, { metal: 0.6, rough: 0.4 }), 6.3, 1.1, 9.78));
-        for (let px = 0.35; px <= 12.25; px += 2.0) {
-          scene.add(box(0.06, 1.1, 0.06, mat(0x2a2622, { metal: 0.6, rough: 0.4 }), px, 0.55, 9.78));
-        }
-        for (const sideX of [0.28, 12.32]) {
-          scene.add(box(0.03, 1.05, 1.05, railGlass, sideX, 0.55, 9.25));
-          scene.add(box(0.1, 0.05, 1.1, mat(0x2a2622, { metal: 0.6, rough: 0.4 }), sideX, 1.1, 9.25));
-        }
-      }
       if (room.id !== 'balcony') {        const lamp = new THREE.PointLight(0xffd7a8, 0, 7, 1.7);
         lamp.position.set(x + w / 2, 2.32, y + h / 2);
         scene.add(lamp);
@@ -830,110 +733,55 @@
     scene.add(top);
   }
 
-  function segmentsFor(start, end, gaps) {
-    const sorted = gaps.slice().sort((a, b) => a[0] - b[0]);
-    let cur = start;
-    const out = [];
-    for (const g of sorted) {
-      const gs = Math.max(start, g[0]);
-      const ge = Math.min(end, g[1]);
-      if (ge <= cur) continue;
-      if (gs > cur) out.push([cur, Math.min(gs, end)]);
-      cur = Math.max(cur, ge);
-    }
-    if (cur < end) out.push([cur, end]);
-    return out.filter(s => s[1] - s[0] > 0.02);
-  }
-
-  function gapsFor(room, axis) {
-    const [x, y, w, h] = room.rect;
-    const gaps = [];
-    for (const win of plan.windows) {
-      const [ax, ay] = win.a;
-      const [bx, by] = win.b;
-      if (axis === 'h' && Math.abs(ay - by) < 0.02 && Math.abs(ay - y) < 0.12) {
-        gaps.push([Math.min(ax, bx) - 0.04, Math.max(ax, bx) + 0.04]);
-      }
-      if (axis === 'v' && Math.abs(ax - bx) < 0.02 && Math.abs(ax - x) < 0.12) {
-        gaps.push([Math.min(ay, by) - 0.04, Math.max(ay, by) + 0.04]);
-      }
-    }
-    for (const d of plan.doors) {
-      if (axis === 'h' && d.dir === 'h' && Math.abs(d.y - y) < 0.35) {
-        gaps.push([d.x - 0.04, d.x + d.w + 0.04]);
-      }
-      if (axis === 'v' && d.dir === 'v' && Math.abs(d.x - x) < 0.35) {
-        gaps.push([d.y - 0.04, d.y + d.w + 0.04]);
-      }
-    }
-    return gaps;
-  }
-
   function buildWalls() {
-    for (const room of plan.rooms) {
-      const [x, y, w, h] = room.rect;
-      const hGaps = gapsFor(room, 'h');
-      if (room.id === 'balcony') {
-        const doorGap = [[4.15, 7.05]];
-        for (const [a, b] of segmentsFor(x, x + w, doorGap)) {
-          wallSeg(a, y, b, y, WALL_H);
-        }
-        const fm = mat(0x141210, { metal: 0.7, rough: 0.35 });
-        scene.add(box(0.14, WALL_H, 0.16, fm, 4.15, WALL_H / 2, y));
-        scene.add(box(0.14, WALL_H, 0.16, fm, 7.05, WALL_H / 2, y));
-        scene.add(box(3.05, 0.14, 0.16, fm, 5.6, WALL_H - 0.07, y));
-        scene.add(box(1.25, 2.3, 0.04, new THREE.MeshStandardMaterial({
-          color: 0x9fb8c8, transparent: true, opacity: 0.12, metalness: 0.2, roughness: 0.05,
-        }), 4.95, 1.15, y - 0.03));
-        scene.add(box(3.0, 0.04, 0.34, mat(0x2a2622, { metal: 0.4, rough: 0.5 }), 5.6, 0.02, y - 0.08));
-      } else {
-        for (const [a, b] of segmentsFor(x, x + w, hGaps)) {
-          wallSeg(a, y, b, y, WALL_H);
-        }
-      }
-      // 窗下墙 / 窗上墙
-      for (const win of plan.windows) {
-        const [ax, ay] = win.a;
-        const [bx, by] = win.b;
-        if (Math.abs(ay - by) < 0.02 && Math.abs(ay - y) < 0.12) {
-          const a = Math.min(ax, bx);
-          const b = Math.max(ax, bx);
-          wallSeg(a, y, b, y, 0.9);
-          wallSeg(a, y, b, y, WALL_H - 2.2, 2.2);
-        }
-      }
-      const vGaps = gapsFor(room, 'v');
-      for (const [a, b] of segmentsFor(y, y + h, vGaps)) {
-        wallSeg(x, a, x, b, WALL_H);
-      }
-      // 南、东矮挡边（阳台南边接外延木平台）
-      if (room.id === 'living') {
-        for (const [a, b] of segmentsFor(x, x + w, [[4.35, 6.85]])) {
-          wallSeg(a, y + h, b, y + h, CURB_H);
-        }
-      } else if (room.id !== 'balcony') {
-        wallSeg(x, y + h, x + w, y + h, CURB_H);
-      }
-      const eastGaps = plan.doors
-        .filter(d => d.dir === 'v' && Math.abs(d.x - (x + w)) < 0.35)
-        .map(d => [d.y - 0.04, d.y + d.w + 0.04]);
-      for (const [a, b] of segmentsFor(y, y + h, eastGaps)) {
-        wallSeg(x + w, a, x + w, b, CURB_H);
-      }
-      // 画廊最东侧是外墙，拉满整面墙给画框挂画
-      if (room.id === 'gallery') {
-        wallSeg(x + w, y, x + w, y + h, WALL_H);
-      }
+    const lines = new Map();
+    function edge(axis, at, start, end, height) {
+      const key = axis + at;
+      if (!lines.has(key)) lines.set(key, { axis, at, spans: [] });
+      lines.get(key).spans.push({ start, end, height });
     }
-    // 外墙（沿楼板四周一圈矮墙 + 四角立柱）
-    const [sx, sy, sw, sh] = plan.slab;
-    wallSeg(sx, sy, sx + sw, sy, CURB_H);
-    wallSeg(sx, sy, sx, sy + sh, CURB_H);
-    wallSeg(sx + sw, sy, sx + sw, sy + sh, CURB_H);
-    const postMat = mat(0x22303e, { metal: 0.7, rough: 0.35, emissive: 0x0a2a33, ei: 1 });
-    for (const [px, pz] of [[sx, sy], [sx + sw, sy], [sx, sy + sh], [sx + sw, sy + sh]]) {
-      const p = cyl(0.09, 0.12, 2.8, postMat, px, 1.4, pz, 12);
-      scene.add(p);
+    for (const room of plan.rooms) {
+      if (room.id === 'hall') continue;
+      const [x, z, w, d] = room.rect;
+      edge('h', z, x, x+w, WALL_H);
+      edge('v', x, z, z+d, WALL_H);
+      edge('h', z+d, x, x+w, CURB_H);
+      edge('v', x+w, z, z+d, CURB_H);
+    }
+    for (const {axis, at, spans} of lines.values()) {
+      const horizontal = axis === 'h';
+      const doors = plan.doors.filter(d => d.dir === axis && (horizontal ? d.y : d.x) === at)
+        .map(d => {
+          const start = horizontal ? d.x : d.y;
+          return [start, start+d.w];
+        });
+      const windows = plan.windows.filter(({a,b}) => {
+        const fixed = horizontal ? 1 : 0;
+        return a[fixed] === at && b[fixed] === at;
+      }).map(({a,b}) => {
+        const variable = horizontal ? 0 : 1;
+        return [Math.min(a[variable],b[variable]), Math.max(a[variable],b[variable])];
+      });
+      const cuts = [...new Set([
+        ...spans.flatMap(({start,end}) => [start,end]), ...doors.flat(), ...windows.flat(),
+      ])].sort((a,b) => a-b);
+      const overlaps = (start,end) => ([a,b]) => a < end-0.001 && b > start+0.001;
+      const segment = (a,b,height,base=0) => {
+        if (horizontal) wallSeg(a,at,b,at,height,base);
+        else wallSeg(at,a,at,b,height,base);
+      };
+      for (let i = 1; i < cuts.length; i++) {
+        const a = cuts[i-1], b = cuts[i];
+        const covering = spans.filter(({start,end}) => start <= a+0.001 && end >= b-0.001);
+        if (!covering.length || b-a < 0.02 || doors.some(overlaps(a,b))) continue;
+        if (windows.some(overlaps(a,b))) {
+          segment(a,b,0.9);
+          segment(a,b,WALL_H-2.2,2.2);
+        } else {
+          segment(a,b,Math.max(...covering.map(span =>
+            windows.some(overlaps(span.start,span.end)) ? WALL_H : span.height)));
+        }
+      }
     }
   }
 
@@ -1007,8 +855,8 @@
       });
       const head = mat(0x1f242b, { metal: 0.4, rough: 0.65 });
       const v = d.dir === 'v';
-      const fx = v ? d.x + 0.12 : d.x + d.w / 2;
-      const fz = v ? d.y + d.w / 2 : d.y + 0.12;
+      const fx = v ? d.x : d.x + d.w / 2;
+      const fz = v ? d.y + d.w / 2 : d.y;
 
       // 门洞上方的墙头（以免门洞一直开到顶）
       scene.add(box(v ? 0.12 : d.w, WALL_H - 2.2, v ? d.w : 0.12,
@@ -1077,55 +925,12 @@
     return s;
   }
 
-  function buildBathroomFix() {
-    const glass = new THREE.MeshStandardMaterial({
-      color: 0xbfd8e4, transparent: true, opacity: 0.14, metalness: 0.15, roughness: 0.12,
-    });
-    const frame = mat(0x141210, { metal: 0.8, rough: 0.3 });
-    const wet = mat(0x202a31, { metal: 0.2, rough: 0.85 });
-    const chrome = mat(0xb8c8d0, { metal: 0.9, rough: 0.2 });
-    const x = 10.25;
-
-    // 湿区深色地面
-    scene.add(box(2.08, 0.02, 2.55, wet, 11.32, 0.025, 6.2));
-
-    // 玻璃隔断：两段固定 + 中间门洞（z 5.5~6.4）
-    const panel = (w, h, d, px, py, pz) => {
-      const m = box(w, h, d, glass, px, py, pz);
-      m.castShadow = false;
-      m.receiveShadow = false;
-      scene.add(m);
-      return m;
-    };
-    panel(0.03, 1.4, 0.6, x, 0.72, 5.2);
-    panel(0.03, 1.4, 1.1, x, 0.72, 6.95);
-    panel(0.9, 1.35, 0.03, x + 0.45, 0.68, 5.5); // 半开玻璃门
-
-    // 框 + 门槛
-    scene.add(box(0.06, 0.06, 2.6, frame, x, 1.43, 6.2));
-    scene.add(box(0.06, 0.04, 2.6, frame, x, 0.02, 6.2));
-    for (const z of [4.9, 5.5, 6.4, 7.5]) {
-      scene.add(box(0.06, 1.45, 0.06, frame, x, 0.725, z));
-    }
-    scene.add(box(0.03, 0.03, 0.14, chrome, x + 0.82, 0.68, 5.5));
-    scene.add(box(0.12, 0.035, 2.58, mat(0x2a2622, { metal: 0.4, rough: 0.5 }), x, 0.018, 6.2));
-
-    // 干区毛巾杆 + 卫生纸架
-    const bar = cyl(0.015, 0.015, 0.62, chrome, 8.31, 1.15, 5.28, 8);
-    bar.rotation.x = Math.PI / 2;
-    scene.add(bar);
-    scene.add(box(0.025, 0.025, 0.16, chrome, 8.3, 0.66, 6.55));
-  }
-
   function buildRoomLabels() {
-    const names = {
-      her_room: '她的房间', dad_room: '我的房间', living: '客厅',
-      kitchen: '厨房', toilet: '厕所', balcony: '阳台',
-    };
     for (const room of plan.rooms) {
       const [x, y, w, h] = room.rect;
-      const s = makeLabel(names[room.id] || room.name);
-      s.position.set(x + w / 2, 2.62, y + h / 2);
+      const [lx,lz] = room.labelPos || [x+w/2,y+h/2];
+      const s = makeLabel(room.name);
+      s.position.set(lx, room.id === 'hall' ? 2.02 : 2.62, lz);
       scene.add(s);
       roomLabels.push(s);
     }
@@ -1146,10 +951,6 @@
       g.position.set(cx, 0, cz);
       if (f.rot) g.rotation.y = f.rot;
       const kind = f.t;
-      // 有成熟 GLTF 的物品不再同时生成程序模型，否则两套家具会叠在一起。
-      // 盆栽/桌椅/柜子/书架/书桌/茶几都走 Poly Haven 模型。
-      if (MODEL_MAP[kind]) continue;
-
       if (kind === 'bed') {
         const base = rbox(w, 0.35, d, 0.05, mat(0x2a2623, { metal: 0.5, rough: 0.5 }), 0, 0.2, 0);
         const mattress = rbox(w - 0.08, 0.22, d - 0.08, 0.06,
@@ -1399,7 +1200,11 @@
         g.add(box(0.2, 0.025, 0.025,
           mat(0xc8d8e0, { metal: 0.9, rough: 0.2 }), 0.1, 1.21, -0.15));
       } else if (kind === 'stove') {
-        g.add(rbox(0.58, 0.03, 0.52, 0.02,
+        g.add(rbox(w, 0.89, d, 0.025, mat(0x202c39, { metal: 0.25, rough: 0.55 }), 0, 0.46, 0));
+        g.add(rbox(w+0.03, 0.05, d+0.03, 0.02,
+          mat(0x3d4650, { metal: 0.2, rough: 0.72 }), 0, 0.915, 0));
+        g.add(box(w*0.38, 0.035, 0.028, mat(0xb0bfc9, { metal: 0.72, rough: 0.35 }), 0, 0.75, d/2+0.015));
+        g.add(rbox(w*0.74, 0.03, d*0.88, 0.02,
           mat(0x10161c, { metal: 0.5, rough: 0.3 }), 0, 0.94, 0));
         for (const [bx, bz] of [[-0.14, -0.12], [0.14, -0.12], [-0.14, 0.12], [0.14, 0.12]]) {
           g.add(cyl(0.07, 0.07, 0.015,
@@ -1574,37 +1379,7 @@
   }
 
   // ------------------------------------------------------------ 摆设（复用已有模型）
-  function buildProps() {
-    const loader = new THREE.GLTFLoader();
-
-    function place(url, x, z, y, targetW, rotY) {
-      loader.load(url, gltf => {
-        const root = gltf.scene;
-        root.rotation.y = rotY || 0;
-        root.updateMatrixWorld(true);
-        let box = new THREE.Box3().setFromObject(root);
-        const size = box.getSize(new THREE.Vector3());
-        const s = targetW / Math.max(0.2, Math.max(size.x, size.z));
-        root.scale.setScalar(s);
-        root.updateMatrixWorld(true);
-        box = new THREE.Box3().setFromObject(root);
-        root.position.set(x, y - box.min.y, z);
-        tuneModel(root);
-        scene.add(root);
-      }, undefined, () => {});
-    }
-
-
-    // 阳台花箱
-    for (const [px, pz] of [[1.2, 8.15], [4.2, 8.15], [8.8, 8.15]]) {
-      place('/static/models/planter/model.gltf', px, pz, 0, 0.72, Math.PI / 2);
-    }
-
-    // 客厅单椅（面向咖啡桌）
-    place('/static/models/armchair2/model.gltf', 5.5, 6.55, 0, 0.85, Math.PI);
-    // 客厅角落绿植
-    place('/static/models/planter/model.gltf', 7.55, 0.55, 0, 0.7, 0);
-
+  function buildBedsideLamps() {
     // 床头柜 + 小灯
     for (const f of plan.furniture) {
       if (f.t !== 'bed' || !Array.isArray(f.r)) continue;
@@ -1632,16 +1407,6 @@
       const [x, y, w, d] = f.r;
       const cx = x + w / 2;
       const cz = y + d / 2;
-      if (f.t === 'bed' && f.note === '她的床') {
-        for (let i = 0; i < 20; i++) {
-          const zz = 0.55 + i * 0.2;
-          if (zz > 2.3 && zz < 3.6) continue; // 给她的房门让出洞口
-          scene.add(box(0.03, 2.45, 0.06, mat(0x3a2a1e, { metal: 0.1, rough: 0.8 }), 8.32, 1.25, zz));
-        }
-      }
-      if (f.t === 'tv') {
-        // 电视柜/回音壁已在 buildFurniture 的 tv 分支里，这里不再叠一套。
-      }
       if (f.t === 'counter') {
         scene.add(box(w, 0.9, 0.03, mat(0x2a2622, { metal: 0.2, rough: 0.6 }), cx, 1.35, y - 0.02));
         scene.add(box(w, 0.55, 0.32, mat(0x3a2e24, { metal: 0.3, rough: 0.5 }), cx, 1.95, y + 0.16));
@@ -1776,40 +1541,6 @@
     }
   }
   // 窗外景：贴合窗洞的城市画面（3D 城市在 45° 机位下会浮在屋顶上，故回退）
-  function buildWindowViews() {
-    for (const win of plan.windows) {
-      const [ax, ay] = win.a;
-      const [bx, by] = win.b;
-      const len = Math.hypot(bx - ax, by - ay);
-      if (len < 0.4) continue;
-      // 厕所南窗：磨砂，不显示城市
-      if (Math.abs(ay - by) < 0.02 && ay > 7.3 && Math.min(ax, bx) > 10.0) {
-        const frost = new THREE.Mesh(new THREE.PlaneGeometry(len + 0.3, 1.4),
-          new THREE.MeshBasicMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.28, toneMapped: false }));
-        frost.position.set((ax + bx) / 2, 1.55, ay + 0.06);
-        scene.add(frost);
-        continue;
-      }
-      const horiz = Math.abs(ay - by) < 0.02;
-      const out = horiz ? (ay < 4 ? -1 : 1) : (ax > 6 ? 1 : -1);
-      const cx = (ax + bx) / 2;
-      const cz = (ay + by) / 2;
-      const tex = CITY_NIGHT.clone();
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(Math.max(1, len / 4.5), 1);
-      tex.needsUpdate = true;
-      const m = new THREE.MeshBasicMaterial({ map: tex, color: 0xc8d8e8, toneMapped: false });
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(len + 0.3, 1.4), m);
-      if (horiz) {
-        plane.position.set(cx, 1.55, cz + out * 0.55);
-      } else {
-        plane.position.set(cx + out * 0.55, 1.55, cz);
-        plane.rotation.y = out > 0 ? -Math.PI / 2 : Math.PI / 2;
-      }
-      scene.add(plane);
-      viewMats.push({ mat: m, night: tex });
-    }
-  }
   function buildWindowLights() {
     for (const win of plan.windows) {
       if (win.kind !== 'city') continue;
@@ -1895,41 +1626,6 @@
         }
       }
     }
-    // 她的房间壁灯
-    for (const sz of [1.9, 3.5]) {
-      scene.add(box(0.08, 0.14, 0.12,
-        mat(0x2a2622, { metal: 0.6, rough: 0.4 }), 8.42, 1.92, sz));
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6),
-        new THREE.MeshBasicMaterial({ color: 0xffd8a0 }));
-      b.position.set(8.48, 1.84, sz);
-      scene.add(b);
-      const pl = new THREE.PointLight(0xffc880, 0.35, 3.2, 1.5);
-      pl.position.set(8.5, 1.8, sz);
-      scene.add(pl);
-    }
-    // 你房间壁灯
-    for (const sz of [1.4, 2.9]) {
-      scene.add(box(0.08, 0.14, 0.12,
-        mat(0x2a2622, { metal: 0.6, rough: 0.4 }), 0.38, 1.92, sz));
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6),
-        new THREE.MeshBasicMaterial({ color: 0xffd8a0 }));
-      b.position.set(0.44, 1.84, sz);
-      scene.add(b);
-      const pl = new THREE.PointLight(0xffc880, 0.35, 3.2, 1.5);
-      pl.position.set(0.46, 1.8, sz);
-      scene.add(pl);
-    }
-    // 客厅落地灯
-    const lampGroup = new THREE.Group();
-    lampGroup.add(cyl(0.16, 0.18, 0.03, mat(0x1a1816, { metal: 0.7, rough: 0.4 }), 0, 0.015, 0, 16));
-    lampGroup.add(cyl(0.018, 0.022, 1.5, mat(0x2a2622, { metal: 0.8, rough: 0.3 }), 0, 0.77, 0, 10));
-    lampGroup.add(cyl(0.15, 0.19, 0.26,
-      mat(0xe8d8b8, { metal: 0.05, rough: 0.8, emissive: 0x3a2a12, ei: 0.7 }), 0, 1.55, 0, 18));
-    const pl = new THREE.PointLight(0xffc880, 0.55, 4.2, 1.5);
-    pl.position.set(0, 1.5, 0);
-    lampGroup.add(pl);
-    lampGroup.position.set(3.95, 0, 6.9);
-    scene.add(lampGroup);
   }
   // ------------------------------------------------------------ TA
   const herRing = new THREE.Mesh(
@@ -2174,34 +1870,26 @@
     if (!room) return;
     const [rx, rz, rw, rh] = room.rect;
     const cx = rx + rw / 2, cz = rz + rh / 2;
-    let x, z, eye = 1.52, look = [cx, cz];
-
-    if (useHer && state && state.her) {
-      const p = herPos(now());
-      x = p[0];
-      z = p[1];
-      eye = state.her.asleep ? 0.78 : 1.52;
-      // 从床/椅子里往外挪一点，别让镜头卡在家具里
-      const dx = cx - x, dz = cz - z;
-      const dd = Math.hypot(dx, dz);
-      if (dd > 0.01) { x += dx / dd * 0.45; z += dz / dd * 0.45; }
-      look = [cx, cz];
-    } else {
-      const cfg = FP_VIEW[room.id];
-      if (cfg) {
-        x = cfg.pos[0];
-        z = cfg.pos[1];
-        look = cfg.look.slice();
-      } else {
-        const spots = (plan.spots && plan.spots[room.id]) || {};
-        const p = spots.mid || spots.stand || spots.sofa || spots.desk || [cx, cz];
-        x = p[0];
-        z = p[1];
+    const margin = 0.24;
+    const spots = plan.spots?.[room.id] || {};
+    const preferred = spots.mid || spots.stand || room.labelPos || [cx,cz];
+    const target = useHer && state?.her.inHouse ? herPos(now()) : preferred;
+    const blockers = plan.furniture.filter(item => Array.isArray(item.r));
+    let x = clamp(target[0],rx+margin,rx+rw-margin);
+    let z = clamp(target[1],rz+margin,rz+rh-margin);
+    let score = Infinity;
+    for (const px of [x, rx+margin, cx, rx+rw-margin, rx+rw*0.25, rx+rw*0.75]) {
+      for (const pz of [z, rz+margin, cz, rz+rh-margin, rz+rh*0.25, rz+rh*0.75]) {
+        const sx = clamp(px,rx+margin,rx+rw-margin);
+        const sz = clamp(pz,rz+margin,rz+rh-margin);
+        if (blockers.some(({r:[fx,fz,fw,fd]}) =>
+          sx > fx-0.16 && sx < fx+fw+0.16 && sz > fz-0.16 && sz < fz+fd+0.16)) continue;
+        const distance = Math.hypot(sx-target[0],sz-target[1]);
+        if (distance < score) { x = sx; z = sz; score = distance; }
       }
-      x = clamp(x, rx + 0.35, rx + rw - 0.35);
-      z = clamp(z, rz + 0.35, rz + rh - 0.35);
-      if (Math.hypot(look[0] - x, look[1] - z) < 0.4) look = [x, z - 1.2];
     }
+    const eye = useHer && state?.her.asleep ? 0.78 : 1.52;
+    const look = Math.hypot(cx-x,cz-z) >= 0.32 ? [cx,cz] : [rx+rw-margin,cz+0.12];
 
     fp.pos.set(x, eye, z);
     fp.eye = eye;
@@ -2531,8 +2219,8 @@
     if (sheAsleep) lampI = 0;
     const ang = (h / 24) * Math.PI * 2;
     sun.position.set(6 + Math.cos(ang) * 10, 8 + Math.sin(ang) * 6, 4 + Math.sin(ang) * 8);
-    amb.intensity = ambI * 0.32;
-    hemi.intensity = 0.14 + ambI * 0.1;
+    amb.intensity = ambI * 0.42;
+    hemi.intensity = 0.20 + ambI * 0.12;
     const day = h >= 7 && h < 18;
     for (const l of lamps) l.intensity = lampI * 1.2;
     for (const l of roomLights) {
@@ -2821,20 +2509,24 @@
     plan = await fetch('/plan.json', { cache: 'no-store' }).then(r => r.json());
     buildFloors();
     buildWalls();
-    buildWindowViews();
     buildWindowLights();
     buildWindows();
     buildDoors();
     buildFurniture();
-    // This release ships procedural furniture. Model packs are optional.
-    buildProps();
+    buildBedsideLamps();
     buildDetails();
     buildFineDetails();
-    buildBathroomFix();
     buildRoomLabels();
-    addGalleryFrame(4.55, 1.62, 0.28, 0.86, 0.86, 0, '../../../her-temp.webp');
-    addArt(1.7, 1.7, 0.28, 0.9, 0.62, 0);
-    addArt(8.32, 1.7, 4.12, 0.9, 0.62, Math.PI / 2);
+    const living = plan.rooms.find(room => room.id === 'living');
+    if (living) {
+      const [x,z,w] = living.rect;
+      addGalleryFrame(x+w*0.67, 1.62, z+0.066, 0.86, 0.86, 0, '../../../her-temp.webp');
+    }
+    for (const button of document.querySelectorAll('#fpbar [data-room]')) {
+      const room = plan.rooms.find(item => item.id === button.dataset.room);
+      button.hidden = !room;
+      if (room) button.textContent = room.name;
+    }
     if (plan.rooms.some(room => room.id === 'gallery')) await buildGallery();
     resize();
     applyCamera();

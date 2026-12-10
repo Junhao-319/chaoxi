@@ -6,7 +6,7 @@ $output = Join-Path $PSScriptRoot '..\release'
 if ($Smoke) { $output = Join-Path $env:TEMP 'chaoxi-smoke' }
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $options = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+',
-    "/out:$output\潮汐-2.5.7.exe", "/win32icon:$PSScriptRoot\app.ico",
+    "/out:$output\潮汐-2.5.8.exe", "/win32icon:$PSScriptRoot\app.ico",
     '/r:System.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll')
 foreach ($assembly in @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll')) {
     $options += "/r:$PSScriptRoot\$assembly"

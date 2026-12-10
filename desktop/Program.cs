@@ -568,7 +568,7 @@ namespace Cabinet
 
         public MainForm()
         {
-            Text = "潮汐 2.5.7 · 小鱼丸";
+            Text = "潮汐 2.5.8 · 小鱼丸";
             Width = 1180;
             Height = 860;
             MinimumSize = new Size(460, 620);

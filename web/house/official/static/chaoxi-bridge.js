@@ -52,7 +52,19 @@
         room.rect=[x,y,right-x,bottom-y];
         room.id=roomIds[room.id]||room.id;
       }
-      plan.doors.forEach(door=>{door.room=roomIds[door.room]||door.room;});
+      // The hall is an open zone within the living room. Put the entry
+      // along its exterior edge and the balcony door inside the shared wall.
+      plan.doors = plan.doors.filter(door=>door.room!=='living').map(door=>{
+        const room=roomIds[door.room]||door.room;
+        if(room==='hall')return {...door,room,x:4.05,y:0,dir:'h'};
+        if(room==='balcony')return {...door,room,y:0.72,sliding:true};
+        return {...door,room};
+      });
+      for(const item of plan.furniture){
+        if(item.t==='wash')item.t='vanity';
+        // Keep the desk within its bedroom instead of intersecting the partition.
+        if(item.t==='desk'&&item.r[0]+item.r[2]>5)item.r[0]=5-item.r[2]-0.16;
+      }
       document.documentElement.dataset.roomCount=String(plan.rooms.length);
       return Response.json(plan);
     }

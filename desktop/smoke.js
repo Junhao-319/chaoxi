@@ -28,7 +28,7 @@
     await check('Windows EXE 的 WebView2 首屏', async function () {
       var composer = await page('小鱼丸','#/chat','#cin');
       verify(composer.getBoundingClientRect().width > 100, '输入框未布局');
-      verify(document.getElementById('ver').textContent.includes('2.5.7'), '不是新版本');
+      verify(document.getElementById('ver').textContent.includes('2.5.8'), '不是新版本');
       verify(document.getElementById('csend').getBoundingClientRect().height > 10, '发送按钮不可见');
       verify(document.querySelector('#topbar #nav [data-k="physio"]'),'生理面板不在顶部');
       verify(!document.querySelector('#side .nav-item'),'左栏仍然包含导航');
@@ -592,6 +592,14 @@
         doc.querySelector('.star-find-toggle').click();
         verify(doc.querySelector('#starFinder').getBoundingClientRect().right <= 390 &&
           doc.querySelector('#starFinder input').getBoundingClientRect().width >= 180,'窄屏找星点面板超出视口');
+        mobile.contentWindow.location.hash = '#/sea';
+        var narrowSea = await until(function () {
+          var bar = doc.querySelector('.sea-controls');
+          return bar && !bar.querySelector('[data-sea-motion]').hidden && bar;
+        },6000);
+        var seaBar = narrowSea.getBoundingClientRect();
+        verify(seaBar.left >= 0 && seaBar.right <= 390 && seaBar.bottom <= 745,
+          '窄屏看海工具栏被裁切');
         mobile.contentWindow.location.hash = '#/physio';
         var panel = await until(function () {
           var child = doc.querySelector('.physio-page')?.contentDocument;
@@ -618,6 +626,11 @@
         doc.getElementById('viewbtn').click();
         verify(doc.body.classList.contains('fp') && doc.getElementById('fpbar').style.display === 'flex','第一人称未打开');
         doc.querySelector('[data-room=her_room]').click();
+        verify(doc.getElementById('fpbar').querySelector('.tag').textContent.includes('卧室'),'卧室视角名称错误');
+        doc.querySelector('[data-room=hall]').click();
+        verify(doc.getElementById('fpbar').querySelector('.tag').textContent.includes('玄关'),'玄关视角没有切换');
+        verify(!frame.contentWindow.performance.getEntriesByType('resource')
+          .some(function(entry) { return entry.name.includes('/static/models/'); }), '3D 房间仍请求未打包的家具');
         doc.querySelector('[data-fp=exit]').click();
         var lamp = doc.querySelector('[data-act=lamp]');
         lamp.click();
@@ -632,15 +645,31 @@
           return sheet?.getElementById('house') && sheet.documentElement.dataset.roomCount === '7' && sheet;
         },8000);
         verify(floor.getElementById('house').width > 200,'官方 2D 户型画布没有尺寸');
+        var layout = await frame.contentWindow.fetch('/plan.json').then(function(response){return response.json();});
+        var balcony = layout.doors.find(function(door){return door.room === 'balcony';});
+        verify(balcony.dir === 'v' && balcony.y + balcony.w <= 2 &&
+          layout.furniture.some(function(item){return item.t === 'vanity';}),'门洞和洗手池未按户型对齐');
         await until(function () { return floor.getElementById('where').textContent === '宿舍床上'; },3800);
       } finally { window.fetch = saved; }
     });
-    await check('看海 · 画面播放、暂停、静音和切页回收', async function () {
+    await check('看海 · 点按、拖动、微风、暂停、静音和切页回收', async function () {
       var proto = WebGLRenderingContext.prototype;
       var original = proto.drawArrays, draws = 0;
+      var upload = proto.uniform4fv, dropStrengths = [];
+      var setFloat = proto.uniform1f, windStrength = 0;
       proto.drawArrays = function () {
         if (this.canvas.classList.contains('sea-surface')) draws++;
         return original.apply(this,arguments);
+      };
+      proto.uniform4fv = function (location,values) {
+        if (this.canvas.classList.contains('sea-surface') && values.length === 24) {
+          dropStrengths = [3,7,11,15,19,23].map(function(index) { return values[index]; });
+        }
+        return upload.apply(this,arguments);
+      };
+      proto.uniform1f = function (location,value) {
+        if (this.canvas.classList.contains('sea-surface') && value === 1.95) windStrength = value;
+        return setFloat.apply(this,arguments);
       };
       try {
         var scene = await page('看海','#/sea','.sea-scene');
@@ -652,6 +681,22 @@
         if (scene.dataset.motion === 'paused') motion.click();
         var started = draws;
         await until(function () { return draws >= started+4; },2200);
+        scene.querySelector('[data-sea-ripple]').click();
+        await until(function () { return dropStrengths.includes(1); },1800);
+        var canvas = scene.querySelector('canvas');
+        var box = canvas.getBoundingClientRect();
+        function move(type,x,y) {
+          canvas.dispatchEvent(new PointerEvent(type,{isPrimary:true,pointerId:1,button:0,
+            clientX:box.left+x*box.width,clientY:box.top+y*box.height}));
+        }
+        move('pointerdown',0.25,0.72);
+        await delay(150);
+        move('pointermove',0.48,0.75);
+        await until(function () { return dropStrengths.some(function(x){return x > 0.69 && x < 0.71;}); },1800);
+        move('pointerup',0.48,0.75);
+        var wind = scene.querySelector('[data-sea-wind]');
+        wind.click();
+        await until(function () { return windStrength === 1.95 && wind.getAttribute('aria-pressed') === 'true'; },1800);
         motion.click();
         await delay(130);
         var paused = draws;
@@ -665,13 +710,19 @@
         await until(function () { return scene.dataset.sound === 'muted'; },3000);
         verify(sound.getAttribute('aria-pressed') === 'false','海浪声没有关闭');
         motion.click();
+        scene.querySelector('[data-sea-ripple]').click();
+        await delay(380);
         window.chrome.webview.postMessage('sea-preview');
         await delay(280);
         await page('小鱼丸','#/chat','#cin');
         var left = draws;
         await delay(160);
         verify(draws === left && !scene.isConnected,'离开后海面仍在后台绘制');
-      } finally { proto.drawArrays = original; }
+      } finally {
+        proto.drawArrays = original;
+        proto.uniform4fv = upload;
+        proto.uniform1f = setFloat;
+      }
     });
     await check('生理面板', async function () {
       var frame = await page('生理面板','#/physio','.physio-page');

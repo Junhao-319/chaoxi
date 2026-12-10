@@ -807,38 +807,38 @@
     const t = 0.25;
     const gap = 'rgba(4,8,12,.96)';
     c.save();
-    if (d.sliding) {
+    if (d.sliding && d.dir !== 'v') {
       const [x, y, w] = [d.x, d.y, d.w];
       c.fillStyle = gap;
-      c.fillRect(x, y, w, t);
+      c.fillRect(x, y - t / 2, w, t);
       c.strokeStyle = 'rgba(103,232,249,.35)';
       c.lineWidth = 0.02;
       c.shadowColor = MAT.cyan;
       c.shadowBlur = 6;
       for (let i = 1; i < 4; i++) {
         const px = x + (w * i) / 4;
-        c.beginPath(); c.moveTo(px, y + 0.03); c.lineTo(px, y + t - 0.03); c.stroke();
+        c.beginPath(); c.moveTo(px, y - t / 2 + 0.03); c.lineTo(px, y + t / 2 - 0.03); c.stroke();
       }
       c.restore();
       return;
     }
     if (d.dir === 'v') {
       c.fillStyle = gap;
-      c.fillRect(d.x, d.y, t, d.w);
+      c.fillRect(d.x - t / 2, d.y, t, d.w);
       c.strokeStyle = 'rgba(103,232,249,.40)';
       c.lineWidth = 0.03;
       c.beginPath();
-      c.moveTo(d.x + t / 2, d.y);
-      c.lineTo(d.x + t / 2, d.y + d.w);
+      c.moveTo(d.x, d.y);
+      c.lineTo(d.x, d.y + d.w);
       c.stroke();
     } else {
       c.fillStyle = gap;
-      c.fillRect(d.x, d.y, d.w, t);
+      c.fillRect(d.x, d.y - t / 2, d.w, t);
       c.strokeStyle = 'rgba(103,232,249,.40)';
       c.lineWidth = 0.03;
       c.beginPath();
-      c.moveTo(d.x, d.y + t / 2);
-      c.lineTo(d.x + d.w, d.y + t / 2);
+      c.moveTo(d.x, d.y);
+      c.lineTo(d.x + d.w, d.y);
       c.stroke();
     }
     c.restore();
