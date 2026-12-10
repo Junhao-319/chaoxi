@@ -1010,6 +1010,10 @@ export class Avatar{
    if(mode==='doggy'){p.ParamAngleY=(p.ParamAngleY||0)+5*heat;if(this.ids.has('ParamCrouch'))p.ParamCrouch=heat*.5}
    if(this.ids.has('ParamHipShift'))p.ParamHipShift=beat*3*heat;
   }catch(e){console.warn('heat overlay',e)}
+  if(state.physiology?.asleep&&!driving&&!this.speaking) {
+   p.ParamEyeLOpen=p.ParamEyeROpen=0;
+   p.ParamEyeBallX=p.ParamEyeBallY=0;
+  }
   const values=this.spring.step(p,dt),c=this.model.internalModel.coreModel;
   // Outfit unlocked during Outfit motions — do not stomp Clothes*.
   const stickyIds=new Set(['NoseNeer','LeanInput']);

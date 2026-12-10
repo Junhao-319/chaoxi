@@ -9,7 +9,7 @@ export function lacFresh(cap){
  const c=Math.max(1,Math.floor(cap||CAP_START));
  const now=Date.now()/1000;
  return{
-  on:true,capacity:c,
+  on:false,capacity:c,
   sides:{left:{level:0,hardness:0},right:{level:0,hardness:0}},
   flow:1,sensitivity:0,shame:40,emptyCount:0,emptyTimes:[],
   totalFed:0,suckCount:0,lastDrainRatio:1,lastEmptyAt:0,lastSuckAt:0,

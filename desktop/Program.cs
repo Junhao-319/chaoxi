@@ -568,7 +568,7 @@ namespace Cabinet
 
         public MainForm()
         {
-            Text = "潮汐 2.5.8 · 小鱼丸";
+            Text = "潮汐 2.5.13 · 小鱼丸";
             Width = 1180;
             Height = 860;
             MinimumSize = new Size(460, 620);
@@ -755,7 +755,7 @@ namespace Cabinet
                     web.CoreWebView2.WebMessageReceived += async delegate(object sender, CoreWebView2WebMessageReceivedEventArgs message)
                     {
                         string name = message.TryGetWebMessageAsString();
-                        if (name != "chat-preview" && name != "star-preview" && name != "sea-preview" && name != "house-preview") return;
+                        if (name != "chat-preview" && name != "star-preview" && name != "sea-preview" && name != "house-preview" && name != "uterus-preview" && name != "life-preview" && name != "console-preview") return;
                         try
                         {
                             using (var file = File.Create(Path.Combine(Path.GetDirectoryName(args[2]), name + ".png")))

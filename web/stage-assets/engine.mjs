@@ -1,5 +1,6 @@
 // Local character simulation. Values are game parameters, not medical readings.
-import {defaults as physiologyDefaults,ensure,derive,drift,event as physiologicalEvent,cycleProfile,ensurePregnancy,pregnancyDefaults,fertility,pregnancyNote,ovulationDay,cavityDefaults,ensureCavity,cavityZone,bellyAmount} from './physiology.mjs';
+import {defaults as physiologyDefaults,ensure,derive,drift,event as physiologicalEvent,cycleProfile,ensurePregnancy,pregnancyDefaults,fertility,pregnancyNote,ovulationDay,cavityDefaults,ensureCavity,cavityZone,bellyAmount,hcgIndex} from './physiology.mjs';
+import {interpretConversation} from './conversation.mjs';
 import {lacFresh,lacLoad,lacTick,lacAdvance,lacSettle,lacAvgHard,lacAvgFill,lacStage,lacStatus,ensureLactation} from './lactation.mjs';
 export {fertility,pregnancyNote,ovulationDay,cavityDefaults,ensureCavity,cavityZone,bellyAmount,ensureLactation,lacAvgHard,lacAvgFill,lacStage,lacStatus,lacSettle,lacAdvance,lacTick};
 export const clamp=(x,a=0,b=100)=>Math.min(b,Math.max(a,Number(x)||0));
@@ -21,9 +22,9 @@ export const CHANNELS={
 };
 export function fresh(){const s={version:1,minutes:9*60+20,day:1,running:true,speed:1,
  needs:{urine:24,bowel:14,hunger:25,thirst:28,fatigue:18,cramps:0,shame:0,tension:12,heart:0,joy:38,pain:0,illness:0,anger:0,resentment:0,fear:0,worry:0,dread:0},
- cycle:{day:12,length:28,bleedDays:5},digest:{stomach:52,intestine:34,colon:24,water:58},
- relief:{urine:0,bowel:0,cramps:0},hydration:72,energy:82,sleepHours:7.5,
- events:[],action:null,autoCycle:true,skin:'a',motion:1,physiology:physiologyDefaults(),pregnancy:pregnancyDefaults(),cavity:cavityDefaults(),lactation:lacFresh()};derive(s);s.energy=s.affect.energy*100;return s;}
+ cycle:{day:12,length:28,bleedDays:5},digest:{stomach:52,intestine:34,colon:24,water:12},
+ relief:{urine:0,bowel:0,cramps:0},hydration:72,energy:82,sleepHours:7.5,sleepHistory:[[-30,420]],
+ events:[],action:null,chatReaction:null,autoCycle:true,skin:'a',motion:1,physiology:physiologyDefaults(),pregnancy:pregnancyDefaults(),cavity:cavityDefaults(),lactation:lacFresh()};derive(s);s.energy=s.affect.energy*100;return s;}
 export function restore(raw){
  const s=fresh();if(!raw||raw.version!==1)return s;
  for(const k of Object.keys(CHANNELS))s.needs[k]=clamp(raw.needs?.[k]??s.needs[k]);
@@ -33,10 +34,31 @@ export function restore(raw){
  s.cycle.length=Math.round(clamp(raw.cycle?.length??28,21,40));
  s.cycle.bleedDays=Math.round(clamp(raw.cycle?.bleedDays??5,2,8));
  s.cycle.day=Math.round(clamp(raw.cycle?.day??12,1,s.cycle.length));
- s.sleepHours=clamp(raw.sleepHours??7.5,0,24);s.running=raw.running!==false;
+ s.running=raw.running!==false;
  s.speed=[1,5,15].includes(raw.speed)?raw.speed:1;s.motion=clamp(raw.motion??1,0,1.5);
  s.autoCycle=raw.autoCycle!==false;s.events=Array.isArray(raw.events)?raw.events.slice(0,40).filter(e=>typeof e?.text==='string'):[];
  if(raw.physiology){const def=physiologyDefaults();for(const k in def){const val=raw.physiology[k];if(typeof def[k]==='number'&&Number.isFinite(val))s.physiology[k]=k==='core_temp'?clamp(val,34,42):['lastMeal','lastDrink','wakeAt','groggyUntil','napDay'].includes(k)?val:clamp(val,0,1);else if(typeof val===typeof def[k])s.physiology[k]=val;}}
+ const now=simulationMinute(s);
+ if(typeof raw.chatReaction?.label==='string'&&raw.chatReaction.label.length<=36&&
+  Number.isFinite(raw.chatReaction.minute)&&raw.chatReaction.minute<=now&&now-raw.chatReaction.minute<120){
+  s.chatReaction={label:raw.chatReaction.label,minute:raw.chatReaction.minute};
+ }
+ if(Array.isArray(raw.sleepHistory)){
+  s.sleepHistory=[];
+  for(const interval of raw.sleepHistory.slice(-1440)){
+   if(!Array.isArray(interval)||!interval.every(Number.isFinite)||interval.length!==2)continue;
+   const [start,end]=interval;
+   if(start<end&&end>now-1440&&end<=now&&start>=(s.sleepHistory.at(-1)?.[1]??-Infinity))s.sleepHistory.push([start,end]);
+  }
+ }else{
+  const legacy=clamp(raw.sleepHours??7.5,0,24);
+  const duration=(legacy>12?7.5:legacy)*60;
+  const end=s.physiology.asleep?now:Math.min(now,(s.day-1)*1440+450);
+  s.sleepHistory=duration?[[end-duration,end]]:[];
+  // Old saves counted the same drink in both digestive water and this queue.
+  s.physiology.fluid_queue=0;
+ }
+ recordSleep(s,now,now,false);
  if(raw.pregnancy){const def=pregnancyDefaults();ensurePregnancy(s);for(const k in def){const val=raw.pregnancy[k];if(val!==undefined)s.pregnancy[k]=val;}}
  if(raw.cavity){const cav=ensureCavity(s);const def=cavityDefaults();for(const k in def){const val=raw.cavity[k];if(val===undefined)continue;if(k==='events'&&Array.isArray(val))cav.events=val.slice(0,60);else if(typeof def[k]==='number')cav[k]=k==='storage'?clamp(val,0,200):k==='desire'?clamp(val,0,100):k==='absorbRate'?clamp(val,0,40):val;else cav[k]=val;}}
  else ensureCavity(s);
@@ -56,23 +78,24 @@ export function setLactation(s,{on,left,right,hardnessL,hardnessR,capacity}={}){
 }
 export function lactationAct(s,action='feel',amount='中',side='双',note=''){
  const lac=ensureLactation(s);
- if(!lac.on&&action!=='status'){lac.on=true}
+ if(!lac.on)return {lac,msg:'泌乳场景未启用'};
  const {msg}=lacSettle(lac,action,amount,side,note);
  log(s,`泌乳 · ${msg}`);
  return {lac,msg};
 }
 export function setPregnancyWeek(s,week=1){
  const p=ensurePregnancy(s);
- const w=Math.round(clamp(week,0,40));
+ const requested=Math.round(clamp(week,0,40));
+ const w=requested>0?Math.max(3,requested):0;
  if(w<=0){
-  p.status='none';p.week=0;p.day=0;p.hcg=0;p.implanted=false;p.conceivedOn=0;
+  Object.assign(p,pregnancyDefaults());
   ensureCavity(s).coreLinked=false;
   log(s,'已清除怀孕');
  }else{
-  p.status='pregnant';p.week=w;p.day=w*7;p.implanted=true;
-  p.hcg=clamp(w<10?.35+w*.06:Math.max(.2,1.1-w*.02),0,1);
-  if(!p.conceivedOn)p.conceivedOn=(s.day-1)*1440+s.minutes;
-  ensureCavity(s).coreLinked=true;
+  p.status='pregnant';p.week=w;p.day=w*7;p.implanted=true;p.implantAt=null;
+  p.hcg=hcgIndex(p.day);
+  p.conceivedOn=simulationMinute(s)-(p.day-14)*1440;
+  s.needs.cramps=0;
   log(s,`怀孕第 ${w} 周`);
  }
  derive(s);s.energy=s.affect.energy*100;
@@ -84,7 +107,6 @@ export function setCavity(s,{storage,desire,absorbRate,desireDecay}={}){
  if(desire!==undefined)cav.desire=clamp(desire,0,100);
  if(absorbRate!==undefined)cav.absorbRate=clamp(absorbRate,0,40);
  if(desireDecay!==undefined)cav.desireDecay=!!desireDecay;
- cav.coreLinked=s.pregnancy?.status==='pregnant';
  derive(s);s.energy=s.affect.energy*100;
  return cav;
 }
@@ -92,13 +114,13 @@ const CAVITY_KIND={
  intimate:{label:'内射',storage:18,desire:12,heat:25,text:'射进来了，里面还热着'},
  fuck:{label:'操她',storage:45,desire:35,heat:45,text:'操到腿软，里面全是你的'},
  fill:{label:'灌满',storage:200,desire:20,heat:55,absolute:true,text:'灌满了一肚子，一动就往外流'},
- anal:{label:'肛交',storage:20,desire:30,heat:50,text:'后面被撑开了，腿在抖'},
- oral:{label:'口交',storage:10,desire:25,heat:40,text:'含在嘴里，喉咙发酸'},
+ anal:{label:'肛交',storage:0,desire:30,heat:50,text:'后面被撑开了，腿在抖'},
+ oral:{label:'口交',storage:0,desire:25,heat:40,text:'含在嘴里，喉咙发酸'},
  ride:{label:'骑乘',storage:22,desire:30,heat:52,text:'骑在上面，腰停不下来'},
  doggy:{label:'后入',storage:25,desire:28,heat:50,text:'趴着被顶，抓不住床单'},
  relief:{label:'释放',storage:-28,desire:-8,heat:-40,text:'放出来了，腿还在抖'},
  soothe:{label:'安抚',storage:0,desire:-18,heat:-50,text:'被哄软了，慢慢贴着你'},
- chat_up:{label:'对话升温',storage:4,desire:10},
+ chat_up:{label:'对话升温',storage:0,desire:10},
  chat_cool:{label:'对话降温',storage:0,desire:-10},
 };
 export function cavityEvent(s,kind,delta={}){
@@ -117,15 +139,26 @@ export function cavityEvent(s,kind,delta={}){
  const entry={time:clock(s),text,kind:kind||'custom',storage:ds,desire:dd,storageAfter:cav.storage};
  cav.events.unshift(entry);cav.events.length=Math.min(cav.events.length,60);
  log(s,text);
- cav.coreLinked=s.pregnancy?.status==='pregnant';
  derive(s);s.energy=s.affect.energy*100;
  return entry;
 }
-export function period(s){return s.pregnancy?.status!=='pregnant'&&s.cycle.day<=s.cycle.bleedDays;}
+export function period(s){return (!s.pregnancy?.status||s.pregnancy.status==='none')&&s.cycle.day<=s.cycle.bleedDays;}
+function simulationMinute(s){return (s.day-1)*1440+s.minutes;}
+function recordSleep(s,start,end,asleep){
+ const intervals=s.sleepHistory;
+ const last=intervals.at(-1);
+ if(asleep){
+  if(last&&Math.abs(last[1]-start)<1e-6)last[1]=end;
+  else intervals.push([start,end]);
+ }
+ const cutoff=end-1440;
+ while(intervals.length&&intervals[0][1]<=cutoff)intervals.shift();
+ s.sleepHours=intervals.reduce((total,[from,to])=>total+to-Math.max(from,cutoff),0)/60;
+}
 export function phase(s){return cycleProfile(s).phase;}
 export function log(s,text){s.events.unshift({time:clock(s),text});s.events.length=Math.min(s.events.length,40);}
 export function clock(s){return `${String(Math.floor(s.minutes/60)).padStart(2,'0')}:${String(Math.floor(s.minutes%60)).padStart(2,'0')}`}
-export function setNeed(s,key,value){if(!(key in CHANNELS)||key==='heart')return;s.needs[key]=clamp(value);if(key==='urine')s.relief.urine=0;if(key==='bowel')s.relief.bowel=0;const f=ensure(s);if(['pain','anger','resentment','fear','worry','dread'].includes(key))f[key]=s.needs[key]/100;if(key==='illness')f.cytokines=s.needs[key]/100;if(key==='fatigue')f.adenosine=s.needs[key]/100;if(key==='joy')f.dopamine=clamp(.3+s.needs[key]*.007,0,1);derive(s);s.energy=s.affect.energy*100;}
+export function setNeed(s,key,value){if(!(key in CHANNELS)||key==='heart'||(key==='cramps'&&!period(s)))return;s.needs[key]=clamp(value);if(key==='urine')s.relief.urine=0;if(key==='bowel')s.relief.bowel=0;const f=ensure(s);if(['pain','anger','resentment','fear','worry','dread'].includes(key))f[key]=s.needs[key]/100;if(key==='illness')f.cytokines=s.needs[key]/100;if(key==='fatigue')f.adenosine=s.needs[key]/100;if(key==='joy')f.dopamine=clamp(.3+s.needs[key]*.007,0,1);derive(s);s.energy=s.affect.energy*100;}
 export function setCycle(s,day){
  const was=period(s);s.cycle.day=Math.round(clamp(day,1,s.cycle.length));
  if(!period(s))s.needs.cramps=0;
@@ -133,24 +166,56 @@ export function setCycle(s,day){
  log(s,`${phase(s)} · 周期第 ${s.cycle.day} 天`);
  derive(s);s.energy=s.affect.energy*100;
 }
+
+const DIALOGUE_EFFECTS={
+ repair:{positive_heat:.19,negative_heat:-.17,chatCalm:.25,chatArousal:-.18,chatStress:-.18,joy:6,tension:-14,anger:-15,resentment:-7},
+ distress:{negative_heat:.39,chatArousal:.54,chatStress:.47,fear:31,tension:20},
+ conflict:{negative_heat:.36,chatArousal:.34,chatStress:.39,anger:23,tension:17,joy:-9},
+ comfort:{positive_heat:.22,negative_heat:-.19,chatCalm:.31,chatStress:-.19,chatArousal:-.20,worry:-14,tension:-16,joy:9},
+ warmth:{positive_heat:.30,chatArousal:.13,oxytocin:.10,joy:12,tension:-8},
+ cheer:{positive_heat:.27,chatArousal:.19,joy:17,tension:-6},
+ worry:{negative_heat:.21,chatArousal:.15,chatStress:.23,worry:19,tension:9},
+};
+export function converse(s,text){
+ const {action,activity,mood,label}=interpretConversation(text);
+ if(!label)return false;
+ const f=ensure(s);
+ if(action==='fall-asleep'||action==='wake'){
+  const asleep=action==='fall-asleep';
+  if(f.asleep!==asleep)physiologicalEvent(s,action);
+  else if(!mood)return false;
+ }else if(action)act(s,action);
+ for(const [key,delta] of Object.entries(DIALOGUE_EFFECTS[mood]||{})){
+  if(key in s.needs){
+   s.needs[key]=clamp(s.needs[key]+delta*(delta>0?1-s.needs[key]/100:1));
+  }else{
+   f[key]=clamp(f[key]+delta*(delta>0?1-f[key]:1),0,1);
+  }
+ }
+ const description=action&&mood?label+' · '+activity:label;
+ s.chatReaction={label:description,minute:simulationMinute(s)};
+ log(s,'聊天 · '+description);
+ derive(s);s.energy=s.affect.energy*100;
+ return true;
+}
 export function act(s,type){
  const n=s.needs;
  const pregBefore=s.pregnancy?.status;
  physiologicalEvent(s,type);
  switch(type){
- case 'drink':s.hydration=clamp(s.hydration+18);s.digest.water=clamp(s.digest.water+25);break;
- case 'eat':n.hunger=clamp(n.hunger-48);s.digest.stomach=clamp(s.digest.stomach+40);s.energy=clamp(s.energy+8);break;
+ case 'drink':s.digest.water=clamp(s.digest.water+25);break;
+ case 'eat':{
+  const meal=Math.min(40,100-s.digest.stomach);
+  s.digest.stomach+=meal;
+  n.hunger=clamp(n.hunger-meal*.82);break;
+ }
  case 'urinate':s.relief.urine=n.urine/100;n.urine=4;break;
- case 'defecate':s.relief.bowel=n.bowel/100;n.bowel=3;s.digest.colon=8;break;
- case 'rest':n.fatigue=clamp(n.fatigue-24);n.tension=clamp(n.tension-12);s.energy=clamp(s.energy+18);break;
+ case 'defecate':s.relief.bowel=n.bowel/100;n.bowel=3;break;
+ case 'rest':n.tension=clamp(n.tension-12);break;
  case 'sleep':advance(s,120,true);break;
  case 'warm':if(period(s)){s.relief.cramps=n.cramps/100;n.cramps=clamp(n.cramps-25);}break;
  case 'calm':n.tension=clamp(n.tension-30);n.shame=clamp(n.shame-18);break;
  case 'pat':n.joy=clamp(n.joy+8);n.shame=clamp(n.shame+5);break;
- case 'wake':n.fatigue=clamp(n.fatigue-8);break;
- case 'conceive':
-  if(ensurePregnancy(s).status==='pregnant'&&!fertility(s).window){/* already handled */}
-  break;
  case 'clear-pregnancy':ensureCavity(s).coreLinked=false;break;
  case 'set-pregnant':{
   const cur=s.pregnancy?.status==='pregnant'?(s.pregnancy.week||1):0;
@@ -164,7 +229,7 @@ export function act(s,type){
  default:return;
  }
  s.action={type,at:Date.now(),duration:type==='sleep'?4500:type==='stretch'?5000:3600};
- const conceiveMsg=pregBefore==='pregnant'?'已经怀孕了':s.pregnancy?.status==='pregnant'?'受孕成功':(fertility(s).window?'尝试受孕 · 未着床':'不在易孕窗口');
+ const conceiveMsg=pregBefore==='pregnant'?'已经怀孕了':s.pregnancy?.implantAt!=null?'等待着床':(fertility(s).window?'尝试受孕 · 未确认':'不在易孕窗口');
  const labels={drink:'饮水 300 ml',eat:'进食',urinate:'小便 · 尿意缓解',defecate:'排便 · 腹部放松',rest:'休息',sleep:'睡眠 2 小时',wake:'醒来',warm:'保暖休息',calm:'放松',pat:'摸摸头',greet:'招手',stretch:'伸展',conceive:conceiveMsg,'clear-pregnancy':'清除怀孕状态'};
  log(s,labels[type]||type);
  derive(s);s.energy=s.affect.energy*100;
@@ -174,25 +239,28 @@ export function advance(s,minutes,sleeping=false){
  let left=clamp(minutes,0,1440);
  while(left>1e-8){
   const dt=Math.min(1,left);left-=dt;const n=s.needs,d=s.digest;
-  s.minutes+=dt;if(s.minutes>=1440){s.minutes-=1440;s.day++;if(s.autoCycle&&s.pregnancy?.status!=='pregnant'){const old=period(s);s.cycle.day=s.cycle.day%s.cycle.length+1;if(!period(s))n.cramps=0;else if(!old)n.cramps=38;}}
+  const start=simulationMinute(s), asleep=sleeping||s.physiology.asleep;
+  s.minutes+=dt;if(s.minutes>=1440){s.minutes-=1440;s.day++;if(s.autoCycle&&s.pregnancy?.status==='none')s.cycle.day=s.cycle.day%s.cycle.length+1;}
   const hour=s.minutes/60,night=hour>=23||hour<7;
   const sinceMeal=((s.day-1)*1440+s.minutes-ensure(s).lastMeal)/60;
   const mealFactor=sinceMeal<1.5?.35:sinceMeal<3?.7:sinceMeal>6?1.15:1;
   n.hunger=clamp(n.hunger+dt/60*5.5*mealFactor*Math.max(.25,1-.75*n.hunger/100)*(night?.25:1)*([6,7,11,12,17,18].includes(Math.floor(hour))?1.3:1));
-  if(sleeping||s.physiology.asleep)s.sleepHours=clamp(s.sleepHours+dt/60,0,24);
+  recordSleep(s,start,simulationMinute(s),asleep);
   const empty=d.stomach*(1-Math.pow(.5,dt/60));d.stomach=clamp(d.stomach-empty);
   const absorbed=d.intestine*(1-Math.pow(.5,dt/160));d.intestine=clamp(d.intestine+empty*.7-absorbed);
-  d.colon=clamp(d.colon+absorbed*.2);n.bowel=clamp(n.bowel+dt*.022+absorbed*.08);
-  const water=d.water*(1-Math.pow(.5,dt/50));d.water=clamp(d.water-water);
-  s.hydration=clamp(s.hydration+water*.15-dt*.032);n.urine=clamp(n.urine+dt*.06+water*.24);
+  const rectal=d.colon*(1-Math.pow(.5,dt/880));
+  d.colon=clamp(d.colon+absorbed*.3-rectal);n.bowel=clamp(n.bowel+rectal*.9);
+  const water=d.water*(1-Math.pow(.5,dt/38));d.water=clamp(d.water-water);
+  s.hydration=clamp(s.hydration+water*.58-dt*(asleep?.020:.033));
   for(const k of ['shame','heart'])n[k]=clamp(n[k]*Math.exp(-dt/(k==='heart'?14:35)));
   n.joy=clamp(38+(n.joy-38)*Math.exp(-dt/80));n.tension=clamp(12+(n.tension-12)*Math.exp(-dt/100));
-  for(const k in s.relief)s.relief[k]*=Math.exp(-dt/5);
-  drift(s,dt/60,sleeping);
+  for(const k in s.relief)s.relief[k]*=Math.exp(-dt/(k==='cramps'?65:5));
+  drift(s,dt/60,asleep,{water,nutrients:absorbed});
   // 泌乳跟随模拟时间涨（dt 分钟 → 小时）
   try{const lac=ensureLactation(s);if(lac.on)lacAdvance(lac,dt/60)}catch{}
  }
  derive(s);s.energy=s.affect.energy*100;
+ if(s.chatReaction&&simulationMinute(s)-s.chatReaction.minute>=120)s.chatReaction=null;
 }
 export function metrics(s){
  if(!s.readings)derive(s);return s.readings;

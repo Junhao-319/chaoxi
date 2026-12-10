@@ -28,7 +28,7 @@
     await check('Windows EXE 的 WebView2 首屏', async function () {
       var composer = await page('小鱼丸','#/chat','#cin');
       verify(composer.getBoundingClientRect().width > 100, '输入框未布局');
-      verify(document.getElementById('ver').textContent.includes('2.5.8'), '不是新版本');
+      verify(document.getElementById('ver').textContent.includes('2.5.13'), '不是新版本');
       verify(document.getElementById('csend').getBoundingClientRect().height > 10, '发送按钮不可见');
       verify(document.querySelector('#topbar #nav [data-k="physio"]'),'生理面板不在顶部');
       verify(!document.querySelector('#side .nav-item'),'左栏仍然包含导航');
@@ -575,7 +575,7 @@
         await delay(300);
       } finally { cache = savedCache; }
     });
-    await check('窄屏聊天和星图布局', async function () {
+    await check('窄屏聊天、星图与监控页布局', async function () {
       var mobile = document.createElement('iframe');
       mobile.style.cssText = 'position:fixed;inset:8px auto auto 8px;width:390px;height:745px;background:#0b131c;z-index:99999;border:0';
       mobile.src = '/#/chat';
@@ -600,6 +600,13 @@
         var seaBar = narrowSea.getBoundingClientRect();
         verify(seaBar.left >= 0 && seaBar.right <= 390 && seaBar.bottom <= 745,
           '窄屏看海工具栏被裁切');
+        for (var dashboard of ['life','console']) {
+          mobile.contentWindow.location.hash = '#/'+dashboard;
+          var shell=await until(function () {return doc.querySelector('.mon-'+dashboard+' .mon-hero');},8500);
+          verify(shell.getBoundingClientRect().right<=390 &&
+            doc.getElementById('view').scrollWidth<=doc.getElementById('view').clientWidth+1,
+            '窄屏监控页出现横向裁切');
+        }
         mobile.contentWindow.location.hash = '#/physio';
         var panel = await until(function () {
           var child = doc.querySelector('.physio-page')?.contentDocument;
@@ -748,14 +755,14 @@
         catch (error) { throw new Error(name+'超时'); }
       }
       await phase('连接共享状态',function () { return doc.getElementById('state-source').textContent === '与聊天同步'; },16000);
-      var original = child.fetch, outerFetch = window.fetch;
+      var outerFetch = window.fetch;
       var state = child.PhysioStudio.state;
       var commits = [];
       var previews = new Set();
       var savedDraft = localStorage.getItem('fb:draft');
-      child.fetch = function (path,init) {
-        if (path === '../physio/api/state') return Promise.resolve(Response.json(state));
-        if (path === '../physio/api/event') {
+      window.fetch = function (path,init) {
+        if (path === 'physio/api/state') return Promise.resolve(Response.json(state));
+        if (path === 'physio/api/event') {
           var event = JSON.parse(init.body);
           commits.push(event);
           return phase('等待即时预览',function () { return previews.has(event.op); },2400).then(function () {
@@ -769,10 +776,6 @@
             return Response.json(state);
           });
         }
-        return original.call(this,path,init);
-      };
-      window.fetch = function (path,init) {
-        if (path === 'physio/api/state') return Promise.resolve(Response.json(state));
         return outerFetch.call(this,path,init);
       };
       function set(id,value,type) {
@@ -814,12 +817,305 @@
         verify(composer.value.includes('面板草稿回归'),'面板文字未带入对话');
         await phase('对话共用状态显示',function () { return sub.textContent.includes('精力 57%') && sub.textContent.includes('口渴'); },4000);
       } finally {
-        child.fetch = original;
         window.fetch = outerFetch;
         if (savedDraft == null) localStorage.removeItem('fb:draft'); else localStorage.setItem('fb:draft',savedDraft);
         if (document.getElementById('cin')) document.getElementById('cin').value = savedDraft || '';
       }
       return '即时读数、联机合并、失败回退、带草稿切页以及聊天状态同步通过';
+    });
+    await check('人体节律 · 连续模拟、激素反馈和旧存档', async function () {
+      var engine = await import('/stage-assets/engine.mjs');
+      var dry = engine.fresh();
+      dry.digest.water = 0;
+      var drink = structuredClone(dry);
+      engine.act(drink,'drink');
+      verify(drink.needs.urine === dry.needs.urine && drink.hydration === dry.hydration,'喝水瞬间改变膀胱或水合度');
+      engine.advance(drink,90);
+      engine.advance(dry,90);
+      verify(drink.hydration > dry.hydration && drink.needs.urine > dry.needs.urine &&
+        drink.needs.thirst < dry.needs.thirst,'饮水后的吸收和排泄顺序错误');
+      var meal = engine.fresh();
+      var glucose = meal.physiology.glucose;
+      engine.act(meal,'eat');
+      verify(meal.physiology.glucose === glucose,'尚未消化已升高血糖');
+      engine.advance(meal,120);
+      verify(meal.physiology.glucose > glucose && meal.physiology.insulin > .12,'吸收后缺少血糖和胰岛素反应');
+      var sleep = engine.fresh();
+      sleep.sleepHistory = [];
+      sleep.minutes = 22*60;
+      sleep.physiology.adenosine = .84;
+      engine.advance(sleep,1);
+      verify(sleep.physiology.asleep,'高睡眠压力下未进入夜睡');
+      engine.advance(sleep,570);
+      verify(!sleep.physiology.asleep && sleep.sleepHours > 7 && sleep.sleepHours < 10 &&
+        sleep.physiology.adenosine < .3,'跨午夜睡眠或睡眠压力未正确累计');
+      for (var i=0;i<4;i++) engine.advance(sleep,1440);
+      verify(sleep.sleepHours < 12,'睡眠时长累计数天后异常');
+      delete sleep.sleepHistory;
+      sleep.sleepHours = 24;
+      verify(engine.restore(sleep).sleepHours < 12,'旧存档的异常睡眠累计仍被保留');
+      var cycle = engine.fresh();
+      engine.setCycle(cycle,21);
+      var mid = engine.metrics(cycle).progesterone;
+      engine.setCycle(cycle,28);
+      verify(engine.metrics(cycle).progesterone < mid,'经前孕激素没有下降');
+      engine.setCycle(cycle,14);
+      for (var attempt=0;attempt<60 && cycle.pregnancy.implantAt==null;attempt++) {
+        engine.act(cycle,'conceive');
+        if (cycle.pregnancy.implantAt==null) engine.advance(cycle,1);
+      }
+      verify(cycle.pregnancy.implantAt!=null && engine.metrics(cycle).hcg === 0 &&
+        cycle.pregnancy.status === 'none','未着床就标记妊娠');
+      for (var day=0;day<9;day++) engine.advance(cycle,1440);
+      verify(cycle.pregnancy.status === 'pregnant' && engine.metrics(cycle).hcg > 0 && !engine.period(cycle),'着床后的激素和周期状态不一致');
+    });
+    await check('子宫剖视 · 标签、液面即时预览和同步', async function () {
+      var frame = await page('生理面板','#/physio','.physio-page');
+      var doc = await until(function () {
+        return frame.contentWindow.PhysioStudio && frame.contentDocument;
+      },12000);
+      await until(function () { return doc.getElementById('state-source').textContent === '与聊天同步'; },12000);
+      var child = frame.contentWindow, original = window.fetch, writes = [];
+      var state = child.PhysioStudio.state;
+      window.fetch = function (path,options) {
+        var route = String(path);
+        if (route === 'physio/api/event') {
+          var patch = JSON.parse(options.body);
+          writes.push(patch);
+          state.cavity.storage = patch.storage;
+          return Promise.resolve(Response.json(state));
+        }
+        if (route === 'physio/api/state') return Promise.resolve(Response.json(state));
+        return original.call(this,path,options);
+      };
+      try {
+        doc.querySelector('[data-board=anatomy]').click();
+        var diagram = doc.getElementById('uterus-diagram');
+        await until(function () { return diagram.dataset.phase && diagram.getBoundingClientRect().width > 175; },6000);
+        doc.querySelector('[data-anatomy=cervix]').click();
+        verify(doc.getElementById('uterus-note').textContent.includes('宫颈管'),'解剖标注无法切换');
+        var slider = doc.getElementById('cav-storage');
+        function change(value,event) {
+          slider.value = value;
+          slider.dispatchEvent(new child.Event(event,{bubbles:true}));
+        }
+        function sampleFluid() {
+          return diagram.getContext('2d').getImageData(diagram.width/2,diagram.height*.51,1,1).data;
+        }
+        slider.dispatchEvent(new child.Event('pointerdown',{bubbles:true}));
+        change(0,'input');
+        await until(function () { return diagram.dataset.level === '0'; },2500);
+        var empty = sampleFluid();
+        change(184,'input');
+        await until(function () { return diagram.dataset.level === '92'; },2500);
+        verify(doc.getElementById('cav-storage-intimate').value === '184' &&
+          doc.getElementById('womb-store-pct').textContent === '92%','亲密页和剖视图预览未使用同一液位');
+        verify(!writes.length,'拖动过程中提交了中间值');
+        var filled = sampleFluid();
+        verify(filled[2] > empty[2]+45,'滑块读数变化了，剖视液面没有变化');
+        verify(filled[0]>220&&filled[1]>220&&filled[2]>220 &&
+          Math.max(filled[0],filled[1],filled[2])-Math.min(filled[0],filled[1],filled[2])<24,
+          '液位显示颜色不是乳白色');
+        change(184,'change');
+        await until(function () { return writes.some(function (patch) { return patch.op === 'cavity' && patch.storage === 184; }); },3000);
+        verify(doc.getElementById('uterus-level-value').textContent === '92%','图旁液位读数未同步');
+        window.chrome.webview.postMessage('uterus-preview');
+        await delay(350);
+        doc.querySelector('[data-board=status]').click();
+        doc.querySelector('[data-board=intimate]').click();
+        var mirror=doc.getElementById('cav-storage-intimate');
+        mirror.dispatchEvent(new child.Event('pointerdown',{bubbles:true}));
+        mirror.value='96';mirror.dispatchEvent(new child.Event('input',{bubbles:true}));
+        await page('生命','#/life','.mon-life .mon-hero');
+        verify(writes.length===2 && writes[1].storage===96,'切页时丢失正在编辑的液位');
+        await page('生理面板','#/physio','.physio-page');
+        await until(function () {
+          var current=document.querySelector('.physio-page')?.contentDocument;
+          return current?.getElementById('cav-storage')?.value==='96';
+        },6000);
+      } finally { window.fetch = original; }
+    });
+    await check('聊天驱动 · 概念提及、身体事件和延迟应激', async function () {
+      var engine = await import('/stage-assets/engine.mjs');
+      var baseline=engine.fresh(), changed=structuredClone(baseline);
+      ['去喝点水','你喝了水吗？','我刚喝完了一杯水','假设你喝完了一杯水','昨天你喝了水','你没有喝完水'].forEach(function(text){
+        verify(!engine.converse(changed,text),'误把普通聊天当成生理事件');
+      });
+      verify(engine.converse(changed,'突然一声巨响，把你吓坏了。'),'没有识别明确受惊');
+      verify(engine.metrics(changed).heartRate>engine.metrics(baseline).heartRate &&
+        engine.metrics(changed).breathing>engine.metrics(baseline).breathing,'自主神经反应未同步');
+      verify(engine.metrics(changed).cortisol===engine.metrics(baseline).cortisol,'压力激素随话语瞬间跳升');
+      verify(changed.cycle.day===baseline.cycle.day && changed.cavity.storage===baseline.cavity.storage &&
+        changed.needs.urine===baseline.needs.urine,'情绪变化串入无关器官');
+      engine.advance(changed,30);engine.advance(baseline,30);
+      verify(engine.metrics(changed).cortisol>engine.metrics(baseline).cortisol,'压力激素没有延迟反馈');
+      var tension=changed.needs.tension;
+      engine.converse(changed,'对不起，慢慢来，我陪着你。');
+      verify(changed.needs.tension<tension && changed.chatReaction.label==='被道歉安抚','安抚没有缓解紧张');
+      var beforeWater=changed.digest.water,hydration=changed.hydration;
+      engine.converse(changed,'你刚喝完了一杯水。');
+      verify(changed.digest.water>beforeWater&&changed.hydration===hydration,'饮水未经过吸收过程');
+      engine.advance(changed,130);
+      verify(!changed.chatReaction,'过期聊天反应没有回落');
+      engine.setPregnancyWeek(changed,40);
+      for(var day=0;day<7;day++)engine.advance(changed,1440);
+      verify(engine.phase(changed)==='产后恢复'&&!engine.period(changed),'足月后未进入恢复阶段');
+      for(var day=0;day<42;day++)engine.advance(changed,1440);
+      verify(engine.period(changed)&&!engine.metrics(changed).hcg,'产后恢复后周期未接回');
+    });
+    await check('聊天反应 · 聊天状态卡与生命读数共用快照', async function () {
+      var original=window.fetch;
+      var engine=await import('/stage-assets/engine.mjs');
+      var state=engine.fresh();
+      engine.converse(state,'辛苦了，我陪着你。');
+      window.fetch=function(path,options){
+        if(path==='physio/api/state')return Promise.resolve(Response.json(state));
+        return original.call(this,path,options);
+      };
+      try{
+        await page('小鱼丸','#/chat','#ccard');
+        chatStatus(true);
+        await until(function(){return document.querySelector('.cc-reaction-state')?.textContent.includes('感到安心');},7000);
+        var life=await page('生命','#/life','.mon-life .mon-lead');
+        verify(life.textContent.includes('感到安心'),'生命页的状态来自另一份快照');
+      }finally{
+        window.fetch=original;
+      }
+    });
+    await check('自选搭配、历史套装和跨页着装同步', async function () {
+      var original = window.fetch;
+      var stored = outfitChoice;
+      var paths = ['items','fit','wardrobe','lock','outfit-choice','overview','timeline','qzone'];
+      var snapshots = paths.map(function (key) { return localStorage.getItem('fb:'+key); });
+      var defaults = {top:'t01',bottom:'b01',dress:'',hosiery:'',panties:'',lingerie:''};
+      var currentFit = {...defaults};
+      var outfits = [{id:'a',name:'初始套装',monologue:'初始搭配的备注'},{id:'b',name:'海风套装'}];
+      var currentPreset = outfits[0], posts = [], reject = false, qzone = [];
+      var items = {top:[{id:'t01',name:'浅蓝上衣'}],bottom:[{id:'b01',name:'白色半裙'}],
+        dress:[{id:'d01',name:'验收连衣裙'}]};
+      function reply(body,status) { return Promise.resolve(Response.json(body,{status:status||200})); }
+      window.fetch = function (path,init) {
+        var url = String(path);
+        if (init?.method === 'POST') {
+          if (/fit|wardrobe|lock|qzone/.test(url)) {
+            posts.push(url);
+            if (url === 'api/fit') {
+              if (reject) return reply({ok:false},500);
+              currentFit = JSON.parse(init.body);
+              return reply({ok:true,fit:currentFit});
+            }
+            if (url === 'api/wardrobe/wear') {
+              currentPreset = outfits.find(function (o) { return o.id === JSON.parse(init.body).id; });
+              return reply({ok:true,name:currentPreset.name});
+            }
+            if (url === 'api/qzone/post') {
+              qzone = [{text:'说说同步验收',ts_cn:'2026-12-10',src:'local'}];
+              return reply({ok:true});
+            }
+            return reply({ok:false},404);
+          }
+        }
+        if (url === 'api/items') return reply({items:items,defaults:defaults});
+        if (url === 'api/lock') return reply({ok:true,unlocked:true});
+        if (url === 'api/fit') return reply({ok:true,fit:currentFit});
+        if (url === 'api/wardrobe') return reply({current:currentPreset,outfits:outfits,history:[{name:'海风套装',outfit_id:'b'}]});
+        if (url === 'api/overview') return reply({wardrobe:currentPreset});
+        if (url === 'api/qzone') return reply({items:qzone});
+        return original.call(this,path,init);
+      };
+      function textIncludes(selector,text) {
+        return until(function () { return document.querySelector(selector)?.textContent.includes(text); },7000);
+      }
+      try {
+        forgetReads(paths);
+        outfitChoice = null;
+        await page('概览','#/overview','.hero');
+        await textIncludes('.hero .hd','初始套装');
+        await page('衣柜','#/wardrobe','.wtop .wearbtn');
+        Array.from(document.querySelectorAll('.fittabs button')).find(function (b) { return b.textContent === '连衣裙'; }).click();
+        document.querySelector('.fitem:not(.fitem-none)').click();
+        verify(document.querySelector('.wcurrent').textContent.includes('初始套装'),'选草稿时提前改了当前穿着');
+        document.querySelector('.wearbtn').click();
+        await textIncludes('.wcurrent','验收连衣裙');
+        await page('概览','#/overview','.hero');
+        await textIncludes('.hero .hd','验收连衣裙');
+        await textIncludes('.tile.c-pink .td','验收连衣裙');
+        await page('小鱼丸','#/chat','#ccard');
+        await textIncludes('.cc-outfit','验收连衣裙');
+        verify(document.querySelector('.ccmono').hidden,'自选搭配沿用了旧套装备注');
+        await page('生理面板','#/physio','.physio-page');
+        await textIncludes('#sub','验收连衣裙');
+        await page('衣柜','#/wardrobe','.wrecent button');
+        document.querySelector('.wrecent button').click();
+        await textIncludes('.wcurrent','海风套装');
+        await page('概览','#/overview','.hero');
+        await textIncludes('.hero .hd','海风套装');
+        await page('衣柜','#/wardrobe','.wtop .wearbtn');
+        reject = true;
+        document.querySelector('.wtop .wearbtn').click();
+        await textIncludes('.wtop .wearbtn','再试一次');
+        verify(document.querySelector('.wcurrent').textContent.includes('海风套装'),'失败的换衣覆盖了当前穿着');
+        await page('说说','#/qzone','.empty');
+        Array.from(document.querySelectorAll('#actions button')).find(function (b) { return b.textContent === '让她发一条'; }).click();
+        await textIncludes('#view','说说同步验收');
+        verify(posts.join(',') === 'api/fit,api/wardrobe/wear,api/fit,api/qzone/post','出现重复提交或错误的 API 路径');
+      } finally {
+        window.fetch = original;
+        outfitChoice = stored;
+        forgetReads(paths);
+        paths.forEach(function(key,index) {
+          if (snapshots[index] == null) localStorage.removeItem('fb:'+key);
+          else localStorage.setItem('fb:'+key,snapshots[index]);
+        });
+      }
+    });
+    await check('生命 · 当前体征、可切换趋势和历史采样', async function () {
+      var root=await page('生命','#/life','.mon-life');
+      await until(function () {return root.querySelector('.mon-vitals') && root.querySelector('.mon-sample')?.textContent.includes('精力');},11000);
+      verify(root.querySelector('.mon-vitals').textContent.includes('mmHg') &&
+        root.querySelector('.mon-vitals').textContent.includes('mmol/L'),'体征读数或单位缺失');
+      var chart=root.querySelector('.mon-plot canvas');
+      verify(chart.getBoundingClientRect().height > 150,'趋势图没有绘制');
+      var range=Array.from(root.querySelectorAll('.mon-segments button')).find(b=>b.textContent==='6 小时');
+      range.click();
+      await until(function () {return range.getAttribute('aria-pressed')==='true' && !chart.hidden;},7000);
+      var metric=root.querySelector('.mon-metric-select select');
+      metric.value='thirst';metric.dispatchEvent(new Event('change',{bubbles:true}));
+      var timeline=root.querySelector('.mon-inspect input');
+      timeline.value='0';timeline.dispatchEvent(new Event('input',{bubbles:true}));
+      verify(root.querySelector('.mon-sample').textContent.includes('口渴') &&
+        root.querySelector('.mon-trend-summary').textContent.includes('平均'), '采样读数和趋势统计未切换');
+      window.chrome.webview.postMessage('life-preview');
+      await delay(350);
+    });
+    await check('控制台 · 服务、读数和备份操作', async function () {
+      var root=await page('控制台','#/console','.mon-console');
+      await until(function () {return root.querySelector('.mon-service');},9000);
+      verify(root.querySelector('.mon-service-list').textContent.includes('潮汐主服务') &&
+        root.querySelector('.mon-hero-stats').textContent.includes('在线服务'),'缺少实际服务检测数值');
+      verify(root.querySelector('.mon-signals').children.length>=8 && root.textContent.includes('皮质醇'),'控制台身体与激素读数不齐');
+      await until(function () {return root.querySelector('.mon-backups') && !root.querySelector('.mon-backups').textContent.includes('正在读取');},7000);
+      verify(Array.from(root.querySelectorAll('button')).some(b=>b.textContent==='创建备份'),'创建备份入口缺失');
+      window.chrome.webview.postMessage('console-preview');
+      await delay(350);
+      var original=window.fetch;
+      try {
+        var checked=false;
+        window.fetch=function(path,options){
+          if(String(path).startsWith('api/backup/verify?')){
+            checked=true;
+            return Promise.resolve(Response.json({ok:true,checked:12}));
+          }
+          return original.call(this,path,options);
+        };
+        var backup=root.querySelector('.mon-backup');
+        if(backup){
+          verify(backup.querySelector('a').href.includes('api/backup/download?name=') &&
+            backup.querySelector('a').hasAttribute('download'),'备份下载链接不完整');
+          backup.querySelector('button').click();
+          await until(function () {return checked && backup.querySelector('button').textContent==='已通过';},4000);
+        }
+      }finally{window.fetch=original}
     });
     for (var item of [
       ['概览','#/overview'],['时间线','#/timeline'],['日记本','#/diary'],['画册','#/album'],

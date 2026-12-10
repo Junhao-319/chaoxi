@@ -1,15 +1,21 @@
 import {CHANNELS,fresh,restore,clock,setNeed,setCycle,period,phase,act,advance,metrics,signals,dominant,DESCRIPTIONS,log,clamp,fertility,pregnancyNote,ensureCavity,setCavity,cavityEvent,cavityZone,bellyAmount,setPregnancyWeek,ensureLactation,setLactation,lactationAct,lacAvgHard,lacStage,lacStatus} from './engine.mjs';
 import {Avatar} from './avatar.mjs';
 import {thirstyNote} from './physiology.mjs';
+import {mountUterus} from './uterus.mjs';
 import {buildNeedReaction,buildActionReaction,buildInteractReaction,pickHeatLine} from './lines.mjs';
 window.addEventListener('error',e=>{try{const t=document.getElementById('toast');if(t){t.textContent='脚本错误: '+(e.message||'unknown');t.classList.add('visible')}}catch{}});
 const $=id=>document.getElementById(id),STORE='xyw-physio-studio-v1';
+const paintUterus=mountUterus($('uterus-diagram'),document.querySelectorAll('[data-anatomy]'),$('uterus-note'));
 let state;try{state=restore(JSON.parse(localStorage.getItem(STORE)))}catch{state=fresh()}
 ensureCavity(state);ensureLactation(state);
 let serverState=false,remoteQueue=Promise.resolve(),expressionOverride=null,avatar;
 let confirmedState=null,remotePending=0,readingState=false,renderFrame=0,writeGeneration=0;
 const rangeEdits=new Map();
+const rangeCommits=new Set();
+const previewChanges=new Set();
 const embedded=parent!==window;
+let bridge=null;
+try{if(embedded)bridge=parent.ChaoxiPhysio||null}catch{}
 function repaint(){
  if(!renderFrame)renderFrame=requestAnimationFrame(()=>{renderFrame=0;render()});
 }
@@ -17,10 +23,10 @@ function applyServerState(s){
  if(s?.version!==1||!s.needs)return false;
  confirmedState=s;
  state=structuredClone(s);
+ for(const apply of previewChanges)apply(state);
  for(const edit of rangeEdits.values())edit.apply(state,edit.value);
  serverState=true;
  text('state-source','与聊天同步');
- if(embedded)parent.postMessage({type:'chaoxi-physio-state',state:s},location.origin);
  repaint();
  return true;
 }
@@ -31,9 +37,10 @@ async function readServerState(){
  const ac=new AbortController();
  const timer=setTimeout(()=>ac.abort(),3200);
  try{
-  const r=await fetch('../physio/api/state',{cache:'no-store',signal:ac.signal});
-  if(!r.ok)throw Error();
-  const s=await r.json();
+  const s=bridge?await bridge.read():await fetch('../physio/api/state',{cache:'no-store',signal:ac.signal}).then(r=>{
+   if(!r.ok)throw Error();
+   return r.json();
+  });
   if(!remotePending&&generation===writeGeneration)applyServerState(s);
  }catch{
   if(serverState)text('state-source','暂时离线');
@@ -42,54 +49,78 @@ async function readServerState(){
 function remote(op,data={},finish){
  remotePending++;
  writeGeneration++;
- remoteQueue=remoteQueue.then(async()=>{
+ text('save-status','正在同步…');
+ const payload={op,eventId:crypto.randomUUID(),...data};
+ const request=bridge?bridge.write(payload):remoteQueue.then(async()=>{
   const r=await fetch('../physio/api/event',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
-   signal:AbortSignal.timeout(6500),body:JSON.stringify({op,eventId:crypto.randomUUID(),...data})});
+   signal:AbortSignal.timeout(6500),body:JSON.stringify(payload)});
   if(!r.ok)throw Error();
-  const incoming=await r.json();
+  return r.json();
+ });
+ remoteQueue=request.then(incoming=>{
   if(incoming?.version!==1||!incoming.needs)throw Error();
   finish?.();
   applyServerState(incoming);
+  text('save-status',remotePending>1?'正在同步…':'已同步 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}));
  }).catch(()=>{
   finish?.();
   if(confirmedState)applyServerState(confirmedState);
   text('state-source','同步失败');
+  text('save-status','同步失败');
   toast('修改未保存，连接恢复后可重试');
  }).finally(()=>remotePending--);
  return remoteQueue;
 }
-function bindRange(input,apply,op,payload,react){
+function previewPatch(op,patch,apply){
+ if(!serverState){apply(state,patch);changed();return}
+ flushPending();
+ const preview=s=>apply(s,patch);
+ previewChanges.add(preview);
+ preview(state);
+ repaint();
+ return remote(op,patch,()=>previewChanges.delete(preview));
+}
+function flushPending(){for(const commit of rangeCommits)commit()}
+function bindRange(input,apply,op,payload,react,sharedKey){
  if(!input)return;
- let timer=0,lastSent=null;
+ let timer=0,dragging=false;
+ const key=sharedKey||input.id;
+ const owner={};
  function commit(){
   clearTimeout(timer);
-  const edit=rangeEdits.get(input.id);
-  if(!edit||edit===lastSent)return;
-  lastSent=edit;
+  const edit=rangeEdits.get(key);
+  if(!edit||edit.sent||edit.owner!==owner)return;
+  edit.sent=true;
   remote(op,payload(edit.value),()=>{
-   if(rangeEdits.get(input.id)===edit)rangeEdits.delete(input.id);
+   if(rangeEdits.get(key)===edit)rangeEdits.delete(key);
   });
  }
+ rangeCommits.add(commit);
+ input.addEventListener('pointerdown',()=>{dragging=true;clearTimeout(timer)});
+ const release=()=>{dragging=false;commit()};
+ input.addEventListener('pointerup',release);
+ input.addEventListener('pointercancel',release);
+ input.addEventListener('blur',release);
  input.oninput=()=>{
   const value=Number(input.value);
   apply(state,value);
   repaint();
   react?.(value);
   if(serverState){
-   rangeEdits.set(input.id,{apply,value});
+   rangeEdits.set(key,{apply,value,owner});
    clearTimeout(timer);
-   timer=setTimeout(commit,240);
+   if(!dragging)timer=setTimeout(commit,200);
   }else{
    clearTimeout(saveTimer);
    saveTimer=setTimeout(persist,300);
   }
  };
- input.onchange=()=>{if(rangeEdits.has(input.id)){clearTimeout(timer);timer=setTimeout(commit,100)}};
+ input.onchange=release;
 }
 let main='idle',saveTimer,toastTimer,saveFailed=false,needSpeakTimer=null;
 const row=(name,value,max=100,color='#89d4cf',unit='')=>`<div class="data-row"><span>${name}</span><div class="meter" style="--meter-color:${color};--meter-value:${clamp(Number(value)/max,0,1)}"><span></span></div><b>${value}${unit}</b></div>`;
 function toast(text){$('toast').textContent=text;$('toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),2800)}
-function persist(){clearTimeout(saveTimer);try{localStorage.setItem(STORE,JSON.stringify(state));saveFailed=false;$('save-status').textContent=`已保存 ${new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}`;}catch{saveFailed=true;$('save-status').textContent='保存失败';}}
+function persist(){clearTimeout(saveTimer);try{localStorage.setItem(STORE,JSON.stringify(serverState&&confirmedState?confirmedState:state));saveFailed=false;if(!serverState)$('save-status').textContent=`已保存 ${new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}`;}catch{saveFailed=true;if(!serverState)$('save-status').textContent='保存失败';}}
 function changed(){render();clearTimeout(saveTimer);saveTimer=setTimeout(persist,300)}
 function sayNeed(key,value,opts={}){
  clearTimeout(needSpeakTimer);
@@ -144,16 +175,10 @@ function renderWomb(){
  }).join('');
  const ev=$('womb-events');
  if(ev&&ev.dataset.html!==list){ev.dataset.html=list;ev.innerHTML=list||'暂无事件'}
- const img=$('womb-img');
- if(img){
-  const fade=Number($('womb-fade')?.value??60);
-  img.style.opacity=String(0.25+fade/100*0.75);
-  img.style.filter=`saturate(${1+fade/220}) contrast(${1+fade/500})`;
- }
 }
 function renderCavity(){
  renderWomb();
- const cav=ensureCavity(state),preg=state.pregnancy||{},m=metrics(state);
+ const cav=ensureCavity(state);
  const zone=cavityZone(cav.storage);
  const storePct=clamp(cav.storage/200,0,1);
  const desirePct=clamp(cav.desire/100,0,1);
@@ -168,13 +193,10 @@ function renderCavity(){
  document.querySelectorAll('#cav-zones li').forEach(li=>li.classList.toggle('active',Number(li.dataset.z)===zone.id));
  const pct=Math.round(storePct*100);
  text('cav-label-store',`${pct}%`);
- text('cav-label-core',cav.coreLinked||preg.status==='pregnant'?'已连接':'未连接');
- text('cav-core-status',cav.coreLinked||preg.status==='pregnant'?'已连接':'未连接');
- text('cav-core-note',preg.status==='pregnant'?`怀孕第 ${preg.week||0} 周 · 核心链接中`:'怀孕后自动链接核心。');
- text('cav-label-duct',cav.desire>70?'导管高负荷':cav.desire>35?'导管传导中':'导管待机');
  text('cav-label-outline',zone.label);
  text('cav-absorb-readout',`${Number(cav.absorbRate)||0} /h`);
- text('cav-heat',`${Math.round(35+storePct*8+desirePct*4)}%`);
+ text('cav-heat',`${Math.round(cav.heat||0)} / 100`);
+ setRangeValue($('cav-storage-intimate'),cav.storage);
  const nowMin=(state.day-1)*1440+state.minutes;
  const fmtDur=at=>{
   if(!at)return '—';
@@ -188,7 +210,7 @@ function renderCavity(){
  if(miniEl&&miniEl.dataset.html!==mini){miniEl.dataset.html=mini;miniEl.innerHTML=mini}
  const abs=$('cav-absorb'),dec=$('cav-desire-decay');
  if(abs&&document.activeElement!==abs)abs.value=cav.absorbRate;
- if(dec&&document.activeElement!==dec)dec.checked=cav.desireDecay!==false;
+ if(dec)dec.checked=cav.desireDecay!==false;
  avatar?.setPregnancyBelly?.(0);
  renderLactation();
 }
@@ -209,10 +231,12 @@ function renderLactation(){
  text('lac-right-out',String(Math.round(lac.sides.right.level)));
  text('lac-hard-out',String(hard));
  const on=$('lac-on'),ls=$('lac-left-slider'),rs=$('lac-right-slider'),hs=$('lac-hard-slider');
+ document.querySelectorAll('[data-lac-act],#lac-left-slider,#lac-right-slider,#lac-hard-slider').forEach(input=>{input.disabled=!lac.on});
  if(on&&document.activeElement!==on)on.checked=!!lac.on;
  setRangeValue(ls,lac.sides.left.level,cap);
  setRangeValue(rs,lac.sides.right.level,cap);
- setRangeValue(hs,hard);
+ const maximum=Math.max(hard,Math.min(100,Math.floor(20+80*Math.min(lac.sides.left.level,lac.sides.right.level)/cap)));
+ setRangeValue(hs,hard,maximum);
 }
 $('needs-grid').innerHTML=Object.entries(CHANNELS).filter(([key])=>key!=='heart').map(([key,c])=>`<div class="need" id="need-${key}" style="--need-color:${c.color}"><label for="need-input-${key}">${c.label}<output id="need-output-${key}">0</output></label><input id="need-input-${key}" data-need="${key}" type="range" min="0" max="100" step="1" value="${state.needs[key]}" aria-label="${c.label}"><span class="level" id="need-level-${key}">·</span></div>`).join('');
 document.querySelectorAll('[data-need]').forEach(el=>{
@@ -227,7 +251,7 @@ document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('clic
  if(el.dataset.action==='set-pregnant'){
   const onCavity=document.body.dataset.view==='cavity';
   const slider=$(onCavity?'cav-preg-week':'preg-week-slider')||$('preg-week-slider')||$('cav-preg-week');
-  const w=Number(slider?.value||0)||1;
+  const w=Number(slider?.value||0)||3;
   changeWeek(w);return;
  }
  if(el.dataset.action==='clear-pregnancy'){
@@ -487,32 +511,42 @@ function fillRows(el,html){if(!el)return;if(el.dataset.html===html)return;el.dat
 function render(forceHeavy=false){
  main=dominant(state,main);const m=metrics(state),v=signals(state),name=CHANNELS[main]?.label||'平静';
  const fert=fertility(state),preg=state.pregnancy||{};
+ const asleep=state.physiology.asleep;
+ const stage=phase(state);
+ const liquid=clamp(state.cavity?.storage/200,0,1);
+ paintUterus({stage,day:state.cycle.day,bleedDays:state.cycle.bleedDays,ovulation:fert.ovulation,level:liquid});
+ text('uterus-level-value',`${Math.round(liquid*100)}%`);
  text('day',`DAY ${String(state.day).padStart(2,'0')}`);text('clock',clock(state));
- text('primary-state',name);text('main-feeling',name);text('pose-description',DESCRIPTIONS[main]);
- text('feeling-note',main==='idle'?'放松站立':DESCRIPTIONS[main]);
+ text('primary-state',asleep?'睡着了':name);text('main-feeling',asleep?'睡着了':name);
+ text('pose-description',asleep?'呼吸平稳，正在睡眠':DESCRIPTIONS[main]);
+ text('feeling-note',asleep?'正在休息':main==='idle'?'放松站立':DESCRIPTIONS[main]);
+ const reaction=$('chat-reaction-note');
+ reaction.hidden=!state.chatReaction?.label;
+ text('chat-reaction-note',state.chatReaction?.label?'最近聊天 · '+state.chatReaction.label:'');
  text('comfort-label',Math.max(v.urine,v.bowel,v.cramps)>.65?'不适':'平稳');
  text('energy',`${Math.round(state.energy)}`);text('hydration',`${Math.round(state.hydration)}%`);text('sleep',`${state.sleepHours.toFixed(1)}h`);
- text('phase-tag',phase(state));text('cycle-phase',phase(state));text('cycle-day',state.cycle.day);text('cycle-total',`/ ${state.cycle.length}`);
+ text('phase-tag',stage);text('cycle-phase',stage);text('uterus-phase',stage);text('cycle-day',state.cycle.day);text('cycle-total',`/ ${state.cycle.length}`);
  $('cycle-ring').style.setProperty('--progress',`${state.cycle.day/state.cycle.length*100}%`);
  setRangeValue($('cycle-slider'),state.cycle.day,state.cycle.length);
  text('cycle-output',state.cycle.day);
  text('cyc-estrogen',m.estrogen);text('cyc-progesterone',m.progesterone);
- text('cycle-note',preg.status==='pregnant'?'怀孕中 · 周期暂停':(period(state)?'经期中':fert.window?'易孕窗口':'周期中'));
+ text('cycle-note',preg.status==='pregnant'?'怀孕中 · 周期暂停':preg.status==='postpartum'?'产后恢复 · 周期暂停':(period(state)?'经期中':fert.window?'易孕窗口':'周期中'));
  $('warm-button').disabled=!period(state);
  text('anger-val',m.anger);text('resent-val',m.resentment);
  setMeter('anger-val',m.anger);setMeter('resent-val',m.resentment);
  $('anger-flame').style.setProperty('--anger',String(clamp(m.anger/100,0,1)));
  text('anger-label',m.anger>60?'火大':m.resentment>40?'记仇中':'平静');
- text('preg-status',preg.status==='pregnant'?'怀孕中':fert.window?'易孕中':'未孕');
+ text('preg-status',preg.status==='pregnant'?'怀孕中':preg.status==='postpartum'?'产后恢复':preg.implantAt!=null?'等待着床':fert.window?'易孕中':'未孕');
  const pregWeek=preg.status==='pregnant'?(preg.week||0):0;
  text('preg-week',pregWeek);
  text('preg-week-out',pregWeek);
  text('preg-note',pregnancyNote(state));
  text('fertile-val',m.fertile);text('hcg-val',m.hcg);
  $('preg-ring').style.setProperty('--progress',preg.status==='pregnant'?`${Math.min(100,pregWeek/40*100)}%`:`${m.fertile}%`);
- $('conceive-button').disabled=preg.status==='pregnant'||!fert.window;
+ $('conceive-button').disabled=preg.status==='pregnant'||preg.implantAt!=null||!fert.window;
  const weekSlider=$('preg-week-slider');
- setRangeValue(weekSlider,pregWeek);
+ weekSlider.disabled=preg.status==='postpartum';
+ setRangeValue(weekSlider,pregWeek||3);
  for(const key of Object.keys(CHANNELS)){
   if(key==='heart')continue;
   const value=Math.round(state.needs[key]);text(`need-output-${key}`,`${value}`);
@@ -532,13 +566,15 @@ function render(forceHeavy=false){
  const now=Date.now();
  if(forceHeavy||heavyKey!==lastHeavy||now-heavyAt>2000){
   lastHeavy=heavyKey;heavyAt=now;
-  const level=100-state.needs.thirst;
-  const steps=[['胃',state.digest.stomach,'#d1b375'],['小肠',state.digest.intestine,'#d8c88d'],['结肠',state.digest.colon,'#b299d1'],['水',level,'#38BDF8'],['膀胱',state.needs.urine,'#7cc6de'],['便',state.needs.bowel,'#c3a57d'],['血容',m.bloodVolume,'#e08a8a']];
-  fillRows($('digestive-flow'),steps.map(([label,value,color],i)=>`${i?'<span class="flow-arrow">→</span>':''}<div class="digest-step" style="--fill-color:${color}"><div class="digest-vessel"><span style="--amount:${clamp(value,0,100)/100}"></span></div><small>${label}</small><strong>${Math.round(value)}</strong></div>`).join(''));
+  const routes=[
+   [['胃',state.digest.stomach,'#d1b375'],['小肠',state.digest.intestine,'#d8c88d'],['结肠',state.digest.colon,'#b299d1'],['便意',state.needs.bowel,'#c3a57d']],
+   [['待吸收水分',state.digest.water,'#38BDF8'],['水合度',state.hydration,'#5fbce0'],['膀胱',state.needs.urine,'#7cc6de']],
+  ];
+  fillRows($('digestive-flow'),routes.map(steps=>`<div class="digest-track">${steps.map(([label,value,color],i)=>`${i?'<span class="flow-arrow" aria-hidden="true">→</span>':''}<div class="digest-step" style="--fill-color:${color}"><div class="digest-vessel"><span style="--amount:${clamp(value,0,100)/100}"></span></div><small>${label}</small><strong>${Math.round(value)}</strong></div>`).join('')}</div>`).join(''));
   fillRows($('environment'),row('睡眠压',m.sleepPressure,100,'#b9a1df')+row('体温',m.temperature,42,'#d993a0','°')+row('免疫',m.immune,100,'#a3b393')+row('疼痛',m.pain,100,'#d8969d')+row('雌激素',m.estrogen,100,'#ed9dab')+row('孕激素',m.progesterone,100,'#b39cd0')+row('血糖',m.bloodSugar,10,'#d9bd84'));
   fillRows($('neuro'),row('多巴胺',m.dopamine,100,'#d4b57c')+row('催产素',m.oxytocin,100,'#7fcaad')+row('皮质醇',m.cortisol,100,'#cf9aa9')+row('血清素',m.serotonin,100,'#8dadd2')+row('去甲肾',m.noradrenaline,100,'#96c9c5')+row('内啡肽',m.endorphin,100,'#d0af7a')+row('褪黑素',m.melatonin,100,'#b39cd0'));
   const f=state.physiology;
-  fillRows($('regulation'),row('CRH',Math.round(f.crh*100),100,'#d49fb9')+row('ACTH',Math.round(f.acth*100),100,'#af9dd0')+row('肾上腺素',Math.round(f.adrenaline*100),100,'#d0af7a')+row('副交感',Math.round(f.acetylcholine*100),100,'#89d4cf')+row('胰岛素',Math.round(f.insulin*100),100,'#b1c1df')+row('胰高血糖素',Math.round(f.glucagon*100),100,'#d0af7a')+row('hCG',m.hcg,100,'#ed9dab'));
+  fillRows($('regulation'),row('CRH',Math.round(f.crh*100),100,'#d49fb9')+row('ACTH',Math.round(f.acth*100),100,'#af9dd0')+row('肾上腺素',Math.round(f.adrenaline*100),100,'#d0af7a')+row('乙酰胆碱',Math.round(f.acetylcholine*100),100,'#89d4cf')+row('胰岛素',Math.round(f.insulin*100),100,'#b1c1df')+row('胰高血糖素',Math.round(f.glucagon*100),100,'#d0af7a')+row('抗利尿激素',Math.round((f.vasopressin||0)*100),100,'#7cc6de')+row('hCG',m.hcg,100,'#ed9dab'));
  }
  text('regulation-state',state.needs.tension>65?'应激':'稳定');
  const history=$('history');
@@ -554,18 +590,18 @@ function render(forceHeavy=false){
  renderCavity();
 }
 render(true);
-$('womb-fade')?.addEventListener('input',()=>{text('womb-fade-out',`${$('womb-fade').value}%`);renderWomb()});
 document.querySelectorAll('[data-womb]').forEach(b=>b.addEventListener('click',()=>{
  const target=[0,.5,1][Number(b.dataset.womb)]*200;
- // 渴求/满足/满溢：改储存量并出 storage 语音
- if(serverState){remote('cavity',{storage:target});sayNeed('storage',target/2,{force:true});return}
- setCavity(state,{storage:target});changed();sayNeed('storage',target/2,{force:true});
+ previewPatch('cavity',{storage:target},setCavity);
+ sayNeed('storage',target/2,{force:true});
 }));
-bindRange($('cav-storage'),(s,storage)=>setCavity(s,{storage}),'cavity',storage=>({storage}),v=>sayNeed('storage',v/2));
+for(const id of ['cav-storage','cav-storage-intimate']){
+ bindRange($(id),(s,storage)=>setCavity(s,{storage}),'cavity',storage=>({storage}),v=>sayNeed('storage',v/2),'cavity-storage');
+}
 bindRange($('cav-desire'),(s,desire)=>setCavity(s,{desire}),'cavity',desire=>({desire}),v=>sayNeed('desire',v));
 function lacRemoteOrLocal(patch,speakHard){
- if(serverState){remote('lactation',patch);if(speakHard!=null)sayNeed('lactation',speakHard);return}
- setLactation(state,patch);changed();if(speakHard!=null)sayNeed('lactation',speakHard);
+ previewPatch('lactation',patch,setLactation);
+ if(speakHard!=null)sayNeed('lactation',speakHard);
 }
 $('lac-on')?.addEventListener('change',e=>lacRemoteOrLocal({on:e.target.checked}));
 bindRange($('lac-left-slider'),(s,left)=>setLactation(s,{left}),'lactation',left=>({left}));
@@ -583,8 +619,7 @@ window.addEventListener('physio-lac',ev=>{
  lactationAct(state,action,'中','双',note);changed();sayNeed('lactation',lacAvgHard(ensureLactation(state)));
 });
 function changeCavity(patch){
- if(serverState)return remote('cavity',patch);
- setCavity(state,patch);changed();
+ return previewPatch('cavity',patch,setCavity);
 }
 $('cav-absorb')?.addEventListener('change',e=>changeCavity({absorbRate:Number(e.target.value)}));
 $('cav-desire-decay')?.addEventListener('change',e=>changeCavity({desireDecay:e.target.checked}));
@@ -616,11 +651,16 @@ document.querySelectorAll('[data-cavity-act]').forEach(btn=>btn.addEventListener
 }));
 requestAnimationFrame(()=>avatar?.fit?.());
 void readServerState();
-let last=performance.now(),saveElapsed=0,uiAccum=0,nextRead=performance.now()+3000;
+if(bridge){
+ const sync=ev=>{if(!remotePending)applyServerState(ev.detail)};
+ parent.addEventListener('chaoxi-physio-change',sync);
+ window.addEventListener('pagehide',()=>parent.removeEventListener('chaoxi-physio-change',sync),{once:true});
+}
+let last=performance.now(),saveElapsed=0,uiAccum=0,nextRead=performance.now()+1400;
 setInterval(()=>{
  const now=performance.now(),dt=Math.min((now-last)/1000,2);last=now;
  if(document.hidden)return;
- if(now>=nextRead){nextRead=now+(serverState?3000:12000);void readServerState()}
+ if(!bridge&&now>=nextRead){nextRead=now+(serverState?1400:8000);void readServerState()}
  if(serverState)return;
  if(state.running)advance(state,dt*state.speed/60);
  saveElapsed+=dt;uiAccum+=dt;
@@ -629,10 +669,11 @@ setInterval(()=>{
  if(saveElapsed>20){persist();saveElapsed=0}
 },250);
 document.addEventListener('visibilitychange',()=>{last=performance.now();if(document.hidden)persist();else void readServerState()});
-window.addEventListener('pagehide',persist);
+window.addEventListener('pagehide',()=>{flushPending();if(!serverState)persist()});
 // board tabs
 const boardTabs=document.querySelectorAll('.board-tab');
 function setBoard(name){
+ flushPending();
  document.body.dataset.board=name;
  boardTabs.forEach(b=>b.classList.toggle('active',b.dataset.board===name));
  try{localStorage.setItem('xyw-board',name)}catch{}
@@ -647,6 +688,8 @@ boardTabs.forEach(b=>b.addEventListener('click',()=>{
   if(workspace&&board)workspace.scrollTop+=board.getBoundingClientRect().top-workspace.getBoundingClientRect().top;
  }
 }));
+$('open-uterus').onclick=()=>document.querySelector('[data-board="anatomy"]').click();
+$('open-uterus-level').onclick=$('open-uterus').onclick;
 try{const saved=localStorage.getItem('xyw-board');if(saved&&[...boardTabs].some(b=>b.dataset.board===saved))setBoard(saved);else setBoard('status')}catch{setBoard('status')}
 avatar=new Avatar($('avatar'),()=>({...state,expression:expressionOverride}),(kind)=>{action(kind)});
 $('stop-actions').onclick=()=>{avatar.stopAllActions();expressionOverride=null;toast('已消除动作')};
@@ -685,6 +728,7 @@ const bootAvatar=()=>avatar.mount().then(async()=>{
 });
 bootAvatar();
 window.PhysioStudio={
+ flushPending,
  get state(){return structuredClone(state)},
  setNeed:(k,v)=>{setNeed(state,k,v);changed();sayNeed(k,v)},
  setCycle:d=>{setCycle(state,d);changed()},

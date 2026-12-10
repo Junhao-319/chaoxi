@@ -11,6 +11,7 @@ var netEl = document.getElementById('netstat');
 var actions = document.getElementById('actions');
 
 var cache = {};
+var reads = new Map();
 var netState = '';
 
 var NAV = [
@@ -50,33 +51,45 @@ function setNet(st) {
   netEl.innerHTML = '<span class="dot"></span>' +
     (st === 'live' ? '已连上她的服务器' : st === 'cache' ? '离线 · 显示上次的数据' : '连接中…');
 }
+function rememberRead(path, data) {
+  cache[path] = data;
+  try { localStorage.setItem('fb:' + path, JSON.stringify(data)); } catch (e) {}
+  return data;
+}
+function forgetReads(paths) {
+  paths.forEach(function (path) {
+    delete cache[path];
+    reads.delete(path);
+  });
+}
+function storedRead(path) {
+  try { return JSON.parse(localStorage.getItem('fb:' + path)); } catch (e) { return null; }
+}
 function get(path, force) {
+  var previous = reads.get(path);
+  if (previous && previous.cache === cache) return previous.promise;
   if (!force && cache[path]) return Promise.resolve(cache[path]);
-  return fetch(API + path, { cache: 'no-store' })
-    .then(function (r) {
+  var request = { cache: cache };
+  function stale() { return request.cache !== cache || reads.get(path) !== request; }
+  request.promise = fetch(API + path, { cache: 'no-store', signal:AbortSignal.timeout(8000) })
+    .then(async function (r) {
       if (!r.ok) throw new Error(r.status);
-      setNet(r.headers.get('X-Source') === 'cache' ? 'cache' : 'live');
-      return r.json();
-    })
-    .then(function (d) {
-      cache[path] = d;
-      // 落一份到本地，断网时顶上
-      try { localStorage.setItem('fb:' + path, JSON.stringify(d)); } catch (e) {}
-      return d;
-    })
-    .catch(function (e) {
-      try {
-        var c = localStorage.getItem('fb:' + path);
-        if (c) {
-          var d = JSON.parse(c);
-          cache[path] = d;
-          setNet('cache');
-          return d;
-        }
-      } catch (e2) {}
+      return {data:await r.json(),source:r.headers.get('X-Source')};
+    }).then(function (result) {
+      if (stale()) return get(path);
+      setNet(result.source === 'cache' ? 'cache' : 'live');
+      return rememberRead(path, result.source === 'cache' ? storedRead(path) || result.data : result.data);
+    }, function (error) {
+      if (stale()) return get(path);
       setNet('cache');
-      throw e;
+      var backup = storedRead(path);
+      if (backup) return rememberRead(path, backup);
+      throw error;
+    }).finally(function () {
+      if (reads.get(path) === request) reads.delete(path);
     });
+  reads.set(path, request);
+  return request.promise;
 }
 function listSkeleton(n, kind) {
   var box = document.createElement('div');
@@ -108,6 +121,8 @@ function loading() {
 }
 function head(t, s, showBack) {
   ttl.textContent = t;
+  delete sub.dataset.outfitCurrent;
+  sub.removeAttribute('title');
   sub.textContent = s || '';
   backBtn.hidden = !showBack;
 }
@@ -159,7 +174,9 @@ function renderOverview() {
   head('概览', '今天她什么样', false);
   setActions([{ label: '刷新', on: function () { cache = {}; route(); } }]);
   loading();
-  get('overview').then(function (o) {
+  var placeholder = view.firstElementChild;
+  get('overview',true).then(function (o) {
+    if (view.firstElementChild !== placeholder) return;
     var w = o.wardrobe || {};
     var aff = o.aff || {};
     var mood = (o.mood && o.mood.state) || '';
@@ -194,7 +211,8 @@ function renderOverview() {
     hero.innerHTML =
       '<div class="hi">' + (o.today || '') + '</div>' +
       '<div class="hn">' + (mood ? (MOOD_CN[mood] || mood) : '安安静静的') + '</div>' +
-      '<div class="hd">' + (w.name ? ('今天这一身 · ' + esc(w.name)) : '还没翻衣柜') + '</div>';
+      '<div class="hd" data-outfit-current="今天这一身 · ">' +
+      (w.name ? ('今天这一身 · ' + esc(w.name)) : '还没翻衣柜') + '</div>';
     var ch = el('div', 'chips');
     if (aff.level != null) ch.appendChild(el('span', 'chip', '好感 Lv.' + aff.level));
     if (aff.today != null) ch.appendChild(el('span', 'chip', '今天 ' + aff.today));
@@ -228,6 +246,7 @@ function renderOverview() {
       key: 'wardrobe', name: '衣柜', color: 'pink',
       desc: w.name ? ('今天这一身 · ' + w.name) : '今天还没选'
     });
+    tiles.lastElementChild.querySelector('.td').dataset.outfitCurrent = '今天这一身 · ';
     tile({
       key: 'album', name: '画册', color: 'teal', desc: '存下来的图，有的忘了哪来的'
     });
@@ -235,7 +254,11 @@ function renderOverview() {
       key: 'qzone', name: '说说', color: 'purple', desc: '发出去的那种，跟私下说的不一样'
     });
     view.appendChild(tiles);
+    refreshOutfitLabels();
+    if(sharedPhysio.current()) paintOverviewPhysio(sharedPhysio.current());
+    sharedPhysio.read().catch(function () {});
   }).catch(function () {
+    if (view.firstElementChild !== placeholder) return;
     view.innerHTML = '<div class="empty"><b>连不上</b>先看离线缓存里有什么，或者检查网络。</div>';
   });
 }
@@ -281,10 +304,10 @@ function openEditor(opt) {
       body: JSON.stringify(opt.build(v))
     }).then(function (r) { return r.json(); }).then(function (d) {
       if (d.ok) {
-        cache = {};
-        try { localStorage.removeItem('fb:' + opt.refresh); } catch (e) {}
+        var activeEditor = mask.isConnected;
+        forgetReads([opt.refresh === 'memory' ? 'memory/graph' : opt.refresh,'overview','timeline']);
         close();
-        route();
+        if (activeEditor) route();
       } else {
         tip.textContent = d.error || '没保存上';
         ok.disabled = false;
@@ -803,79 +826,93 @@ function lightbox(src, caption, photos, startAt) {
 }
 
 /* ---------------- 衣柜 ---------------- */
-var SLOTS = [
-  { k: 'top', n: '上衣' }, { k: 'bottom', n: '下装' }, { k: 'dress', n: '连衣裙' },
-  { k: 'hosiery', n: '丝袜' }, { k: 'panties', n: '内裤' }, { k: 'lingerie', n: '情趣' }
-];
+var OUTFIT_SLOTS = ['top','bottom','dress','hosiery','panties','lingerie'];
+var outfitRevision = 0;
+var outfitSaving = false;
+var outfitChoice = storedRead('outfit-choice');
 
-var OF_FIELDS = [
-  ['top', '上衣'], ['bottom', '下装'], ['dress', '连衣裙'],
-  ['outerwear', '外套'], ['hosiery', '袜子'], ['shoes', '鞋'],
-  ['accessories', '配饰'], ['panties', '里面']
-];
+function fitSelection(fit) {
+  return Object.fromEntries(OUTFIT_SLOTS.map(function (slot) {
+    return [slot,typeof fit?.[slot] === 'string' ? fit[slot] : ''];
+  }));
+}
+function fitKey(fit) { return JSON.stringify(Object.values(fitSelection(fit))); }
 
-function wearOutfit(o, btn) {
-  if (!o || !o.id) return;
-  if (btn) { btn.disabled = true; btn.textContent = '换着…'; }
-  fetch(API + '/api/wardrobe/wear', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: o.id })
-  }).then(function (r) { return r.json(); }).then(function (d) {
-    if (d && d.ok) {
-      if (btn) btn.textContent = '已换上';
-      toast('她换上了「' + (d.name || '') + '」');
-      setTimeout(function () { go('wardrobe'); }, 900);
-    } else {
-      if (btn) { btn.disabled = false; btn.textContent = '让她穿这套'; }
-      toast('换不了，再试一次');
-    }
-  }).catch(function () {
-    if (btn) { btn.disabled = false; btn.textContent = '让她穿这套'; }
-    toast('网络断了');
+function customOutfit(fit, catalog, detail) {
+  function name(slot) {
+    if (!fit[slot]) return '';
+    return detail?.[slot]?.name ||
+      catalog?.items?.[slot]?.find(function (item) { return item.id === fit[slot]; })?.name || '';
+  }
+  var visible = fit.dress ? [name('dress')] : [name('top'),name('bottom')];
+  visible.push(name('hosiery'));
+  return {name:visible.filter(Boolean).join(' / ') ||
+    (fit.panties || fit.lingerie ? '只穿着内搭' : Object.values(fit).some(Boolean) ? '自选搭配' : '什么都没穿')};
+}
+
+function outfitData() {
+  return Promise.all([
+    get('fit',true).catch(function () { return null; }),
+    get('wardrobe',true).catch(function () { return null; }),
+    get('items').catch(function () { return null; })
+  ]).then(function (results) {
+    var fitting = results[0], wardrobe = results[1], catalog = results[2];
+    var fit = fitSelection(fitting?.fit || catalog?.defaults);
+    var preferred = outfitChoice?.fitKey === fitKey(fit) ? outfitChoice.kind : null;
+    var defaults = catalog?.defaults;
+    var hasCustom = fitting?.fit && (preferred === 'fit' ||
+      (preferred !== 'preset' && defaults && fitKey(fit) !== fitKey(defaults)));
+    var current = hasCustom ? customOutfit(fit,catalog,fitting.detail) : wardrobe?.current;
+    return {fit:fit,wardrobe:wardrobe,catalog:catalog,current:current};
   });
 }
 
-function ofRows(o, cls) {
-  var box = el('div', cls || 'ofd');
-  OF_FIELDS.forEach(function (f) {
-    var v = o[f[0]];
-    if (!v) return;
-    var r = el('div', 'r');
-    r.innerHTML = '<span class="k">' + f[1] + '</span><span class="v">' + esc(v) + '</span>';
-    box.appendChild(r);
+function paintOutfitLabels(outfit) {
+  if (!outfit?.name) return;
+  document.querySelectorAll('[data-outfit-current]').forEach(function (label) {
+    label.textContent = label.dataset.outfitCurrent + outfit.name;
+    label.title = outfit.name;
   });
-  var btn = el('button', 'wearbtn');
-  btn.type = 'button';
-  btn.textContent = '让她穿这套';
-  btn.onclick = function (ev) {
-    ev.stopPropagation();
-    wearOutfit(o, btn);
-  };
-  box.appendChild(btn);
-  return box;
+  var monologue = document.querySelector('#ccard .ccmono');
+  if (monologue) {
+    monologue.textContent = outfit.monologue || '';
+    monologue.hidden = !outfit.monologue;
+  }
 }
 
-/* ── 衣柜 / 搭配：新版 ── */
-function fitLoad(cb) {
-  Promise.all([get('items'), get('fit'), get('lock')]).then(function (r) {
-    cb(null, {
-      items: (r[0] && r[0].items) || {},
-      fit: (r[1] && r[1].fit) || {},
-      unlocked: !!(r[2] && r[2].unlocked)
-    });
-  }).catch(function (e) { cb(e); });
+function refreshOutfitLabels() {
+  var revision = outfitRevision;
+  return outfitData().then(function (state) {
+    if (revision === outfitRevision) paintOutfitLabels(state.current);
+  });
 }
 
-var FIT_SLOTS = [
-  { k: 'top', n: '上衣' },
-  { k: 'bottom', n: '下装' },
-  { k: 'dress', n: '连衣裙' },
-  { k: 'hosiery', n: '袜' },
-  { k: 'panties', n: '内裤' },
-  { k: 'lingerie', n: '情趣' },
-  { k: 'him', n: '给你用' }
-];
+async function changeOutfit(path, payload, state) {
+  var response = await fetch(API + path, {
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
+    signal:AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw Error('换衣未成功');
+  var result = await response.json();
+  if (!result?.ok) throw Error('换衣未成功');
+
+  outfitRevision++;
+  forgetReads(['fit','wardrobe','overview','timeline']);
+  var preset = path === 'wardrobe/wear';
+  var fit = fitSelection(result.fit || (preset ? state.fit : payload));
+  outfitChoice = rememberRead('outfit-choice',{kind:preset ? 'preset' : 'fit',fitKey:fitKey(fit)});
+  var outfit;
+  if (preset) {
+    var item = state.wardrobe?.outfits?.find(function (option) { return option.id === payload.id; });
+    outfit = {...item,id:payload.id,name:result.name || item?.name || payload.id};
+    rememberRead('wardrobe',{...state.wardrobe,current:outfit});
+  } else {
+    rememberRead('fit',{ok:true,fit:fit,detail:result.detail});
+    outfit = customOutfit(fit,state.catalog,result.detail);
+  }
+  paintOutfitLabels(outfit);
+  return {outfit:outfit,fit:fit,note:result.note};
+}
 
 /* ── 搭配 v3：tab 分类 + 网格 + 情境锁 ── */
 var FIT_TABS = [
@@ -895,29 +932,29 @@ function renderWardrobe() {
   head('衣柜', '今天穿什么', true);
   setActions([]);
   loading();
+  var placeholder = view.firstElementChild;
+  var revision = outfitRevision;
 
-  Promise.all([get('items'), get('fit'), get('lock'), get('wardrobe')])
+  Promise.all([outfitData(), get('lock',true)])
     .then(function (r) {
-      var items = (r[0] && r[0].items) || {};
-      var fit = (r[1] && r[1].fit) || {};
-      var unlocked = !!(r[2] && r[2].unlocked);
-      var recent = ((r[3] && r[3].history) || []).slice(0, 6);
-
-      var cur = {};
-      ['top', 'bottom', 'dress', 'hosiery', 'panties', 'lingerie'].forEach(function (k) {
-        cur[k] = fit[k] || '';
-      });
-
-      if (!cur.top && !cur.bottom && !cur.dress) {
-        cur.top = (r[0].defaults || {}).top || '';
-        cur.bottom = (r[0].defaults || {}).bottom || '';
-      }
+      if (view.firstElementChild !== placeholder) return;
+      if (revision !== outfitRevision) return renderWardrobe();
+      var state = r[0];
+      if (!state.catalog?.items) throw Error('衣柜目录无法读取');
+      var items = state.catalog.items;
+      var unlocked = !!r[1]?.unlocked;
+      var recent = (state.wardrobe?.history || []).slice(0,6);
+      var cur = {...state.fit};
 
       var tab = (cur.dress ? 'dress' : 'top');
       view.innerHTML = '';
 
       /* ── 顶部 ── */
       var top = el('div', 'wtop');
+      var worn = el('div','wcurrent');
+      worn.dataset.outfitCurrent = '当前穿着 · ';
+      top.appendChild(worn);
+      top.appendChild(el('div','sect-h','自选搭配'));
 
       var nudeRow = el('label', 'nuderow');
       var nudeCk = document.createElement('input');
@@ -944,13 +981,16 @@ function renderWardrobe() {
           var b = el('button', 'chip');
           b.type = 'button';
           b.textContent = (h.name || h.outfit_id) + (h.day ? ' · ' + h.day.slice(5) : '');
-          b.onclick = function () {
-            fetch(API + '/api/wardrobe/wear', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ id: h.outfit_id })
-            }).then(function (x) { return x.json(); }).then(function (d) {
-              if (d && d.ok) { toast('她换回了「' + d.name + '」'); }
-            });
+          b.onclick = async function () {
+            if (outfitSaving) return;
+            outfitSaving = b.disabled = true;
+            try {
+              var result = await changeOutfit('wardrobe/wear',{id:h.outfit_id},state);
+              toast('她换回了「' + result.outfit.name + '」');
+              if (b.isConnected) renderWardrobe();
+            } catch (e) {
+              toast('换衣没保存，请重试','bad');
+            } finally { outfitSaving = b.disabled = false; }
           };
           rr.appendChild(b);
         });
@@ -959,6 +999,7 @@ function renderWardrobe() {
       }
 
       view.appendChild(top);
+      paintOutfitLabels(state.current);
 
       /* ── 分类 tab ── */
       var tabs = el('div', 'fittabs');
@@ -1121,12 +1162,17 @@ function renderWardrobe() {
           inp.value = v;
           if (v.length !== 6) { line.textContent = '要六位'; inp.focus(); return; }
           ok.disabled = true;
-          fetch(API + '/api/lock/check', {
+          fetch(API + 'lock/check', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code: v })
-          }).then(function (x) { return x.json(); }).then(function (d) {
+          }).then(function (x) {
+            if (!x.ok) throw Error('打不开');
+            return x.json();
+          }).then(function (d) {
             ok.disabled = false;
             if (d && d.ok) {
+              forgetReads(['lock']);
+              rememberRead('lock',{ok:true,unlocked:true});
               unlocked = true;
               tab = 'lingerie';
               drawTabs(); drawList();
@@ -1135,7 +1181,7 @@ function renderWardrobe() {
               line.textContent = (d && d.line) || '不对';
               inp.value = ''; inp.focus();
             }
-          }).catch(function () { ok.disabled = false; });
+          }).catch(function () { ok.disabled = false; line.textContent = '暂时打不开，请重试'; });
         }
         ok.onclick = submit;
         inp.onkeydown = function (e) { if (e.key === 'Enter') submit(); };
@@ -1149,27 +1195,33 @@ function renderWardrobe() {
         }
       };
 
-      save.onclick = function () {
-        save.disabled = true; save.textContent = '穿着…';
-        fetch(API + '/api/fit', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(cur)
-        }).then(function (x) { return x.json(); }).then(function (d) {
-          save.disabled = false;
-          if (d && d.ok) {
+      save.onclick = async function () {
+        if (outfitSaving) return;
+        outfitSaving = save.disabled = true;
+        save.textContent = '穿着…';
+        var submitted = fitSelection(cur);
+        try {
+          var result = await changeOutfit('fit',submitted,state);
+          state.fit = result.fit;
+          if (save.isConnected && fitKey(cur) === fitKey(submitted)) {
+            cur = {...result.fit};
             save.textContent = '穿好了';
-            if (d.fit) { cur = d.fit; }
             drawSum(); drawList();
-            toast(d.note || '她换上了');
-          } else { save.textContent = '再试一次'; }
-        }).catch(function () { save.disabled = false; save.textContent = '再试一次'; });
+          } else save.textContent = '就穿这套';
+          toast(result.note || '她换上了「' + result.outfit.name + '」');
+        } catch (e) {
+          save.textContent = '再试一次';
+          toast('换衣没保存，请重试','bad');
+        } finally { outfitSaving = save.disabled = false; }
       };
 
       drawSum();
       drawTabs();
       drawList();
     })
-    .catch(function () { view.innerHTML = '<div class="empty">拿不到数据</div>'; });
+    .catch(function () {
+      if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty">拿不到数据</div>';
+    });
 }
 
 function openAvatarOnly() {
@@ -1178,297 +1230,86 @@ function openAvatarOnly() {
   if (!w) toast('被拦了，允许弹窗再试');
 }
 
-/* ── 生命面板：只读仪表 + 曲线 ── */
-/* ── 控制台：一页看全 ── */
-function renderConsole() {
-  head('控制台', '所有服务和她此刻', true);
-  setActions([{ label: '刷新', on: function () { cache = {}; route(); } }]);
-  loading();
-
-  get('console').then(function (d) {
-    view.innerHTML = '';
-    var svc = d.services || [];
-
-    // 服务健康
-    var s1 = el('div', 'sect');
-    var h1 = el('div', 'sect-h', '服务');
-    s1.appendChild(h1);
-    var row = el('div', 'csrow');
-    svc.forEach(function (s) {
-      var c = el('div', 'cscard' + (s.ok ? '' : ' down'));
-      c.innerHTML =
-        '<span class="csdot"></span>' +
-        '<span class="csname">' + esc(s.label) + '</span>' +
-        '<span class="csms">' + (s.ok ? s.ms + 'ms' : '停止') + '</span>';
-      row.appendChild(c);
-    });
-    s1.appendChild(row);
-    view.appendChild(s1);
-
-    // 她此刻
-    var house = d.house || {};
-    var s2 = el('div', 'sect');
-    s2.appendChild(el('div', 'sect-h', '她此刻'));
-    var box = el('div', 'csnow');
-    box.innerHTML =
-      '<div class="cn-big">' + esc(house.activity || '—') + '</div>' +
-      '<div class="cn-sub">' + esc(house.room || '') +
-        (house.clock ? ' · ' + esc(house.clock) : '') + '</div>';
-    s2.appendChild(box);
-    view.appendChild(s2);
-
-    // 生命条
-    var life = d.life || [];
-    if (life.length) {
-      var s3 = el('div', 'sect');
-      s3.appendChild(el('div', 'sect-h', '身体'));
-      var lg = el('div', 'csbars');
-      life.forEach(function (m) {
-        var v = Math.max(0, Math.min(1, m.v || 0));
-        var good = m.inv ? (1 - v) : v;
-        var hue = Math.round(good * 120);
-        var b = el('div', 'csbar');
-        b.innerHTML =
-          '<span class="cb-name">' + esc(m.name) + '</span>' +
-          '<span class="cb-track"><i style="width:' + (v * 100) + '%;' +
-            'background:hsl(' + hue + ',58%,64%)"></i></span>' +
-          '<span class="cb-v">' + Math.round(v * 100) + '</span>';
-        lg.appendChild(b);
-      });
-      s3.appendChild(lg);
-      view.appendChild(s3);
-    }
-
-    // 数字
-    var mem = d.memory || {}, mood = d.mood || {};
-    var s4 = el('div', 'sect');
-    s4.appendChild(el('div', 'sect-h', '底账'));
-    var nums = el('div', 'csnums');
-    var endo = mood.endo || {};
-    nums.innerHTML =
-      '<div class="cn-cell"><b>' + (mem.docs || 0) + '</b><span>记忆</span></div>' +
-      '<div class="cn-cell"><b>' + (mem.links || 0) + '</b><span>关联</span></div>' +
-      '<div class="cn-cell"><b>' + Math.round((endo.cortisol || 0) * 100) + '</b><span>压力</span></div>' +
-      '<div class="cn-cell"><b>' + Math.round((endo.serotonin || 0) * 100) + '</b><span>血清素</span></div>' +
-      '<div class="cn-cell"><b>' + Math.round((endo.oxytocin || 0) * 100) + '</b><span>催产素</span></div>' +
-      '<div class="cn-cell"><b>' + (mood.scars || 0) + '</b><span>疤痕</span></div>';
-    s4.appendChild(nums);
-    view.appendChild(s4);
-
-    // 动态
-    var act = d.activity || [];
-    if (act.length) {
-      var s5 = el('div', 'sect');
-      s5.appendChild(el('div', 'sect-h', '最近'));
-      var list = el('div', 'csact');
-      act.forEach(function (a) {
-        var r = el('div', 'ca-row');
-        r.innerHTML =
-          '<span class="ca-when">' + esc(a.when) + '</span>' +
-          '<span class="ca-tag ca-' + a.kind + '">' +
-            (a.kind === 'memory' ? '记忆' : '情绪') + '</span>' +
-          '<span class="ca-text">' + esc(a.text) + '</span>';
-        list.appendChild(r);
-      });
-      s5.appendChild(list);
-      view.appendChild(s5);
-    }
-
-    // 备份
-    var s6 = el('div', 'sect');
-    var h6 = el('div', 'sect-h', '备份');
-    s6.appendChild(h6);
-    var box6 = el('div', 'bkbox');
-    box6.innerHTML = '<div class="bk-load">读备份列表…</div>';
-    s6.appendChild(box6);
-    view.appendChild(s6);
-
-    fetch(API + 'backup/list').then(function (x) { return x.json(); }).then(function (b) {
-      var items = (b && b.items) || [];
-      box6.innerHTML = '';
-      var bar = el('div', 'bkbar');
-      var mk = el('button', 'chip on');
-      mk.type = 'button'; mk.textContent = '现在打一包';
-      mk.onclick = function () {
-        mk.disabled = true; mk.textContent = '打包中…';
-        fetch(API + 'backup/build', { method: 'POST' }).then(function (x) { return x.json(); })
-          .then(function (d) {
-            mk.disabled = false; mk.textContent = '现在打一包';
-            if (d && d.ok) { toast('打好了 · ' + d.packed + ' MB'); cache = {}; route(); }
-            else { toast('打包失败'); }
-          }).catch(function () { mk.disabled = false; mk.textContent = '再试'; });
-      };
-      bar.appendChild(mk);
-      box6.appendChild(bar);
-
-      if (!items.length) {
-        var e2 = el('div', 'bk-empty', '还没有备份');
-        box6.appendChild(e2);
-        return;
-      }
-      var lst = el('div', 'bklist');
-      items.slice(0, 7).forEach(function (it) {
-        var r = el('div', 'bkrow');
-        r.innerHTML = '<span class="bk-name">' + esc(it.name.replace('lifekit-', '').replace('.tar.gz', '')) + '</span>' +
-          '<span class="bk-when">' + esc(it.when) + '</span>' +
-          '<span class="bk-size">' + it.size + 'MB</span>';
-        var vf = el('button', 'bk-btn', '校');
-        vf.type = 'button';
-        vf.onclick = function () {
-          vf.disabled = true; vf.textContent = '…';
-          fetch(API + 'backup/verify?name=' + encodeURIComponent(it.name))
-            .then(function (x) { return x.json(); }).then(function (d) {
-              vf.disabled = false; vf.textContent = '校';
-              if (d && d.ok) { toast('完整 · ' + d.checked + ' 个文件'); }
-              else { toast('有问题 · ' + (d.bad_count || '?') + ' 个文件坏了'); }
-            }).catch(function () { vf.disabled = false; vf.textContent = '校'; });
-        };
-        var dl = el('a', 'bk-btn', '下');
-        dl.href = API + 'backup/download?name=' + encodeURIComponent(it.name);
-        dl.setAttribute('download', it.name);
-        r.appendChild(vf);
-        r.appendChild(dl);
-        lst.appendChild(r);
-      });
-      box6.appendChild(lst);
-    }).catch(function () {
-      box6.innerHTML = '<div class="bk-empty">读不到备份目录</div>';
-    });
-  }).catch(function () {
-    view.innerHTML = '<div class="empty"><b>读不到</b>控制台还没起来。</div>';
-  });
-}
-
-
-function renderLife() {
-  head('生命', '她这几天', true);
-  setActions([{ label: '刷新', on: function () { cache = {}; route(); } }]);
-  loading();
-
-  var hours = 24;
-  Promise.all([get('life'), get('life/trend?h=' + hours)]).then(function (res) {
-    var now = res[0] || {}, tr = res[1] || {};
-    var metrics = now.metrics || [];
-    var pts = tr.points || [];
-    view.innerHTML = '';
-
-    // 统计
-    var st = now.stats || {};
-    var bar = el('div', 'lifetop');
-    bar.innerHTML =
-      '<span>已记 ' + (st.samples || 0) + ' 次采样</span>' +
-      '<span>跨度 ' + (st.days || 0) + ' 天</span>' +
-      (now.now && now.now.asleep ? '<span class="lp-sleep">睡着了</span>' : '');
-    view.appendChild(bar);
-
-    // 仪表卡
-    var grid = el('div', 'lifegrid');
-    metrics.forEach(function (m) {
-      var v = Math.max(0, Math.min(1, m.v || 0));
-      // invert=true 表示越高越糟，颜色反过来
-      var good = m.invert ? (1 - v) : v;
-      var hue = Math.round(good * 120);          // 0 红 → 120 绿
-      var c = el('div', 'lifecard');
-      c.innerHTML =
-        '<div class="lc-name">' + esc(m.name) + '</div>' +
-        '<div class="lc-gauge">' +
-          '<svg viewBox="0 0 100 56" preserveAspectRatio="none">' +
-            '<path d="M6,50 A44,44 0 0,1 94,50" fill="none" stroke="#eef2f8" stroke-width="9" stroke-linecap="round"/>' +
-            '<path d="M6,50 A44,44 0 0,1 94,50" fill="none" ' +
-              'stroke="hsl(' + hue + ',62%,62%)" stroke-width="9" stroke-linecap="round" ' +
-              'stroke-dasharray="' + (v * 138) + ' 999"/>' +
-          '</svg>' +
-          '<div class="lc-val">' + Math.round(v * 100) + '</div>' +
-        '</div>' +
-        '<div class="lc-lab">' + (m.invert ? (v > 0.7 ? '偏高' : v > 0.4 ? '有点' : '还行')
-                                          : (v > 0.6 ? '不错' : v > 0.3 ? '一般' : '偏低')) + '</div>';
-      grid.appendChild(c);
-    });
-    view.appendChild(grid);
-
-    // 曲线
-    var tw = el('div', 'lifetrend');
-    var th = el('div', 'sect-h', '最近 ' + hours + ' 小时');
-    tw.appendChild(th);
-    if (pts.length < 2) {
-      var tip = el('div', 'lp-empty');
-      tip.textContent = '数据还不够，每 5 分钟采一次，过一会儿再来看。';
-      tw.appendChild(tip);
-    } else {
-      var cv = document.createElement('canvas');
-      cv.className = 'lp-canvas';
-      tw.appendChild(cv);
-      drawLifeChart(cv, pts, metrics);
-      // 时间轴
-      var axis = el('div', 'lp-axis');
-      axis.innerHTML = '<span>' + pts[0].hm + '</span><span>' +
-        pts[Math.floor(pts.length / 2)].hm + '</span><span>' +
-        pts[pts.length - 1].hm + '</span>';
-      tw.appendChild(axis);
-    }
-    view.appendChild(tw);
-
-    // 图例
-    var lg = el('div', 'lp-legend');
-    metrics.forEach(function (m) {
-      var s = el('span', 'lp-lg');
-      s.innerHTML = '<i style="background:' + m.color + '"></i>' + esc(m.name);
-      lg.appendChild(s);
-    });
-    tw.appendChild(lg);
-  }).catch(function () {
-    view.innerHTML = '<div class="empty"><b>读不到</b>生命面板还没起来。</div>';
-  });
-}
-
-function drawLifeChart(cv, pts, metrics) {
-  var dpr = window.devicePixelRatio || 1;
-  var W = cv.clientWidth || 600, H = 220;
-  cv.width = W * dpr; cv.height = H * dpr;
-  cv.style.height = H + 'px';
-  var ctx = cv.getContext('2d');
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, W, H);
-
-  var pad = 8;
-  var n = pts.length;
-
-  // 网格
-  ctx.strokeStyle = '#f0f4fa';
-  ctx.lineWidth = 1;
-  for (var g = 0; g <= 4; g++) {
-    var y = pad + (H - pad * 2) * g / 4;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+const sharedPhysio = (() => {
+  let current = null, reading = null, revision = 0, queued = 0, refreshedAt = 0;
+  let writes = Promise.resolve();
+  function accept(state) {
+    if (state?.version !== 1 || !state.needs) throw Error('生理状态暂不可用');
+    current = state;
+    refreshedAt = performance.now();
+    window.dispatchEvent(new CustomEvent('chaoxi-physio-change',{detail:state}));
+    return state;
   }
-
-  // 睡着的时段打底
-  ctx.fillStyle = 'rgba(140,160,220,.08)';
-  for (var i = 0; i < n; i++) {
-    if (pts[i].asleep > 0.5) {
-      var x0 = (i / Math.max(1, n - 1)) * W;
-      ctx.fillRect(x0, 0, Math.max(2, W / n), H);
-    }
+  function read(force = false) {
+    if (queued) return writes.then(() => read(force));
+    if (reading) return reading;
+    if (!force && current && performance.now()-refreshedAt < 900) return Promise.resolve(current);
+    const started = revision;
+    reading = fetch('physio/api/state',{cache:'no-store',signal:AbortSignal.timeout(4200)})
+      .then(response => { if(!response.ok)throw Error();return response.json(); })
+      .then(state => started===revision ? accept(state) : writes.then(() => current))
+      .finally(() => { reading = null; });
+    return reading;
   }
-
-  metrics.forEach(function (m) {
-    ctx.strokeStyle = m.color;
-    ctx.lineWidth = 1.6;
-    ctx.globalAlpha = 0.9;
-    ctx.beginPath();
-    for (var i = 0; i < n; i++) {
-      var v = Math.max(0, Math.min(1, pts[i][m.k] || 0));
-      var x = (i / Math.max(1, n - 1)) * (W - pad * 2) + pad;
-      var y = H - pad - v * (H - pad * 2);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  });
-  ctx.globalAlpha = 1;
+  function write(payload) {
+    queued++;
+    revision++;
+    const operation = writes.then(async () => {
+      const response = await fetch('physio/api/event',{
+        method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+        signal:AbortSignal.timeout(6500),body:JSON.stringify(payload)
+      });
+      if(!response.ok)throw Error();
+      return accept(await response.json());
+    }).finally(() => { queued--; });
+    writes = operation.catch(() => {});
+    return operation;
+  }
+  return {read,write,current:() => current};
+})();
+window.ChaoxiPhysio = sharedPhysio;
+window.addEventListener('chaoxi-physio-change',function (event) {
+  setChatPhysio(event.detail);
+  showHousePhysio(event.detail);
+  paintOverviewPhysio(event.detail);
+});
+function paintOverviewPhysio(state) {
+  var label=view.querySelector('.hero .hn');
+  if(!label)return;
+  var mood=state.affect?.labels?.[0];
+  if(state.physiology?.asleep)label.textContent='睡着了';
+  else if(mood)label.textContent=mood;
 }
+setInterval(function () {
+  if (document.hidden || !/^#\/?(?:physio|body|life|console|house)(?:\/|$)/.test(location.hash)) return;
+  sharedPhysio.read().catch(function () {});
+},1400);
 
+var closeMonitor = null;
+function openMonitor(title, subtitle, name, render) {
+  if (closeMonitor) closeMonitor();
+  head(title,subtitle,true);
+  var root=el('div','monitor-shell mon-'+name);
+  root.append(el('div','loading','正在读取状态…'));
+  closeMonitor=function () {
+    root.dispatchEvent(new Event('monitor-close'));
+    closeMonitor=null;
+  };
+  view.replaceChildren(root);
+  setActions([{label:'刷新',on:function () { openMonitor(title,subtitle,name,render); }}]);
+  import('./monitoring.mjs').then(function (module) {
+    if (root.isConnected) return module[render](root,get,toast);
+  }).catch(function () {
+    if (root.isConnected) root.replaceChildren(el('div','empty','状态暂时无法显示，请刷新重试。'));
+  });
+}
+function renderConsole() { openMonitor('控制台','服务、状态与备份','console','renderConsoleMonitor'); }
+function renderLife() { openMonitor('生命','当前读数与历史趋势','life','renderLifeMonitor'); }
 
 function renderPhysio() {
   head('生理面板', '', true);
+  sub.dataset.outfitCurrent = '当前穿着 · ';
+  refreshOutfitLabels();
   setActions([]);
   view.innerHTML = '';
   var frame = el('iframe', 'physio-page');
@@ -1480,7 +1321,6 @@ function renderPhysio() {
 window.addEventListener('message',function (event) {
   var panel = view.querySelector('.physio-page');
   if (!panel || event.source !== panel.contentWindow || event.origin !== location.origin) return;
-  if (event.data?.type === 'chaoxi-physio-state') setChatPhysio(event.data.state);
   if (event.data?.type !== 'chaoxi-chat-draft' || typeof event.data.text !== 'string') return;
   try {
     var current = localStorage.getItem('fb:draft') || '';
@@ -1493,6 +1333,8 @@ window.addEventListener('message',function (event) {
 });
 function renderHouse() {
   head('小鱼丸的家', '', true);
+  sub.dataset.outfitCurrent = '当前穿着 · ';
+  refreshOutfitLabels();
   var backToChat = el('button','abtn','回到聊天');
   backToChat.onclick = function () { location.hash = '#/chat'; };
   var frame = el('iframe','house-frame');
@@ -1509,24 +1351,22 @@ function renderHouse() {
   actions.replaceChildren(view3d,view2d,source,backToChat);
   view.replaceChildren(frame);
 }
+function showHousePhysio(physio) {
+  var frame = view.querySelector('.house-frame');
+  if(frame) frame.contentWindow.postMessage({
+    type:'chaoxi-house-place',place:window.__chatPlace||'',physio:physio
+  },location.origin);
+}
 window.addEventListener('message',function (event) {
   var frame = view.querySelector('.house-frame');
   if (!frame || event.source !== frame.contentWindow || event.origin !== location.origin ||
       event.data?.type !== 'chaoxi-house-ready') return;
-  var place = window.__chatPlace || '';
-  var physio;
-  function show() {
-    if (frame.isConnected) frame.contentWindow.postMessage({type:'chaoxi-house-place',place:place,physio:physio},location.origin);
-  }
-  show();
+  showHousePhysio(sharedPhysio.current());
   fetch(API+'chat/boot?n=1',{cache:'no-store',signal:AbortSignal.timeout(4000)})
     .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (data) { if (typeof data?.place === 'string') { place=data.place; show(); } })
+    .then(function (data) { if (frame.isConnected && typeof data?.place === 'string') { window.__chatPlace=data.place; showHousePhysio(sharedPhysio.current()); } })
     .catch(function () {});
-  fetch('physio/api/state',{cache:'no-store',signal:AbortSignal.timeout(4000)})
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (state) { if(state?.version===1 && state.needs){physio=state;show();} })
-    .catch(function () {});
+  sharedPhysio.read().catch(function () {});
 });
 
 function renderQzone() {
@@ -1538,16 +1378,24 @@ function renderQzone() {
       var btn = ev.currentTarget || ev.target;
       if (btn) { btn.disabled = true; btn.textContent = '她在想…'; }
       fetch(API + 'qzone/post', { method: 'POST', body: '' })
-        .then(function (r) { return r.json(); })
+        .then(function (r) {
+          if (!r.ok) throw Error('发布失败');
+          return r.json();
+        })
         .then(function (d) {
-          if (d && d.ok) { route(); }
+          if (d && d.ok) {
+            forgetReads(['qzone','timeline']);
+            if (btn?.isConnected) renderQzone();
+          }
           else if (btn) { btn.disabled = false; btn.textContent = '让她发一条'; }
         })
         .catch(function () { if (btn) { btn.disabled = false; btn.textContent = '让她发一条'; } });
     }
   }]);
   loading();
+  var placeholder = view.firstElementChild;
   get('qzone').then(function (d) {
+    if (view.firstElementChild !== placeholder) return;
     view.innerHTML = '';
     if (!d.items || !d.items.length) {
       view.innerHTML = '<div class="empty"><b>还没发过</b></div>';
@@ -1586,7 +1434,9 @@ function renderQzone() {
         (q.src === 'local' ? '<span class="qznew">刚写</span>' : '') + '</div>';
       sect.appendChild(e);
     });
-  }).catch(function () { view.innerHTML = '<div class="empty"><b>读不到</b></div>'; });
+  }).catch(function () {
+    if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty"><b>读不到</b></div>';
+  });
 }
 
 /* ---------------- 记忆星图 ---------------- */
@@ -2800,7 +2650,7 @@ function chatSend(text, retryOf, media, composerDraft) {
       } else {
         chatNotify(d.reply || (hparts.length ? '[图片]' : ''));
         if (chatAuto) chatSpeak(d.reply || '');
-        chatStatus();
+        chatStatus(true);
       }
     } else {
       chatPush({ who: 'her', ts: Date.now() / 1000, failed: 1, resendDraft: true,
@@ -3182,13 +3032,14 @@ function chatHeadAvatar(on) {
   hd.parentNode.insertBefore(im, hd);
 }
 
-var chatPhysio = null, chatLife = null, chatStatusPending = false, chatPhysioGeneration = 0;
+var chatPhysio = null, chatLife = null, chatStatusPending = false, chatStatusQueued = false, chatPhysioGeneration = 0;
 function setChatPhysio(state) {
   if (state?.version !== 1 || !state.needs || !state.cycle || !Number.isFinite(state.energy)) return;
   chatPhysioGeneration++;
   chatPhysio = {
     needs:state.needs, cycle:state.cycle, energy:state.energy, motion:state.motion,
-    valence:state.affect?.valence, asleep:!!state.physiology?.asleep
+    valence:state.affect?.valence, asleep:!!state.physiology?.asleep,
+    reaction:state.chatReaction?.label || '', readings:state.readings || {}
   };
   sendStageCommand({kind:'physio',state:chatPhysio});
   paintChatStatus();
@@ -3210,18 +3061,35 @@ function paintChatStatus() {
   var detail = bits.join(' · ');
   if (chatSeq) sub.dataset.orig = detail;
   else if (sub.textContent !== detail) sub.textContent = detail;
+  var card = document.querySelector('#ccard .cc-life');
+  if (card) card.textContent = detail;
+  var reaction = document.querySelector('#ccard .cc-reaction-state');
+  if (reaction) {
+    reaction.textContent = phys?.reaction ? '最近聊天 · '+phys.reaction : '';
+    reaction.hidden = !phys?.reaction;
+  }
+  document.querySelectorAll('#ccard [data-life-metric]').forEach(function (cell) {
+    var key = cell.dataset.lifeMetric;
+    var current = phys?.needs[key] ?? phys?.readings[key];
+    if (key === 'energy') current = energy;
+    if (key === 'valence') current = valence*100;
+    if (!Number.isFinite(current) && Number.isFinite(n[key])) current = n[key]*100;
+    cell.textContent = Math.round(Number.isFinite(current) ? current : Number(cell.dataset.lifeFallback)) + '%';
+  });
 }
-function chatStatus() {
+function chatStatus(refresh) {
   var viewAtRequest = chatBox();
   paintChatStatus();
-  if (!viewAtRequest || chatStatusPending) return;
+  if (!viewAtRequest) return;
+  if (chatStatusPending) {
+    if (refresh === true) chatStatusQueued = true;
+    return;
+  }
   chatStatusPending = true;
   var generation = chatPhysioGeneration;
-  fetch('physio/api/state',{cache:'no-store',signal:AbortSignal.timeout(4200)})
-    .then(function (r) { return r.ok ? r.json() : null; })
+  sharedPhysio.read(refresh === true)
     .then(function (state) {
       if (state?.version !== 1 || !state.needs) throw Error();
-      if (generation === chatPhysioGeneration) setChatPhysio(state);
     }).catch(function () {
       if (generation !== chatPhysioGeneration) return;
       chatPhysio = null;
@@ -3230,7 +3098,13 @@ function chatStatus() {
           if (data?.now) chatLife=data.now;
           paintChatStatus();
         }).catch(function () {});
-    }).finally(function () { chatStatusPending = false; });
+    }).finally(function () {
+      chatStatusPending = false;
+      if (chatStatusQueued) {
+        chatStatusQueued = false;
+        chatStatus(true);
+      }
+    });
 }
 function chatAskNotify() {
   try {
@@ -3870,7 +3744,10 @@ function chatCard() {
   var car = el('div', 'ccard');
   car.id = 'ccard';
   var top = el('div', 'cctop');
-  var txt = el('span', 'cctxt', '她今天…');
+  var txt = el('span', 'cctxt');
+  var clothing = el('span','cc-outfit');
+  clothing.dataset.outfitCurrent = '';
+  txt.append(clothing,el('span','cc-life'));
   var arrow = el('span', 'ccarrow', '⌄');
   top.appendChild(txt);
   top.appendChild(arrow);
@@ -3883,6 +3760,12 @@ function chatCard() {
   var statEl = el('div', 'ccstat', '');
   statEl.id = 'ccstat';
   body.appendChild(statEl);
+  var recentReaction = el('div','ccstat cc-reaction-state');
+  recentReaction.hidden = true;
+  body.appendChild(recentReaction);
+  var mono = el('div','ccmono');
+  mono.hidden = true;
+  body.appendChild(mono);
   chatFillStats();
   fetch(API + 'chat/day', { cache: 'no-store' })
     .then(function (r) { return r.json(); })
@@ -3893,37 +3776,27 @@ function chatCard() {
   car.appendChild(top);
   car.appendChild(body);
   wrap.insertBefore(car, wrap.firstChild);
+  refreshOutfitLabels();
+  paintChatStatus();
 
-  var bits = [];
-  get('wardrobe').then(function (w) {
-    var cur = (w && w.current) || {};
-    if (cur.name) bits.push(cur.name);
-    if (cur.monologue) car.dataset.mono = cur.monologue;
-    paint();
-  }).catch(function () {});
-
-  var lifeBits = {};
-  get('life').then(function (d) {
-    var n = (d && d.now) || {};
-    lifeBits = n;
-    if (n.asleep) bits.push('睡着');
-    else {
-      bits.push('精力 ' + Math.round((n.energy || 0) * 100) + '%');
-      var v = n.valence == null ? 0.5 : n.valence;
-      bits.push(v > 0.62 ? '心情不错' : v < 0.36 ? '心情不好' : '心情一般');
+  get('life',true).then(function (d) {
+    if (!car.isConnected) return;
+    if (d?.now && !chatPhysio) {
+      chatLife = d.now;
+      paintChatStatus();
     }
     var grid = el('div', 'ccgrid');
     ((d && d.metrics) || []).forEach(function (m) {
       var cell = el('div', 'cccell');
       cell.appendChild(el('span', 'cck', m.name));
-      cell.appendChild(el('span', 'ccv', Math.round((m.v || 0) * 100) + '%'));
+      var reading = el('span','ccv',Math.round((m.v || 0)*100) + '%');
+      reading.dataset.lifeMetric = m.k || '';
+      reading.dataset.lifeFallback = (m.v || 0)*100;
+      cell.appendChild(reading);
       grid.appendChild(cell);
     });
-    body.innerHTML = '';
-    body.appendChild(dayEl);
-    body.appendChild(statEl);
-    if (car.dataset.mono) body.appendChild(el('div', 'ccmono', car.dataset.mono));
     body.appendChild(grid);
+    paintChatStatus();
     var tools = el('div', 'ctools');
     var fb = el('button', 'ctool', '字号 ' + chatFontName());
     fb.id = 'cfontlab';
@@ -3966,12 +3839,7 @@ function chatCard() {
       tools.appendChild(notifications);
     }
     body.appendChild(tools);
-    paint();
   }).catch(function () {});
-
-  function paint() {
-    if (bits.length) txt.textContent = bits.join(' · ');
-  }
 }
 
 async function chatJumpTo(mid, box) {
@@ -4236,7 +4104,7 @@ function renderChat() {
 }
 
 /* ---------------- 关于 ---------------- */
-var APP_VERSION = '2.5.8';
+var APP_VERSION = '2.5.13';
 
 function renderAbout() {
   head('关于', '潮汐 · 小鱼丸', true);
@@ -4297,6 +4165,8 @@ function renderAbout() {
 }
 
 function route() {
+  try { view.querySelector('.physio-page')?.contentWindow?.PhysioStudio?.flushPending(); } catch (e) {}
+  if (closeMonitor) closeMonitor();
   var h = location.hash.replace(/^#\/?/, '');
   var seg = h.split('/').filter(Boolean);
   var k = seg[0] || '';

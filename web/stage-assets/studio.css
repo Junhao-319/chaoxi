@@ -124,6 +124,10 @@ body.onescreen .needs-panel .needs-grid{flex:1;min-height:0}
 .cavity-bar{height:8px;border-radius:99px;background:#243447;overflow:hidden}
 .cavity-bar>i{display:block;height:100%;width:calc(var(--fill)*100%);background:linear-gradient(90deg,#c46a9a,#ff9ec8);border-radius:inherit;transition:width .25s}
 .cavity-bar.desire>i{background:linear-gradient(90deg,#8a5cff,#ff7eb6)}
+.cav-panel-body .level-editor{display:grid;gap:4px;margin:4px 0;color:#dbe9f3}
+.cav-panel-body .level-editor input{height:24px}
+.cav-storage .cavity-bar>i,.womb-store+.cavity-bar>i{background:linear-gradient(90deg,#9ea9b4,#fffdf4)}
+.cav-panel-body .cavity-bar>i,.womb-body .cavity-bar>i{transition-duration:.11s}
 .cav-zones{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0;font-size:9px;color:var(--muted)}
 .cav-zones li.active{color:var(--rose)}
 .cavity-metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
@@ -331,16 +335,29 @@ body[data-board="all"] .board-grid>.stage-panel{display:none!important}
 .stage-chat input:focus{outline:none;border-color:#5ad0c8;box-shadow:0 0 0 2px #5ad0c822}
 .stage-chat button{padding:7px 14px;font-size:11px;border-radius:8px;border:1px solid #3f6a78;background:#123039;color:#d9fbf6}
 
-/* womb card */
-.womb-panel{grid-column:span 2;min-height:430px}
+/* Anatomy is independent from the story state controls. */
+.board-grid>.uterus-panel{grid-column:1/-1!important}
+body[data-board="anatomy"] .board-grid>.panel:not([data-group="anatomy"]){display:none!important}
+.uterus-layout{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(195px,1fr);gap:clamp(10px,2vw,22px);padding:clamp(10px,2vw,20px)}
+#uterus-diagram{display:block;width:100%;aspect-ratio:510/280;min-width:0;border:1px solid #68504f;border-radius:12px;background:#1b2129}
+.uterus-key{align-self:center;min-width:0;padding:clamp(8px,1.5vw,14px);border-radius:12px;background:#17232e;border:1px solid #46515a}
+.uterus-parts{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}
+.uterus-parts button{min-height:38px;padding:5px 8px;border-radius:7px;color:#f1dbd1}
+.uterus-parts button[aria-pressed="true"]{border-color:#d8b28e;background:#523b3d;color:#fff0d8}
+#uterus-note{min-height:2.8em;margin:12px 0 0;font-size:13px;line-height:1.65;color:#e6d4cf}
+.uterus-level{display:flex;justify-content:space-between;gap:8px;margin-top:16px;border-top:1px solid #53606a;padding-top:12px;color:#dedbd1;font-size:12px}
+.uterus-level output{color:#fffdf0;font-family:var(--mono)}
+#digestive-flow{align-items:stretch;gap:12px}
+.digest-track{display:flex;justify-content:space-evenly;align-items:center;flex:1;gap:5px;min-width:0}
+.digest-track+.digest-track{border-left:1px solid var(--line);padding-left:12px}
+@media(max-width:1000px){
+ .uterus-layout{grid-template-columns:minmax(0,1fr)}
+ #digestive-flow{flex-direction:column}
+ .digest-track+.digest-track{border-left:0;border-top:1px solid var(--line);padding:12px 0 0}
+}
+.womb-panel{grid-column:span 2;min-height:200px}
 body[data-board="intimate"] .womb-panel{grid-column:1/-1}
 .womb-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;min-height:0}
-.womb-visual{position:relative;border-radius:10px;overflow:hidden;background:#0a0d14;display:flex;justify-content:center}
-#womb-img{width:100%;max-height:230px;object-fit:cover;object-position:center top;transition:opacity .2s,filter .2s;filter:saturate(1.05) contrast(1.03)}
-.womb-glow{position:absolute;inset:auto 0 -40% 0;height:70%;background:radial-gradient(ellipse at 50% 100%,#ff6aa855,transparent 70%);pointer-events:none}
-.womb-fade{display:flex;align-items:center;gap:8px;font-size:10px;color:#9fb3c6}
-.womb-fade output{font-family:var(--mono);color:#ffb8d8}
-.womb-fade input{flex:1}
 .womb-store{display:flex;align-items:baseline;gap:8px;font-size:11px;color:#cfe0ee}
 .womb-store b{margin-left:auto;font-family:var(--mono);font-size:15px;color:#ffe4f0}
 .womb-store i{font-style:normal;font-family:var(--mono);color:#ff9ec8;font-size:11px}

@@ -107,6 +107,7 @@
       if (data.kind === 'physio') {
         Object.assign(state.needs,data.state.needs);
         Object.assign(state.cycle,data.state.cycle);
+        state.physiology.asleep=!!data.state.asleep;
         state.energy=data.state.energy;
         state.motion=data.state.motion??1;
         return;
