@@ -356,6 +356,14 @@ body[data-board="anatomy"] .board-grid>.panel:not([data-group="anatomy"]){displa
  .digest-track+.digest-track{border-left:0;border-top:1px solid var(--line);padding:12px 0 0}
 }
 .womb-panel{grid-column:span 2;min-height:200px}
+.board-grid>.intimacy-dashboard{grid-column:1/-1!important}
+.intimacy-dashboard-body{display:grid;gap:10px;padding:10px 14px}
+.intimacy-inline{font-size:12px;color:#e4c8dc;margin:6px 0;font-variant-numeric:tabular-nums}
+.intimacy-dashboard .cavity-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.intimacy-dashboard .cavity-metrics strong{overflow-wrap:anywhere}
+.intimacy-dashboard .cavity-bar{height:5px}
+.womb-row{flex-wrap:wrap}
+.womb-events em{white-space:normal}
 body[data-board="intimate"] .womb-panel{grid-column:1/-1}
 .womb-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;min-height:0}
 .womb-store{display:flex;align-items:baseline;gap:8px;font-size:11px;color:#cfe0ee}

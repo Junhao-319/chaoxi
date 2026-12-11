@@ -1,12 +1,17 @@
 # 潮汐
 
-Windows 与 Android 的私人 AI 伴侣客户端。当前版本为 2.5.13。房间页面使用 Lysmor 0.9.4 官方发布包内的房间资源，许可和源码入口位于 `web/house/`。
+Windows 与 Android 的私人 AI 伴侣客户端。当前版本为 2.5.14。房间页面使用 Lysmor 0.9.4 官方发布包内的房间资源，许可和源码入口位于 `web/house/`。
 
 ## 构建
 
 - Windows：PowerShell 7 下运行 `./desktop/build.ps1`。联机时，在启动客户端的进程环境里设置 `CHAOXI_SERVER_URL` 为你的后端基础地址。
 - Android：准备 Android SDK 34、JDK 和本地签名库，运行 `./android/build.ps1 -ServerBaseUrl <你的后端基础地址>`。后端地址会写入此构建的 APK。也可以用本机环境变量 `CHAOXI_SERVER_URL` 提供地址。
 - 无后端配置时，本地页面仍可打开。聊天和在线状态需要自己的后端服务。
+
+## 2.5.14 更新
+
+- 亲密页的滑块、状态卡、剖视图与事件记录共用即时状态。
+- 安抚会同步更新紧张、欲望与热度，聊天、概览、生命和控制台展示同一份读数。
 
 ## 2.5.13 更新
 

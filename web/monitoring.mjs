@@ -1,3 +1,4 @@
+import {intimacyStatus} from './stage-assets/intimacy.mjs';
 const METRICS = [
   ['energy','精力','#87ded0'], ['hunger','饥饿','#e9b97f'],
   ['thirst','口渴','#86bcea'], ['urine','尿意','#96aacd'],
@@ -76,6 +77,27 @@ function watchState(root,paint) {
   root.addEventListener('monitor-close',()=>window.removeEventListener('chaoxi-physio-change',update),{once:true});
   const current=window.ChaoxiPhysio?.current();
   if(current?.readings)paint(current);
+}
+function intimacyPanel(root,initial) {
+  const card=section('亲密状态');
+  const link=el('a','mon-button','打开亲密面板');
+  link.href='#/physio/intimate';
+  card.firstElementChild.append(link);
+  const values=el('div','mon-signals');
+  card.append(values);
+  function paint(state) {
+    const reading=intimacyStatus(state);
+    if(!reading){values.replaceChildren(el('p','mon-empty','状态暂不可用'));return}
+    const items=[
+      readout('剧情液位',reading.level,'%'),readout('欲望',reading.desire,'/ 100'),readout('剧情热度',reading.heat,'/ 100'),
+      readout('紧张',percent(state.needs?.tension),'/ 100')
+    ];
+    if(reading.lactation)items.push(readout('左侧充盈',reading.lactation.left,'%'),readout('右侧充盈',reading.lactation.right,'%'));
+    values.replaceChildren(...items);
+  }
+  paint(initial);
+  watchState(root,paint);
+  return card;
 }
 function normalizePoint(point) {
   return finite(point.t) ? {...point,epoch:unixDate(point.t).valueOf()} : null;
@@ -274,7 +296,7 @@ export async function renderLifeMonitor(root,load) {
   const days=history?.stats?.days;
   coverage.append(el('span','',finite(count)?'累计采样 '+display(count)+' 条':'累计采样暂不可用'));
   if (finite(days)) coverage.append(el('span','','覆盖 '+display(days)+' 天'));
-  root.replaceChildren(hero,vitals,trendPanel(load,root),needs,coverage);
+  root.replaceChildren(hero,vitals,trendPanel(load,root),needs,intimacyPanel(root,snapshot),coverage);
   watchState(root,s=>{
     const asleepNow=!!s.physiology?.asleep;
     lead.firstElementChild.replaceWith(status(asleepNow?'正在睡眠':'清醒',asleepNow?'sleep':'good'));
@@ -433,7 +455,7 @@ export async function renderConsoleMonitor(root,load,notify) {
   }
   body.append(bodyGrid);
   const backups=backupsPanel(notify);
-  root.replaceChildren(hero,detailed,body,details,activityPanel(array(data?.activity)),backups.card);
+  root.replaceChildren(hero,detailed,body,intimacyPanel(root,snapshot),details,activityPanel(array(data?.activity)),backups.card);
   watchState(root,s=>{
     const rows=[
       statusLine('状态',house.activity||(s.physiology?.asleep?'睡眠中':'清醒')),

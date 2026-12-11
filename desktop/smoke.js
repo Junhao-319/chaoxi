@@ -28,7 +28,7 @@
     await check('Windows EXE 的 WebView2 首屏', async function () {
       var composer = await page('小鱼丸','#/chat','#cin');
       verify(composer.getBoundingClientRect().width > 100, '输入框未布局');
-      verify(document.getElementById('ver').textContent.includes('2.5.13'), '不是新版本');
+      verify(document.getElementById('ver').textContent.includes('2.5.14'), '不是新版本');
       verify(document.getElementById('csend').getBoundingClientRect().height > 10, '发送按钮不可见');
       verify(document.querySelector('#topbar #nav [data-k="physio"]'),'生理面板不在顶部');
       verify(!document.querySelector('#side .nav-item'),'左栏仍然包含导航');
@@ -934,6 +934,66 @@
           return current?.getElementById('cav-storage')?.value==='96';
         },6000);
       } finally { window.fetch = original; }
+    });
+    await check('亲密联动 · 同页反馈、安抚和跨页摘要', async function () {
+      var original=window.fetch, step='准备测试状态';
+      var engine=await import('/stage-assets/engine.mjs');
+      var state=engine.fresh();
+      engine.setCavity(state,{storage:144,desire:53});
+      state.cavity.heat=70;
+      engine.setNeed(state,'tension',76);
+      engine.setNeed(state,'anger',61);
+      window.fetch=function(path,options){
+        if(path==='physio/api/state')return Promise.resolve(Response.json(state));
+        if(path==='physio/api/event'){
+          var patch=JSON.parse(options.body);
+          if(patch.op!=='cavity')return Promise.resolve(Response.json({ok:false},{status:400}));
+          if(patch.kind)engine.cavityEvent(state,patch.kind);else engine.setCavity(state,patch);
+          return new Promise(resolve=>setTimeout(()=>resolve(Response.json(state)),280));
+        }
+        return original.call(this,path,options);
+      };
+      try {
+        await window.ChaoxiPhysio.read(true);
+        step='打开亲密页';
+        await page('生理面板','#/physio/intimate','.physio-page');
+        var doc=await until(function(){
+          var current=document.querySelector('.physio-page');
+          var active=current?.contentDocument;
+          return current?.src.endsWith('?board=intimate') && current.contentWindow?.PhysioStudio && active?.body.dataset.board==='intimate' && active;
+        },9000);
+        step='初始液位';
+        await until(function(){return doc.getElementById('intimacy-overview').textContent.includes('液位 72%');},7000);
+        step='滑动即时反馈';
+        var desire=doc.getElementById('cav-desire');
+        desire.value='91';
+        desire.dispatchEvent(new Event('input',{bubbles:true}));
+        await until(function(){return doc.getElementById('womb-desire').textContent==='91 / 100';},2600);
+        verify(doc.getElementById('intimacy-overview').textContent.includes('欲望 91') &&
+          doc.getElementById('uterus-intimacy').textContent.includes('欲望 91'),'欲望滑块和摘要未同步');
+        desire.dispatchEvent(new Event('change',{bubbles:true}));
+        step='安抚即时反馈';
+        doc.querySelector('[data-cavity-act=soothe]').click();
+        await until(function(){return doc.getElementById('intimacy-tension').textContent==='46 / 100' &&
+          doc.getElementById('womb-heat').textContent==='20 / 100';},3500);
+        verify(state.cavity.storage===144,'安抚错误改变液位');
+        doc.querySelector('[data-board=body]').click();
+        verify(Number(doc.getElementById('need-output-tension').textContent)===46,'身体页没有收到安抚后的紧张值');
+        step='概览';
+        var overview=await page('概览','#/overview','[data-intimacy-summary]');
+        await until(function(){return overview.textContent.includes('液位 72% · 欲望 73 · 热度 20');},6000);
+        step='聊天';
+        var chat=await page('小鱼丸','#/chat','.cc-intimacy-state');
+        await until(function(){return chat.textContent.includes('欲望 73');},5000);
+        step='生命';
+        var life=await page('生命','#/life','.mon-life');
+        var card=Array.from(life.querySelectorAll('.mon-card')).find(c=>c.querySelector('h2')?.textContent==='亲密状态');
+        verify(card?.textContent.includes('剧情液位')&&card.textContent.includes('46'),'生命未显示同一份紧张和场景读数');
+        step='控制台';
+        var console=await page('控制台','#/console','.mon-console');
+        verify(console.textContent.includes('亲密状态')&&console.textContent.includes('剧情热度'),'控制台未接入共享场景');
+      } catch (error) { throw Error(step+' · '+error.message); }
+      finally { window.fetch=original; }
     });
     await check('聊天驱动 · 概念提及、身体事件和延迟应激', async function () {
       var engine = await import('/stage-assets/engine.mjs');

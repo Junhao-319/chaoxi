@@ -481,6 +481,7 @@ body.mode-full #main{width:100%}
 .wtop{margin-bottom:16px}
 .wcurrent:not(:empty){margin-bottom:12px;color:var(--ink);font-size:14px;font-weight:600}
 .cc-outfit:not(:empty)+.cc-life:not(:empty)::before{content:" · "}
+.cc-intimacy-state{display:block;color:#c7e3e2;text-decoration:underline;text-underline-offset:3px;width:fit-content}
 .wsum{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px;min-height:32px}
 .wacts{margin-bottom:14px}
 .wacts .wearbtn{margin:0}

@@ -34,7 +34,7 @@ $jar = Join-Path $build 'classes.jar'
 $dex = Join-Path $build 'classes.dex.zip'
 $output = Join-Path $build 'chaoxi.apk'
 & "$tools\aapt2.exe" compile --dir "$main\res" -o $resources
-& "$tools\aapt2.exe" link -I $platform --manifest "$main\AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 34 --version-code 17 --version-name 2.5.13 -o $unsigned $resources
+& "$tools\aapt2.exe" link -I $platform --manifest "$main\AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 34 --version-code 18 --version-name 2.5.14 -o $unsigned $resources
 $sources = @(Get-ChildItem "$main\java" -Filter '*.java' -Recurse | ForEach-Object FullName)
 & "$env:JAVA_HOME\bin\javac.exe" -encoding UTF-8 -source 8 -target 8 -classpath $platform -d $classes @sources
 & "$env:JAVA_HOME\bin\jar.exe" cf $jar -C $classes .
@@ -59,4 +59,4 @@ try {
 & "$tools\apksigner.bat" sign --ks $Keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out $output $aligned
 & "$tools\apksigner.bat" verify --print-certs $output
 
-Copy-Item -LiteralPath $output -Destination (Join-Path $release '潮汐-2.5.13-Android.apk') -Force
+Copy-Item -LiteralPath $output -Destination (Join-Path $release '潮汐-2.5.14-Android.apk') -Force

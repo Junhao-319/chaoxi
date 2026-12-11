@@ -247,6 +247,8 @@ function renderOverview() {
       desc: w.name ? ('今天这一身 · ' + w.name) : '今天还没选'
     });
     tiles.lastElementChild.querySelector('.td').dataset.outfitCurrent = '今天这一身 · ';
+    tile({key:'physio/intimate',name:'亲密状态',color:'pink',desc:'查看当前场景'});
+    tiles.lastElementChild.querySelector('.td').dataset.intimacySummary='';
     tile({
       key: 'album', name: '画册', color: 'teal', desc: '存下来的图，有的忘了哪来的'
     });
@@ -255,7 +257,10 @@ function renderOverview() {
     });
     view.appendChild(tiles);
     refreshOutfitLabels();
-    if(sharedPhysio.current()) paintOverviewPhysio(sharedPhysio.current());
+    if(sharedPhysio.current()) {
+      paintOverviewPhysio(sharedPhysio.current());
+      paintIntimacySummary(sharedPhysio.current());
+    }
     sharedPhysio.read().catch(function () {});
   }).catch(function () {
     if (view.firstElementChild !== placeholder) return;
@@ -1268,11 +1273,24 @@ const sharedPhysio = (() => {
   return {read,write,current:() => current};
 })();
 window.ChaoxiPhysio = sharedPhysio;
+var readIntimacy = null;
+import('./stage-assets/intimacy.mjs').then(function (module) {
+  readIntimacy=module.intimacyStatus;
+  if(sharedPhysio.current())paintIntimacySummary(sharedPhysio.current());
+}).catch(function () {});
 window.addEventListener('chaoxi-physio-change',function (event) {
   setChatPhysio(event.detail);
   showHousePhysio(event.detail);
   paintOverviewPhysio(event.detail);
+  paintIntimacySummary(event.detail);
 });
+function paintIntimacySummary(state) {
+  var reading=readIntimacy?.(state);
+  if(!reading)return;
+  document.querySelectorAll('[data-intimacy-summary]').forEach(function (label) {
+    label.textContent=reading.summary;
+  });
+}
 function paintOverviewPhysio(state) {
   var label=view.querySelector('.hero .hn');
   if(!label)return;
@@ -1306,7 +1324,7 @@ function openMonitor(title, subtitle, name, render) {
 function renderConsole() { openMonitor('控制台','服务、状态与备份','console','renderConsoleMonitor'); }
 function renderLife() { openMonitor('生命','当前读数与历史趋势','life','renderLifeMonitor'); }
 
-function renderPhysio() {
+function renderPhysio(board) {
   head('生理面板', '', true);
   sub.dataset.outfitCurrent = '当前穿着 · ';
   refreshOutfitLabels();
@@ -1314,7 +1332,7 @@ function renderPhysio() {
   view.innerHTML = '';
   var frame = el('iframe', 'physio-page');
   frame.title = '生理面板';
-  frame.src = 'stage-assets/studio.html';
+  frame.src = 'stage-assets/studio.html'+(board==='intimate'?'?board=intimate':'');
   frame.allow = 'fullscreen';
   view.appendChild(frame);
 }
@@ -3039,7 +3057,8 @@ function setChatPhysio(state) {
   chatPhysio = {
     needs:state.needs, cycle:state.cycle, energy:state.energy, motion:state.motion,
     valence:state.affect?.valence, asleep:!!state.physiology?.asleep,
-    reaction:state.chatReaction?.label || '', readings:state.readings || {}
+    reaction:state.chatReaction?.label || '', readings:state.readings || {},
+    cavity:state.cavity?{heat:state.cavity.heat,desire:state.cavity.desire,mode:state.cavity.mode}:{heat:0,desire:0,mode:''}
   };
   sendStageCommand({kind:'physio',state:chatPhysio});
   paintChatStatus();
@@ -3763,6 +3782,11 @@ function chatCard() {
   var recentReaction = el('div','ccstat cc-reaction-state');
   recentReaction.hidden = true;
   body.appendChild(recentReaction);
+  var intimacyLink=el('a','ccstat cc-intimacy-state');
+  intimacyLink.href='#/physio/intimate';
+  intimacyLink.dataset.intimacySummary='';
+  intimacyLink.textContent='查看亲密状态';
+  body.appendChild(intimacyLink);
   var mono = el('div','ccmono');
   mono.hidden = true;
   body.appendChild(mono);
@@ -3778,6 +3802,7 @@ function chatCard() {
   wrap.insertBefore(car, wrap.firstChild);
   refreshOutfitLabels();
   paintChatStatus();
+  if(sharedPhysio.current())paintIntimacySummary(sharedPhysio.current());
 
   get('life',true).then(function (d) {
     if (!car.isConnected) return;
@@ -4104,7 +4129,7 @@ function renderChat() {
 }
 
 /* ---------------- 关于 ---------------- */
-var APP_VERSION = '2.5.13';
+var APP_VERSION = '2.5.14';
 
 function renderAbout() {
   head('关于', '潮汐 · 小鱼丸', true);
@@ -4194,7 +4219,7 @@ function route() {
   if (k === 'album') return renderAlbum();
   if (k === 'wardrobe') return renderWardrobe();
   if (k === 'fit') return renderFit();
-  if (k === 'body' || k === 'physio') return renderPhysio();
+  if (k === 'body' || k === 'physio') return renderPhysio(seg[1]);
 
   if (k === 'life') return renderLife();
   if (k === 'console') return renderConsole();

@@ -1,6 +1,7 @@
 import {Springs,clamp} from './engine.mjs';
 import {EXPRESSIONS,autoExpression} from './expressions.mjs';
 import {speakLine,pickPetLine,PET_LINES,TAP_LINES} from './voice.mjs';
+import {intimacyDrive} from './intimacy.mjs';
 
 const GAZE={
  natural:{headX:23,headY:18,bodyX:10,bodyY:4,z:10},
@@ -851,7 +852,7 @@ export class Avatar{
   if(document.hidden)return;
   this.frames.push(dt);if(this.frames.length>240)this.frames.shift();
   const state=this.getState(),motion=state.motion??1;this.time+=dt;
-  const heatTarget=Math.max(0,Math.min(100,Number(state.cavity?.heat)||0))/100;
+  const heatTarget=intimacyDrive(state.cavity)/100;
   this.heatMode=state.cavity?.mode||'';
   this.heat+=(heatTarget-this.heat)*Math.min(1,dt*1.6);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;

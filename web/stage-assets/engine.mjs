@@ -125,6 +125,7 @@ const CAVITY_KIND={
 };
 export function cavityEvent(s,kind,delta={}){
  const cav=ensureCavity(s);
+ const previousStorage=cav.storage,previousDesire=cav.desire,previousHeat=cav.heat||0;
  const base=CAVITY_KIND[kind]||{label:delta.label||String(kind||'事件'),storage:0,desire:0};
  const ds=Number(delta.storage??base.storage)||0;
  const dd=Number(delta.desire??base.desire)||0;
@@ -134,9 +135,14 @@ export function cavityEvent(s,kind,delta={}){
  if(['anal','oral','ride','doggy'].includes(kind))cav.mode=kind;
  const nowMin=(s.day-1)*1440+s.minutes;
  if(kind==='relief')cav.lastReliefAt=nowMin;
- if(kind==='intimate')cav.lastIntimateAt=nowMin;
+ if(cav.storage>previousStorage)cav.lastIntimateAt=nowMin;
+ if(kind==='soothe'){
+  physiologicalEvent(s,'calm');
+  relaxNeeds(s);
+ }
  const text=delta.text||base.text||`${base.label} · 储存${ds>=0?'+':''}${ds||0} 欲望${dd>=0?'+':''}${dd||0}`;
- const entry={time:clock(s),text,kind:kind||'custom',storage:ds,desire:dd,storageAfter:cav.storage};
+ const entry={time:clock(s),text,kind:kind||'custom',storage:cav.storage-previousStorage,
+  desire:cav.desire-previousDesire,heat:cav.heat-previousHeat,storageAfter:cav.storage};
  cav.events.unshift(entry);cav.events.length=Math.min(cav.events.length,60);
  log(s,text);
  derive(s);s.energy=s.affect.energy*100;
@@ -176,6 +182,10 @@ const DIALOGUE_EFFECTS={
  cheer:{positive_heat:.27,chatArousal:.19,joy:17,tension:-6},
  worry:{negative_heat:.21,chatArousal:.15,chatStress:.23,worry:19,tension:9},
 };
+function relaxNeeds(s){
+ s.needs.tension=clamp(s.needs.tension-30);
+ s.needs.shame=clamp(s.needs.shame-18);
+}
 export function converse(s,text){
  const {action,activity,mood,label}=interpretConversation(text);
  if(!label)return false;
@@ -185,6 +195,10 @@ export function converse(s,text){
   if(f.asleep!==asleep)physiologicalEvent(s,action);
   else if(!mood)return false;
  }else if(action)act(s,action);
+ if(mood==='comfort'||mood==='repair'){
+  const cavity=ensureCavity(s);
+  cavity.heat*=mood==='comfort'?.72:.86;
+ }
  for(const [key,delta] of Object.entries(DIALOGUE_EFFECTS[mood]||{})){
   if(key in s.needs){
    s.needs[key]=clamp(s.needs[key]+delta*(delta>0?1-s.needs[key]/100:1));
@@ -214,7 +228,7 @@ export function act(s,type){
  case 'rest':n.tension=clamp(n.tension-12);break;
  case 'sleep':advance(s,120,true);break;
  case 'warm':if(period(s)){s.relief.cramps=n.cramps/100;n.cramps=clamp(n.cramps-25);}break;
- case 'calm':n.tension=clamp(n.tension-30);n.shame=clamp(n.shame-18);break;
+ case 'calm':relaxNeeds(s);break;
  case 'pat':n.joy=clamp(n.joy+8);n.shame=clamp(n.shame+5);break;
  case 'clear-pregnancy':ensureCavity(s).coreLinked=false;break;
  case 'set-pregnant':{

@@ -2,6 +2,7 @@ import {CHANNELS,fresh,restore,clock,setNeed,setCycle,period,phase,act,advance,m
 import {Avatar} from './avatar.mjs';
 import {thirstyNote} from './physiology.mjs';
 import {mountUterus} from './uterus.mjs';
+import {intimacyStatus} from './intimacy.mjs';
 import {buildNeedReaction,buildActionReaction,buildInteractReaction,pickHeatLine} from './lines.mjs';
 window.addEventListener('error',e=>{try{const t=document.getElementById('toast');if(t){t.textContent='脚本错误: '+(e.message||'unknown');t.classList.add('visible')}}catch{}});
 const $=id=>document.getElementById(id),STORE='xyw-physio-studio-v1';
@@ -151,17 +152,18 @@ function action(type){
 }
 function formatCavityLog(list){
  if(!list?.length)return '暂无事件';
- return list.slice(0,40).map(e=>`<div><time>${e.time||''}</time> ${e.text||''}</div>`).join('');
+ const escaped=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ return list.slice(0,40).map(e=>`<div><time>${escaped(e.time)}</time> ${escaped(e.text)}</div>`).join('');
 }
-function renderWomb(){
- const cav=ensureCavity(state),preg=state.pregnancy||{};
- const pct=clamp(cav.storage/200,0,1);
+function renderWomb(cav,reading){
+ const pct=reading.storage/200;
  const tier=pct<.35?0:pct<.75?1:2;
- text('womb-tier',['渴求','满足','满溢'][tier]);
- text('womb-store-text',`${cav.storage.toFixed(1)} / 200`);
- text('womb-store-pct',`${Math.round(pct*100)}%`);
+ text('womb-tier',['低液位','中液位','高液位'][tier]);
+ text('womb-store-text',`${reading.storage.toFixed(1)} / 200`);
+ text('womb-store-pct',`${reading.level}%`);
  const bar=$('womb-store-bar');if(bar?.parentElement)bar.parentElement.style.setProperty('--fill',String(pct));
- text('womb-desire',`${Math.round(cav.desire)} / 100`);
+ text('womb-desire',`${reading.desire} / 100`);
+ text('womb-heat',`${reading.heat} / 100`);
  let since='—';
  if(cav.lastIntimateAt){
   const now=(state.day-1)*1440+state.minutes;
@@ -169,16 +171,33 @@ function renderWomb(){
  }
  text('womb-since',since);
  document.querySelectorAll('[data-womb]').forEach(b=>b.classList.toggle('active',Number(b.dataset.womb)===tier));
- const list=(cav.events||[]).slice(0,8).map(e=>{
-  const d=Number(e.storage||0);
-  return `<div><time>${e.time||''}</time><span>${e.text||''}</span><em>${d?`+${d}`:''}</em></div>`;
- }).join('');
- const ev=$('womb-events');
- if(ev&&ev.dataset.html!==list){ev.dataset.html=list;ev.innerHTML=list||'暂无事件'}
+ const events=(cav.events||[]).slice(0,8);
+ const key=JSON.stringify(events);
+ const list=$('womb-events');
+ if(list&&list.dataset.items!==key){
+  list.dataset.items=key;
+  list.replaceChildren();
+  if(!events.length)list.textContent='暂无事件';
+  for(const entry of events){
+   const row=document.createElement('div'),clock=document.createElement('time'),title=document.createElement('span'),delta=document.createElement('em');
+   clock.textContent=entry.time||'';
+   title.textContent=entry.text||'';
+   delta.textContent=[['液位',entry.storage],['欲望',entry.desire],['热度',entry.heat]]
+    .filter(([,value])=>Number(value)).map(([name,value])=>`${name} ${value>0?'+':''}${Math.round(value*10)/10}`).join(' · ');
+   row.append(clock,title,delta);list.append(row);
+  }
+ }
 }
 function renderCavity(){
- renderWomb();
  const cav=ensureCavity(state);
+ const reading=intimacyStatus(state);
+ renderWomb(cav,reading);
+ text('intimacy-overview',reading.summary);
+ text('uterus-intimacy',reading.summary);
+ text('intimacy-mood',state.physiology.asleep?'睡眠中':state.affect?.labels?.[0]||'平静');
+ text('intimacy-tension',`${Math.round(state.needs.tension)} / 100`);
+ text('intimacy-stage-drive',`${Math.round(reading.stageDrive)} / 100`);
+ $('intimacy-drive-meter')?.style.setProperty('--fill',String(reading.stageDrive/100));
  const zone=cavityZone(cav.storage);
  const storePct=clamp(cav.storage/200,0,1);
  const desirePct=clamp(cav.desire/100,0,1);
@@ -641,8 +660,7 @@ function runHeatScene(kind){
 }
 document.querySelectorAll('[data-cavity-act]').forEach(btn=>btn.addEventListener('click',()=>{
  const kind=btn.dataset.cavityAct;
- if(serverState)remote('cavity',{kind});
- else{cavityEvent(state,kind);changed()}
+ previewPatch('cavity',{kind},(s,p)=>cavityEvent(s,p.kind));
  const label={intimate:'内射',fuck:'操她',fill:'灌满',anal:'肛交',oral:'口交',ride:'骑乘',doggy:'后入',relief:'释放',soothe:'安抚'}[kind]||kind;
  runHeatScene(kind);
  const reaction=buildActionReaction(kind);
@@ -690,7 +708,7 @@ boardTabs.forEach(b=>b.addEventListener('click',()=>{
 }));
 $('open-uterus').onclick=()=>document.querySelector('[data-board="anatomy"]').click();
 $('open-uterus-level').onclick=$('open-uterus').onclick;
-try{const saved=localStorage.getItem('xyw-board');if(saved&&[...boardTabs].some(b=>b.dataset.board===saved))setBoard(saved);else setBoard('status')}catch{setBoard('status')}
+try{const saved=new URLSearchParams(location.search).get('board')||localStorage.getItem('xyw-board');if(saved&&[...boardTabs].some(b=>b.dataset.board===saved))setBoard(saved);else setBoard('status')}catch{setBoard('status')}
 avatar=new Avatar($('avatar'),()=>({...state,expression:expressionOverride}),(kind)=>{action(kind)});
 $('stop-actions').onclick=()=>{avatar.stopAllActions();expressionOverride=null;toast('已消除动作')};
 $('quick-reset-expr').onclick=()=>{expressionOverride=null;avatar.expressionHold=null;avatar.setExpression(null);toast('已清除表情')};

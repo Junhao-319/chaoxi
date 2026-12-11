@@ -86,7 +86,14 @@ export function event(s,type){
  if(type==='drink'){s.needs.thirst=Math.max(0,s.needs.thirst-8);f.lastDrink=now;}
  if(type==='eat'){f.lastMeal=now;f.endorphin=unit(f.endorphin+.06);}
  if(type==='pat'){f.dopamine=unit(f.dopamine+.08);f.oxytocin=unit(f.oxytocin+.1);f.positive_heat=unit(f.positive_heat+.1);}
- if(type==='calm'){f.soothe=unit(f.soothe+.45);f.anger=unit(f.anger-.4-.25*f.soothe);f.resentment=unit(f.resentment-.3-.25*f.soothe);f.oxytocin=unit(f.oxytocin+.1);f.cortisol=unit(f.cortisol-.06);}
+ if(type==='calm'){
+  f.soothe=unit(f.soothe+.45);
+  f.anger=unit(s.needs.anger/100-.4-.25*f.soothe);
+  f.resentment=unit(s.needs.resentment/100-.3-.25*f.soothe);
+  s.needs.anger=f.anger*100;s.needs.resentment=f.resentment*100;
+  f.oxytocin=unit(f.oxytocin+.1);
+  f.chatCalm=unit(f.chatCalm+.18);
+ }
  if(type==='sleep'){f.asleep=true;f.sleepKind='manual';f.wakeAt=now+120;}
  if(type==='fall-asleep'&&!f.asleep){
   const night=s.minutes>=22*60||s.minutes<6*60;
