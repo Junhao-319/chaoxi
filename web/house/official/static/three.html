@@ -92,13 +92,14 @@
   @media (max-width:720px){ #actbar { right:10px; bottom:64px; max-width:240px; } }
 </style>
 <style>
-#actbar [data-act]:not([data-act=lamp]),#tvbtn,[data-fp=her],[data-room=gallery]{display:none!important}
+#actbar [data-act=wake],#tvbtn,[data-fp=her],[data-room=gallery]{display:none!important}
 @media(max-width:600px){
   body.fp .hint{display:none}
   .fpbar .tag{flex-basis:100%;text-align:center;border:0;padding:0;margin:0}
   .fpbar button{min-height:36px;padding-inline:9px}
 }
 </style>
+<link rel="stylesheet" href="home.css">
 </head>
 <body>
 <canvas id="c3d"></canvas>
@@ -106,8 +107,8 @@
 <div id="vignette"></div>
 
 <div class="hud top-left">
-  <div class="title">TA · <b>大平层 3D</b></div>
-  <div class="sub" id="subhint">拖拽平移 · 滚轮缩放 · 遮挡自动透明</div>
+  <div class="title">小鱼丸<b>的家</b></div>
+  <div class="sub" id="subhint">点地面走动 · 拖动看全景</div>
   <div class="card">
     <div><span class="k">位置</span><span class="v" id="where">——</span></div>
     <div><span class="k">正在</span><span class="v" id="activity">——</span></div>
@@ -121,14 +122,15 @@
   <div class="clock" id="clock">--:--</div>
   <div class="mode" id="mode">——</div>
 </div>
-<button class="viewbtn" id="viewbtn" title="快捷键 F：切换第一人称 / 俯瞰">第一人称视角</button>
+<button class="viewbtn" id="viewbtn" title="快捷键 F：切换第一人称 / 俯瞰">走进房间</button>
 
-<div class="hud hint" id="hint">拖拽平移 · 滚轮缩放 · <a href="#" id="fp-enter">TA第一人称</a> · <a href="index.html">回到 2D 平面图</a></div>
+<div class="hud hint" id="hint">拖拽平移 · 滚轮缩放 · <a href="#" id="fp-enter">走进房间</a> · <a href="index.html">回到 2D 平面图</a></div>
 <div class="hud fpbar" id="fpbar">
-  <span class="tag">TA第一人称</span>
+  <span class="tag">走进房间</span>
   <button data-fp="her">她此刻</button>
   <button data-room="her_room">她的房间</button>
   <button data-room="living">客厅</button>
+  <button data-room="laundry">生活阳台</button>
   <button data-room="kitchen">厨房</button>
   <button data-room="toilet">厕所</button>
   <button data-room="gallery">画廊</button>
@@ -146,13 +148,22 @@
 </div>
 <div class="bubble" id="bubble" style="display:none">——</div>
 
+<button type="button" aria-label="和小鱼丸打招呼" id="location-pin" hidden></button>
+<button id="curtains" aria-pressed="false" title="开合全屋布帘">合窗帘</button>
+<div id="chores" hidden><button id="wash">洗衣</button><button id="tend">浇花</button><button id="away">全屋</button></div>
+<div id="garden-tools"  hidden></div>
+<button id="invite" type="button" hidden></button>
 <div id="actbar">
+  <button id="visit" aria-pressed="false">花园</button>
+  <button id="utility">洗衣</button>
+  <button id="wide" hidden>看全景</button>
+  <button id="track" aria-pressed="false">跟随</button>
   <button data-act="pet">摸头</button>
-  <button data-act="feed">喂饭</button>
+  <button data-act="feed">吃点东西</button>
   <button data-act="water">倒水</button>
-  <button data-act="play">陪玩</button>
+  <button data-act="play">猜拳</button>
   <button data-act="wake">叫醒</button>
-  <button data-act="lamp">灯</button>
+  <button data-act="lamp">灯光</button>
   <button id="tvbtn">电视</button>
   <button id="qbtn">画质：中</button>
 </div>
@@ -163,7 +174,7 @@
     <video id="tvvideo" autoplay muted playsinline></video>
   </div>
 </div>
-<div id="loading">正在搭建她的大平层…</div>
+<div id="loading">正在推开家门…</div>
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
@@ -184,8 +195,14 @@
 
 
 
+<script src="pet.js"></script>
+<script src="route.js"></script>
 <script src="chaoxi-bridge.js"></script>
-<script src="three-app.js?v=134"></script>
+<script src="plumbing.js"></script>
+<script src="craft.js"></script>
+<script src="interior.js"></script>
+<script src="garden.js"></script>
+<script src="three-app.js?v=135"></script>
 </body>
 </html>
 

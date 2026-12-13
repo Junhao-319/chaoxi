@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#0b131c">
+<meta name="theme-color" content="#101323">
 <meta name="application-name" content="潮汐">
 <meta name="msapplication-TileColor" content="#0f1117">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,10 +14,17 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<link rel="preload" href="app.css?v=20261210-lysmor-house" as="style">
-<style id="boot-dark">html,body{background:#0b131c;color:#eef5f7;margin:0}#app{background:#0b131c}</style>
+<link rel="preload" href="app.css?v=2.8.3" as="style">
+<style id="boot-dark">html,body{background:#101323;color:#f0f2ff;margin:0}#app{background:#101323}</style>
 <link rel="preload" href="her-temp.webp" as="image">
-<link rel="stylesheet" href="app.css?v=20261210-lysmor-house">
+<link rel="stylesheet" href="palette.css?v=2.8.3">
+<link rel="stylesheet" href="app.css?v=2.8.3">
+<link rel="stylesheet" href="tide.css?v=2.8.3">
+<link rel="stylesheet" href="companion.css?v=2.8.3">
+<link rel="stylesheet" href="sky.css?v=2.8.3">
+<link rel="stylesheet" href="bay.css?v=2.8.3">
+<link rel="stylesheet" href="coast.css?v=2.8.3">
+<link rel="stylesheet" href="editorial.css?v=2.8.3">
 </head>
 <body>
 <div id="app">
@@ -54,7 +61,13 @@
 
 </div>
 <script src="star.js?v=20261210-lysmor-house"></script>
-<script src="app.js?v=20261210-lysmor-house"></script>
+<script src="feedback.js?v=2.8.3"></script>
+<script src="companion.js?v=2.8.3"></script>
+<script src="pcm.js?v=2.8.3"></script>
+<script src="voice.js?v=2.8.3"></script>
+<script src="motion.js?v=2.8.3"></script>
+<script src="presence.js?v=2.8.3"></script>
+<script src="app.js?v=2.8.3"></script>
 <script>
 /* 不再用 service worker：外壳每次走网络，永远是最新的。
    这里只把以前注册过的那几个清掉，并且不重载页面（否则会来回刷屏）。 */

@@ -1,0 +1,178 @@
+/* 潮汐 · 灯塔湾 */
+:root {
+  --ease-out:cubic-bezier(.18,.78,.2,1);
+  --foam:#87eaff; --peach:#ffafc5; --gold:#ffe397;
+}
+#app {background:linear-gradient(124deg,#23376a,#192646 46%,#2c2850)}
+#topbar {gap:clamp(8px,1vw,16px);padding-inline:clamp(8px,1.3vw,22px);background:#1b2649;border-color:#a9ccff29}
+.app-brand .tide-mark {background:linear-gradient(145deg,#72efff,#4881ff 59%,#b489ff);border:1px solid #b2eeff}
+.app-brand .tide-mark::before,.app-brand .tide-mark::after {border-top-color:white}
+.app-brand strong {color:white}
+#topbar #nav {position:relative;scrollbar-width:none;gap:2px;isolation:isolate}
+#nav::before {content:"";position:absolute;left:0;top:5px;height:38px;z-index:-1;width:var(--tab-w,0px);
+  transform:translate3d(var(--tab-x,0px),0,0);border-radius:12px;background:#354e7b;box-shadow:inset 0 -2px var(--foam);
+  transition:transform .31s var(--ease-out),width .24s var(--ease-out)}
+#topbar .nav-item {color:#d0dcfc;border-radius:12px;font-size:14px;padding-inline:clamp(9px,.9vw,14px);background:transparent}
+#topbar .nav-item:hover {background:#ffffff13;color:white}
+#topbar .nav-item.on {background:transparent;box-shadow:none;color:#a9f4ff;font-weight:700}
+#topbar .nav-item .ni {color:inherit;line-height:0}
+@media(min-width:1240px) {#topbar .nav-item:nth-child(-n+5) .ni {display:inline-block}}
+@media(min-width:721px) and (max-width:1239px) {#topbar .nav-item {padding-inline:8px}}
+.sound-toggle {height:35px;width:35px;border:0;border-radius:50%;flex:none;display:grid;place-items:center;
+  color:#b5c2df;background:#ffffff12;cursor:pointer}
+.sound-toggle[aria-pressed=true] {color:var(--foam)}
+.sound-toggle svg {width:19px}
+.sound-toggle:hover {background:#ffffff26}
+#mhead {background:#1e2d53;border-color:#ffffff20}
+#mhead .abtn,#back,.chatwrap .cq,.chatwrap .cemo {background:#30436c;color:#e4edff;border-color:#ffffff18}
+body:not(.chat-mode) #ttl,.hero .hn {font-family:var(--night-font);letter-spacing:.04em}
+body.chat-mode #side,body.chat-mode #main {background:transparent}
+body.chat-mode #stagePane,body.chat-mode #mhead,body.chat-mode #view {border-color:#b1dbff3d}
+.chatwrap #cbox {background:radial-gradient(ellipse at 15% 0%,#28559477,transparent 74%),linear-gradient(155deg,#192847 32%,#302953)}
+.chatbox .msg {animation:none}
+.chatbox .msg.me {background:linear-gradient(120deg,#98ecff,#92c1ff);color:#12254b}
+.chatbox .msg.me a {color:#123a70}
+.chatbox .msg.her {background:#344976;color:#fff}
+.chatbox .ctm,.chatbox .cday {color:#bcccee}
+.chatbox .cav.her::after {background:#60f9cd}
+#ccard .cc-life {color:#b2e9ff}
+.chatwrap .cquick .voice-ask[aria-pressed=true] {color:#11264d;background:#95edff}
+#ccard .cctop {padding:8px 18px;color:#c3daf8}
+#ccard .cctxt::before {content:"今日穿搭";margin-right:10px;color:#86e6ff}
+#ccard .cctxt::after {content:"查看状态";position:absolute;right:42px;color:#d7e5ff}
+#ccard.open .cctxt::after {content:"收起状态"}
+#ccard .cctxt {padding-right:80px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ccard {position:relative;margin:0;border:0;border-radius:0}
+#ccard .cctop:hover {background:#90deff0c}
+#ccard.open .ccbody {animation:tide-in .18s var(--ease-out)}
+.chatwrap .cquick .voice-ask {color:#9eefff;background:#26466c;border-color:#79def64d}
+.chatwrap .cemo {display:grid;place-items:center}
+.chatwrap #cin {background:#152747;border:1px solid #94b6ff52}
+.chatwrap #cin:focus {border-color:var(--foam);box-shadow:0 0 0 3px #6fdfff1a}
+.chatwrap #csend,.chatwrap #csend:hover {background:linear-gradient(120deg,#84ecff,#90bcff);font-weight:650}
+.chatwrap #csend:hover {filter:brightness(1.08)}
+.chatwrap .chatbar,.chatwrap .cquick,.chatwrap .chatquick,#ccard {background:#1c2b4f}
+.hero {background:linear-gradient(90deg,#1b3463 5%,#253c6cce 40%,#413b7944),var(--coast) center 48%/cover}
+.hero .hd,.hero .hi {color:#eef6ff}
+.tile,.entry,.article .acontent,.mem,.focus,.ofit,.fit-custom,.qcard,.about-card {background:#22345b;border-color:#8ea8ef42}
+.tile:nth-child(3n+1) .tnum {color:var(--foam)}
+.tile:nth-child(3n+2) .tnum {color:var(--peach)}
+.tile:nth-child(3n) .tnum {color:var(--gold)}
+.tabs .tab.on,.mon-button[aria-pressed="true"] {box-shadow:inset 0 -2px var(--foam);color:var(--foam)}
+#view {animation:none}
+@keyframes tide-in {from {opacity:.36;translate:0 7px}}
+@keyframes send-in {from {opacity:0;translate:6px 8px;scale:.96}}
+@keyframes answer-in {from {opacity:0;translate:-6px 7px;scale:.97}}
+@media (prefers-reduced-motion:no-preference) {
+  :is(button,.tile,.entry,.ovchat,.ph img) {transition:background-color .16s,color .16s,border-color .16s,scale .16s var(--ease-out),translate .21s var(--ease-out)}
+  :is(button,.tile,.entry,.ovchat):active:not(:disabled) {scale:.96}
+  :is(.tile,.entry,.ovchat):hover {translate:0 -2px}
+  #view>:is(.hero,.entry,.tabs,.monitor-shell,.article,.about-card,.empty,.tile,.mem):nth-child(-n+6),
+  .shore-talk,.shore-title,.sea-controls {animation:tide-in .28s var(--ease-out)}
+  .chatbox .crow.new.me {animation:send-in .24s var(--ease-out)}
+  .chatbox .crow.new.her,.chatbox .chat-stream-row {animation:answer-in .24s var(--ease-out)}
+  .chatbox .crow.new.her .msg {transform-origin:left bottom}
+}
+@media(max-width:720px) {#topbar .nav-item {font-size:13px} .sound-toggle{width:32px;height:32px}}
+
+/* The model stays in its original iframe across chat and shore. */
+body.sea-mode #mhead,body.sea-mode #app:fullscreen #topbar {display:none}
+body.sea-mode #app:fullscreen {grid-template-rows:0 minmax(0,1fr)}
+body.sea-mode #view {padding:0;overflow:hidden;max-width:none;display:flex;width:100%}
+body.sea-mode #side {grid-area:main;display:block;position:relative;inset:auto;transform:none;place-self:end;
+  width:36%;height:89%;max-width:none;min-width:0;min-height:0;padding:0;border:0;background:transparent;
+  margin:0 3% 0 0;z-index:2;pointer-events:none;mask-image:linear-gradient(#000 92%,transparent)}
+body.sea-mode #stagePane {display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;background:transparent;border:0}
+body.sea-mode #stageFrame {pointer-events:auto;color-scheme:dark;background:transparent}
+body.sea-mode #app {overflow:hidden}
+body.sea-mode .sea-poster {object-position:25% center}
+@media(min-width:641px) {
+  body.sea-mode #side {width:43%;height:99%;margin-right:0;align-self:start;top:1%;mask-image:none}
+}
+body.sea-mode #stagePane {border-radius:0}
+body.sea-mode #side :is(.stage-controls,.stage-action-feedback){display:none}
+body.sea-mode .sea-scene {border:0;border-radius:0;isolation:auto;min-height:0}
+.sea-scene::after {background:linear-gradient(#17194865,transparent 24%,transparent 61%,#10183698)}
+.sea-scene .sea-hint {display:none}
+.sea-scene .sea-controls {z-index:4;left:auto;right:2.4%;top:22px;bottom:auto;transform:none;gap:3px;padding:5px;
+  border-radius:18px;background:#172445bb;border:1px solid #f4f6ff52;box-shadow:0 6px 24px #11144822;font-size:13px}
+.sea-scene .sea-button {background:transparent;border:0;border-radius:12px;color:white}
+.sea-scene .sea-button:hover {background:#ffffff20}
+.sea-scene .sea-button[aria-pressed=true] {background:#abeaff;color:#162954}
+.sea-volume input {accent-color:var(--foam)}
+.sea-scene .sea-status {z-index:4;top:84px;bottom:auto;height:fit-content}
+.shore {position:absolute;inset:0;pointer-events:none;color:white}
+.shore-title {position:absolute;left:3.4%;top:4.5%;z-index:3;text-shadow:0 2px 12px #273563ad}
+.shore-title small {display:block;font:600 11px var(--night-numbers);letter-spacing:.21em;color:#fff5d5}
+.shore-title strong {display:block;font-size:clamp(24px,3vw,46px);letter-spacing:.12em}
+.shore-talk,.shore-show {position:absolute;bottom:max(4.6%,env(safe-area-inset-bottom));left:3.4%;z-index:5;pointer-events:auto}
+.shore-talk {box-sizing:border-box;width:min(49%,570px);border-radius:24px;border:1px solid #fff6;
+  padding:18px 21px;background:linear-gradient(125deg,#162449f5,#28335ccd);box-shadow:0 14px 48px #131a4444}
+.shore-who {font-size:15px;font-weight:650;color:var(--peach);display:flex;align-items:center;gap:12px}
+.shore-who span {color:#ffe9ac;flex:1;text-overflow:ellipsis;font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden}
+.shore-line {margin:7px 0 13px;font-size:clamp(15px,1.3vw,19px);line-height:1.6;max-height:18dvh;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+.shore-tools,.shore form {display:flex;align-items:center;gap:8px}
+.shore button {font:inherit;font-size:14px;cursor:pointer;padding:8px 15px;border:1px solid #ffffff26;color:#f1f8ff;
+  background:#50669485;border-radius:24px;white-space:nowrap}
+.shore .shore-show {background:#1a2b54de}
+.shore .shore-play,.shore .sea-send {color:#172955;background:#9dedff;border-color:transparent;font-weight:650}
+.shore .shore-play b {font-size:19px;line-height:.8;vertical-align:-1px;margin-right:4px}
+.shore .shore-hide {margin-left:auto;border:0;background:none;color:#ccdaff;padding-inline:5px}
+.shore button:hover {filter:brightness(1.14)}
+.shore button:disabled {opacity:.6;cursor:default}
+.shore form {margin-top:13px;border-radius:16px;border:1px solid #a3d2ff47;background:#111d3e9e;padding:4px 5px 4px 16px}
+.shore form:focus-within {border-color:#91e9ff}
+.shore input {min-width:0;flex:1;border:0;outline:0;background:none;color:white;padding:0;font:inherit;font-size:15px}
+.shore input::placeholder {color:#b6c9ed}
+.shore .sea-send {display:grid;place-items:center;padding:7px;border-radius:12px}
+.sea-send svg {fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px}
+.shore-context:not(:empty) {display:block;color:#c6d7ff;margin-top:7px;font-size:12px}
+.shore-meter {position:relative;margin:14px 8px 18px;height:8px;border-radius:6px;pointer-events:none;
+  background:#516886;box-shadow:inset 0 1px 2px #10183066}
+.shore-meter::before {content:"";position:absolute;top:-1px;bottom:-1px;left:calc(var(--goal) - 10%);width:20%;
+  border-radius:4px;background:linear-gradient(90deg,#e8a94f,#ffe4a0,#e8a94f)}
+/* A transparent travel lane carries only the dot. Clip its translated box, not the end stops. */
+.shore-meter {overflow:clip;overflow-clip-margin:9px}
+.shore-meter i {position:absolute;inset:0;background:transparent;animation:aim 1s linear alternate infinite}
+.shore-meter i::after {content:"";position:absolute;background:#fff;width:14px;height:14px;border-radius:50%;
+  top:-3px;left:-7px;box-shadow:0 0 0 2px #18243c,0 2px 5px #0007}
+@keyframes aim {to {transform:translateX(100%)}}
+.shore-stone,.shore-fx {position:absolute;z-index:3;pointer-events:none}
+.shore-stone {top:0;left:0;width:12px;height:8px;background:#ddfaff;border-radius:50%;box-shadow:0 0 12px 4px #62dfff;translate:-50% -50%}
+.shore-stone.pink {background:#ffe4e5;box-shadow:0 0 13px 4px #ff90b3}
+.splash {width:100px;height:28px;border:2px solid white;border-radius:50%;translate:-50% -50%;animation:splash .78s ease-out both}
+@keyframes splash {from {scale:.08}to {opacity:0;scale:1.4}}
+.shoot {width:98px;height:3px;border-radius:50%;background:linear-gradient(90deg,white,transparent);rotate:-29deg;animation:shoot .8s ease-out both}
+@keyframes shoot {from {translate:94px -52px}to {translate:-75px 44px;opacity:0}}
+.float {width:18px;height:32px;border:3px solid white;background:#8cfaffc7;border-radius:9px;animation:float .9s ease-out both}
+.float::after {content:"";position:absolute;top:-11px;left:3px;width:7px;height:9px;background:var(--gold)}
+@keyframes float {from {translate:-60px 80px}70% {rotate:28deg}to {translate:45px -10px;opacity:0}}
+@media (max-width:820px) {
+  .shore-title {display:none}
+  .sea-scene .sea-controls {right:50%;transform:translateX(50%);top:12px;gap:0;max-width:calc(100% - 16px);padding:3px}
+  .sea-scene .sea-button {padding:5px 8px;font-size:12px;min-height:34px}
+  .sea-volume {font-size:0;gap:0}
+  .sea-volume input {width:52px}
+  .shore-talk {width:min(60%,450px);padding:13px 15px}
+}
+@media (max-width:640px) {
+  body.sea-mode #side {width:75%;height:84%;margin:0 -8% 0 0;align-self:start;top:7%;mask-image:linear-gradient(#000 70%,transparent 98%)}
+  .shore-talk {width:calc(100% - 24px);left:12px;bottom:max(12px,env(safe-area-inset-bottom));border-radius:20px}
+  .shore-line {margin:4px 0 8px}
+  .shore form {margin-top:8px}
+  .shore button {font-size:13px;padding:7px 11px}
+}
+@media (max-height:490px) {
+  .shore-title {display:none}
+  .shore-talk {padding:7px 12px;bottom:6px}
+  .shore-line {margin:3px 0;max-height:12dvh;font-size:14px}
+  .shore form {margin-top:4px}
+  .shore button {padding-block:5px}
+  .sea-scene .sea-controls {top:5px}
+}
+@media (prefers-reduced-motion:reduce) {
+  #nav::before,.chatbox .crow.new,.shore-meter i {transition:none;animation:none}
+  .shore-meter {display:none}
+  .shore-stone {display:none}
+  #ccard.open .ccbody {animation:none}
+}

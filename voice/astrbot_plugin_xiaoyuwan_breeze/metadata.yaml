@@ -1,0 +1,5 @@
+name: astrbot_plugin_xiaoyuwan_breeze
+display_name: 小鱼丸 Breeze 语音
+desc: 由本机 BreezeTTS2 为私聊按需合成小鱼丸语音
+version: v1.0.0
+author: Codex

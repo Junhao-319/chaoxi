@@ -67,7 +67,38 @@ var StarMap = (function () {
     let gestureStart = null, lastDrag = 0;
     let nebulaTransform = '';
 
+    // Stable local chains. They are display geometry only, never saved as memory links.
+    const links=[];
+    function connect(members,spread,limit){
+      const nodes=members.map(e=>byId.get(e._id));
+      const pair=[],parent=new Map(),degree=new Map();
+      const root=n=>{
+        let r=n;
+        while(parent.has(r))r=parent.get(r);
+        return r;
+      };
+      const add=(a,b,w=0)=>{
+        const distance=Math.hypot(a.x-b.x,a.y-b.y,(a.z-b.z)*.48);
+        if(distance<spread*1.32)pair.push({a,b,score:distance/(1+Math.min(2,w)*.48)});
+      };
+      if(members[0]?.kind==='memory')for(const e of edges){
+        const a=byId.get(e.a),b=byId.get(e.b);
+        if(a&&b&&a.entry.kind===b.entry.kind)add(a,b,e.w);
+      }
+      // Limit candidate work on large archives. Every selected star can still reveal its neighbours.
+      const sample=nodes.length<=64?nodes:Array.from({length:64},(_,i)=>nodes[Math.floor(i*nodes.length/64)]);
+      for(let i=0;i<sample.length;i++)for(let j=0;j<i;j++)add(sample[i],sample[j]);
+      for(const {a,b} of pair.sort((a,b)=>a.score-b.score)){
+        if(root(a)===root(b)||degree.get(a)===2||degree.get(b)===2)continue;
+        parent.set(root(a),root(b));
+        for(const v of [a,b])degree.set(v,(degree.get(v)||0)+1);
+        links.push([a.entry,b.entry]);
+        if(--limit===0)break;
+      }
+    }
+
     function layout() {
+      links.length=0;
       byId.clear();
       const compact = width < 600;
       const categories = Object.keys(kinds).filter(key => enabled.has(key) && entries.some(entry => entry.kind === key));
@@ -88,7 +119,9 @@ var StarMap = (function () {
             z: Math.sin(phase * 1.7) * spread * .58
           });
         });
+        connect(members,spread,Math.floor((compact?18:36)/categories.length));
       });
+      canvas.dataset.links=String(links.length);
     }
 
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -194,18 +227,32 @@ var StarMap = (function () {
         screen.set(p.entry._id, p);
         return p;
       });
-      ctx.lineWidth = 1;
-      edges.forEach(edge => {
-        const a = screen.get(edge.a), b = screen.get(edge.b);
-        if (!a || !b) return;
-        const active = a.entry === selected || b.entry === selected;
-        ctx.strokeStyle = active ? 'rgba(169, 255, 236, .83)' :
-          `rgba(122, 202, 218, ${Math.min(.6, .18 + edge.w*.08)})`;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-      });
+      const target=hover||selected, drawn=[];
+      const reach=Math.min(width*.34,height*.36)*Math.min(1.6,Math.sqrt(zoom));
+      const side=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+      const line=(left,right,active)=>{
+        const a=screen.get(left._id),b=screen.get(right._id);
+        if(!a||!b||left.kind!==right.kind)return;
+        const d=Math.hypot(a.x-b.x,a.y-b.y);
+        if(d<12||d>=reach)return;
+        if(drawn.some(([u,v])=>side(u,v,a)*side(u,v,b)<0&&side(a,b,u)*side(a,b,v)<0))return;
+        const strength=Math.min(1,(reach-d)/(reach*.32),(d-12)/15);
+        ctx.strokeStyle='rgba('+kinds[left.kind].color+','+strength*(active?.83:target?.105:.36)+')';
+        ctx.lineWidth=active?1.35:.9;
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+        drawn.push([a,b]);
+      };
+      if(target&&screen.has(target._id)){
+        const a=screen.get(target._id);
+        const near=projected.filter(b=>b.entry!==target&&b.entry.kind===target.kind)
+          .map(b=>({entry:b.entry,d:Math.hypot(b.x-a.x,b.y-a.y)})).sort((a,b)=>a.d-b.d);
+        for(const [l,r] of links)if(l===target||r===target)line(l,r,true);
+        for(const {entry} of near){
+          if(drawn.length>=2)break;
+          if(!drawn.some(([u,v])=>u.entry===entry||v.entry===entry))line(target,entry,true);
+        }
+      }
+      for(const [a,b] of links)if(a!==target&&b!==target)line(a,b,false);
       projected.sort((a,b) => a.size-b.size).forEach(({entry, x, y, size}) => {
         if (x < -60 || x > width+60 || y < -60 || y > height+60) return;
         const focus = entry === selected || entry === hover;
@@ -309,7 +356,7 @@ var StarMap = (function () {
         }
         gestureMoved = true;
       } else {
-        if (!gestureMoved && gestureStart && Math.hypot(p.x-gestureStart.x,p.y-gestureStart.y) < 5) return;
+        if (!gestureMoved && gestureStart && Math.hypot(p.x-gestureStart.x,p.y-gestureStart.y) < (event.pointerType==='touch'?10:5)) return;
         gestureMoved = true;
         const dx = p.x-previous.x, dy = p.y-previous.y;
         lastDrag = performance.now();
@@ -331,6 +378,7 @@ var StarMap = (function () {
       if (event.type !== 'pointerup' || performance.now()-lastDrag > 110) yawSpeed=pitchSpeed=0;
       if (gestureMoved || event.type !== 'pointerup')return;
       const p = point(event);
+      if(gestureStart&&Math.hypot(p.x-gestureStart.x,p.y-gestureStart.y)>(event.pointerType==='touch'?10:5))return;
       select(pick(p.x,p.y));
     }
     function wheel(event) {

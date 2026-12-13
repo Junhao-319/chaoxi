@@ -27,7 +27,7 @@ import java.util.Map;
 public class LocalServer {
 
     public static final int PORT = 8862;
-    private static final String REMOTE = ServerConfig.BASE_URL;
+    private static final String REMOTE = "http://47.117.79.159/a/ed1d4aa0dd2/";
 
     // 必须是静态字段：局部变量交出去以后没人持有，随时可能被回收
     private static ServerSocket server;

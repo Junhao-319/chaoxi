@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
 
     // 优先走本地服务：页面来自 APK 内部，断网也能开
     private static final String HOME_LOCAL = "http://127.0.0.1:" + LocalServer.PORT + "/";
-    private static final String HOME_REMOTE = ServerConfig.BASE_URL;
+    private static final String HOME_REMOTE = "http://47.117.79.159/a/ed1d4aa0dd2/";
     private String home = HOME_REMOTE;
 
     private WebView web;
@@ -38,26 +38,88 @@ public class MainActivity extends Activity {
     private ProgressBar bar;
     private LinearLayout errorBox;
     private long lastBack = 0;
+    private boolean ready, jump;
+    private final android.os.Handler reminders = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable checkInbox = new Runnable(){
+        @Override public void run(){
+            if(web!=null&&ready&&local(web.getUrl()))web.evaluateJavascript("window.tideCheckInbox?.()",null);
+            reminders.postDelayed(this,25000);
+        }
+    };
+    @Override protected void onPause(){
+        reminders.removeCallbacks(checkInbox);
+        reminders.postDelayed(checkInbox,15000);
+        super.onPause();
+    }
+    private boolean local(String url){return url!=null && url.split("[?#]",2)[0].equals(HOME_LOCAL);}
+    private void askAlerts(){
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},77);
+    }
+    private void notifyReply(){
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)return;
+        android.app.NotificationManager manager=getSystemService(android.app.NotificationManager.class);
+        String channel="tide-chats";
+        if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new android.app.NotificationChannel(channel,"小鱼丸的消息",android.app.NotificationManager.IMPORTANCE_HIGH));
+        Intent i=new Intent(this,MainActivity.class).setAction("tide.open").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        android.app.PendingIntent open=android.app.PendingIntent.getActivity(this,8,i,android.app.PendingIntent.FLAG_IMMUTABLE|android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        android.app.Notification.Builder b=Build.VERSION.SDK_INT>=26?new android.app.Notification.Builder(this,channel):new android.app.Notification.Builder(this);
+        manager.notify(8,b.setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle("小鱼丸").setContentText("有新消息，点这里回到潮汐").setContentIntent(open).setAutoCancel(true).setPriority(1).setDefaults(android.app.Notification.DEFAULT_SOUND).setVisibility(0).build());
+    }
+    private void showChat(){
+        if(jump&&ready&&local(web.getUrl())){jump=false;web.evaluateJavascript("location.hash='#/chat'",null);}
+    }
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);jump="tide.open".equals(i.getAction());showChat();}
+    @Override protected void onResume(){super.onResume();reminders.removeCallbacks(checkInbox);if(ready&&web!=null&&local(web.getUrl())){showChat();readActivity();}}
+    private boolean access(){
+        android.app.AppOpsManager ops=getSystemService(android.app.AppOpsManager.class);
+        return ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,android.os.Process.myUid(),getPackageName())==android.app.AppOpsManager.MODE_ALLOWED;
+    }
+    private void readActivity(){
+        if(!getPreferences(0).getBoolean("company",false)||!access())return;
+        new Thread(()->{
+            try{
+                long now=System.currentTimeMillis();
+                android.app.usage.UsageEvents events=getSystemService(android.app.usage.UsageStatsManager.class).queryEvents(now-120000,now);
+                android.app.usage.UsageEvents.Event ev=new android.app.usage.UsageEvents.Event();
+                String kind="";
+                while(events!=null && events.hasNextEvent()){
+                    events.getNextEvent(ev);
+                    if(ev.getEventType()!=1||getPackageName().equals(ev.getPackageName()))continue;
+                    switch(ev.getPackageName()){
+                        case "com.netease.cloudmusic":case "com.tencent.qqmusic":case "com.spotify.music":kind="music";break;
+                        case "tv.danmaku.bili":case "com.google.android.youtube":case "com.ss.android.ugc.aweme":kind="video";break;
+                        case "com.tencent.tmgp.sgame":case "com.miHoYo.Yuanshen":case "com.miHoYo.hkrpg":kind="game";break;
+                        case "cn.wps.moffice_eng":case "com.microsoft.office.word":kind="work";break;
+                        case "com.tencent.weread":case "com.amazon.kindle":kind="read";break;
+                    }
+                }
+                final String value=kind;
+                if(!value.isEmpty())runOnUiThread(()->{if(web!=null&&local(web.getUrl()))web.evaluateJavascript("window.tideActivity?.('"+value+"')",null);});
+            }catch(Exception ignored){}
+        }).start();
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        jump="tide.open".equals(getIntent().getAction());
 
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-        w.setStatusBarColor(Color.parseColor("#11151d"));
+        w.setStatusBarColor(Color.parseColor("#101323"));
         if (Build.VERSION.SDK_INT >= 23) {
             w.getDecorView().setSystemUiVisibility(0);
         }
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#11151d"));
+        root.setBackgroundColor(Color.parseColor("#101323"));
 
         web = new WebView(this);
         web.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        web.setBackgroundColor(Color.parseColor("#11151d"));
+        web.setBackgroundColor(Color.parseColor("#101323"));
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -84,6 +146,19 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 String scheme = u.getScheme() == null ? "" : u.getScheme();
+                if ("tide".equals(scheme)){
+                    if(!req.isForMainFrame()||!local(v.getUrl()))return true;
+                    String cmd=u.getHost();
+                    if("message".equals(cmd))notifyReply();
+                    else if(req.hasGesture()){
+                        if("permission".equals(cmd))askAlerts();
+                        if("observe".equals(cmd)||"pause".equals(cmd))getPreferences(0).edit().putBoolean("company","observe".equals(cmd)).apply();
+                        if("access".equals(cmd)||("observe".equals(cmd)&&!access())){
+                            try{startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));}catch(Exception ignored){}
+                        }
+                    }
+                    return true;
+                }
                 if (scheme.startsWith("http")) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
                 return true;
@@ -91,6 +166,9 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView v, String url) {
+                if(local(url)&&!ready){ready=true;showChat();readActivity();
+                    if(!getPreferences(0).getBoolean("asked",false)){getPreferences(0).edit().putBoolean("asked",true).apply();askAlerts();}
+                }
                 if (bar != null) bar.setVisibility(View.GONE);
                 if (errorBox != null) errorBox.setVisibility(View.GONE);
             }
@@ -99,7 +177,7 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
                 if (!req.isForMainFrame()) return;
                 // 本地服务万一没起来，别把用户卡在白屏，退回远程
-                if (home.equals(HOME_LOCAL) && !HOME_REMOTE.isEmpty()) {
+                if (home.equals(HOME_LOCAL)) {
                     home = HOME_REMOTE;
                     v.loadUrl(HOME_REMOTE);
                     return;
@@ -140,8 +218,7 @@ public class MainActivity extends Activity {
         try { ok = LocalServer.start(getApplicationContext()); }
         catch (Throwable t) { ok = false; }
         home = ok ? HOME_LOCAL : HOME_REMOTE;
-        if (home.isEmpty()) showError();
-        else web.loadUrl(home);
+        web.loadUrl(home);
     }
 
     private int dp(int v) {
@@ -152,7 +229,7 @@ public class MainActivity extends Activity {
         errorBox = new LinearLayout(this);
         errorBox.setOrientation(LinearLayout.VERTICAL);
         errorBox.setGravity(android.view.Gravity.CENTER);
-        errorBox.setBackgroundColor(Color.parseColor("#11151d"));
+        errorBox.setBackgroundColor(Color.parseColor("#101323"));
         errorBox.setVisibility(View.GONE);
         errorBox.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -220,6 +297,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        reminders.removeCallbacks(checkInbox);
         if (web != null) {
             web.loadUrl("about:blank");
             web.destroy();

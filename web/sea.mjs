@@ -1,3 +1,4 @@
+import { mountShore } from './shore.mjs';
 const vertex = `
 attribute vec2 position;
 varying vec2 screen;
@@ -14,13 +15,18 @@ uniform float seconds;
 uniform float wind;
 uniform vec4 drops[6];
 void main() {
-  vec2 uv = (screen - 0.5) * crop + 0.5;
-  float depth = smoothstep(0.431, 0.9, uv.y);
+  vec2 uv = (screen - vec2(.25,.5)) * crop + vec2(.25,.5);
+  vec3 color = texture2D(photo, uv).rgb;
   float t = seconds;
-  float swell = sin(uv.y * 48.0 + uv.x * 10.0 - t * 1.4);
-  float ripple = sin(uv.y * 121.0 - uv.x * 21.0 - t * 2.6);
-  float cross = sin(uv.y * 83.0 + uv.x * 34.0 + t * 1.75);
-  vec2 shift = vec2(swell * 0.005 + cross * 0.003, swell * 0.0034 + ripple * 0.0019) * depth * wind;
+  vec2 light = (uv-vec2(.157,.284))*vec2(1.777,1.);
+  color += vec3(1.,.81,.52)*(.5+.45*sin(t*1.55))*(1.-smoothstep(.001,.045,length(light)));
+  if (uv.y < .483) { gl_FragColor = vec4(color,1.); return; }
+  float depth = smoothstep(.48,.97,uv.y);
+  float water = smoothstep(.483,.51,uv.y)*smoothstep(.11,.24,uv.x)*(1.-smoothstep(.84,.98,uv.y));
+  float wave = sin(uv.x*42.+uv.y*83.+t*1.35) + sin(uv.x*59.-uv.y*45.-t*1.8);
+  float glint = sin(uv.x*143.+wave*2.+t*2.)*sin(uv.y*404.-wave*2.-t*2.3);
+  float sparkle = smoothstep(.85,1.,glint)*(.5+.5*sin(uv.x*96.+uv.y*55.+t));
+  color += water*wind*(vec3(.065,.16,.23)*sparkle + vec3(.016,.022,.032)*wave*depth);
   float sheen = 0.0;
   for (int i = 0; i < 6; ++i) {
     if (drops[i].w > 0.0) {
@@ -30,14 +36,10 @@ void main() {
       float offset = radius - drops[i].z * mix(0.064, 0.16, drops[i].y);
       float envelope = (1.0 - smoothstep(0.15, 1.65, drops[i].z)) * drops[i].w;
       float ring = sin(offset * 390.0) * (1.0 - smoothstep(0.002, 0.034, abs(offset))) * envelope;
-      shift += delta / max(radius, 0.005) * ring * 0.007 * smoothstep(0.431, 0.48, uv.y);
       sheen += ring * 0.14;
     }
   }
-  uv += shift;
-  vec3 color = texture2D(photo, uv).rgb;
-  color *= 1.0 + depth * (ripple * 0.045 + swell * 0.024) * wind;
-  color += vec3(0.64, 0.85, 1.0) * sheen * smoothstep(0.431, 0.49, uv.y);
+  color += vec3(.78,.96,1.) * sheen * smoothstep(.48,.50,uv.y)*1.45;
   gl_FragColor = vec4(color, 1.0);
 }`;
 
@@ -79,8 +81,13 @@ function createSurface(canvas, image) {
   const drops = gl.getUniformLocation(program,'drops[0]');
   let cropX = 1, cropY = 1;
   return {
+    setImage(next) {
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,next);
+      image=next;
+    },
     resize(width,height) {
-      const resolution = Math.min(devicePixelRatio || 1,1.35,Math.sqrt(1500000/(width*height)));
+      const resolution = Math.min(devicePixelRatio || 1,1.35,Math.sqrt(1152000/(width*height)));
       canvas.width = Math.max(1,Math.round(width*resolution));
       canvas.height = Math.max(1,Math.round(height*resolution));
       gl.viewport(0,0,canvas.width,canvas.height);
@@ -90,7 +97,7 @@ function createSurface(canvas, image) {
       gl.uniform2f(crop,cropX,cropY);
     },
     photoPoint(x,y) {
-      return [(x-0.5)*cropX+0.5,(y-0.5)*cropY+0.5];
+      return [(x-0.25)*cropX+0.25,(y-0.5)*cropY+0.5];
     },
     draw(time,windStrength,disturbances) {
       gl.uniform1f(seconds,time);
@@ -108,35 +115,33 @@ function createSurface(canvas, image) {
 
 function createSurf() {
   const context = new AudioContext();
-  const duration = 18;
-  const buffer = context.createBuffer(2,context.sampleRate*duration,context.sampleRate);
-  const tau = Math.PI*2;
-  let seed = 2147;
-  for (let channel=0;channel<buffer.numberOfChannels;channel++) {
-    const samples = buffer.getChannelData(channel);
-    let low = 0, middle = 0;
-    for (let i=0;i<samples.length;i++) {
-      seed = (Math.imul(seed,1664525)+1013904223)>>>0;
-      const noise = seed/2147483648-1;
-      low += (noise-low)*0.014;
-      middle += (noise-middle)*0.081;
-      const p = tau*i/samples.length;
-      const wash = Math.pow((1+Math.sin(3*p+0.55*Math.sin(2*p)+channel*0.16))*0.5,2.4);
-      const join = Math.min(1,i/800,(samples.length-1-i)/800);
-      samples[i] = (low*0.24 + middle*(0.068+0.23*wash))*join;
-    }
+  const buffer = context.createBuffer(2,context.sampleRate*2,context.sampleRate);
+  for (let ch=0; ch<2; ch++) {
+    const samples = buffer.getChannelData(ch);
+    for (let i=0; i<samples.length; i++) samples[i] = Math.random()*2-1;
   }
+  const wash = context.createGain(), swell = context.createOscillator();
+  const depth = context.createGain(), filter = context.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 960;
+  filter.Q.value = -4;
+  swell.frequency.value = .147;
+  wash.gain.value = .32;
+  depth.gain.value = .19;
+  swell.connect(depth).connect(wash.gain);
+  swell.start();
   const source = context.createBufferSource();
   const volume = context.createGain();
   source.buffer = buffer;
   source.loop = true;
-  source.connect(volume).connect(context.destination);
+  source.connect(filter).connect(wash).connect(volume).connect(context.destination);
   volume.gain.value = 0;
   source.start();
   return {context,volume};
 }
 
-export function mountSea(scene) {
+export function mountSea(scene, bridge) {
+  const root = document.getElementById('app');
   const image = scene.querySelector('img');
   const canvas = scene.querySelector('canvas');
   const motion = scene.querySelector('[data-sea-motion]');
@@ -156,10 +161,12 @@ export function mountSea(scene) {
   const disturbances = new Float32Array(24);
   scene.dataset.sound = 'muted';
 
+  let cleanup;
+  let activeUntil=0,idleTimer=0;
   function draw(now) {
     frame = 0;
     if (!surface || stopped || document.hidden) return;
-    if (!last || now-last >= 31 || !playing) {
+    if (!last || now-last >= (now<activeUntil ? 15 : 31) || !playing) {
       if (last && playing) {
         const elapsed = Math.min(78,now-last)/1000;
         time += elapsed;
@@ -174,9 +181,15 @@ export function mountSea(scene) {
       last = now;
       surface.draw(time%(40*Math.PI),breezy ? 1.95 : 1,disturbances);
     }
-    if (playing) frame = requestAnimationFrame(draw);
+    if (!playing)return;
+    if(now<activeUntil)frame=requestAnimationFrame(draw);
+    else idleTimer=setTimeout(()=>{
+      idleTimer=0;
+      if(!stopped && !document.hidden && playing && !frame)frame=requestAnimationFrame(draw);
+    },scene.classList.contains('silent-bay')?40:26);
   }
   function invalidate() {
+    clearTimeout(idleTimer);idleTimer=0;
     last = 0;
     if (surface && !frame && !document.hidden) frame = requestAnimationFrame(draw);
   }
@@ -199,7 +212,9 @@ export function mountSea(scene) {
   function disturb(x,y,strength) {
     if (!surface || !playing || x < 0 || x > 1 || y < 0 || y > 1) return false;
     const [u,v] = surface.photoPoint(x,y);
-    if (v <= 0.45) return false;
+    if (v <= 0.483) return false;
+    activeUntil=performance.now()+1500;
+    if(idleTimer)invalidate();
     disturbances.set([u,v,0,strength],cursor);
     cursor = (cursor+4)%disturbances.length;
     return true;
@@ -210,6 +225,7 @@ export function mountSea(scene) {
   }
   function staticScene() {
     surface = null;
+    clearTimeout(idleTimer);idleTimer=0;
     cancelAnimationFrame(frame);
     frame = 0;
     canvas.hidden = true;
@@ -233,7 +249,7 @@ export function mountSea(scene) {
     scene.dataset.sound = 'playing';
   }
   on(motion,'click',() => { playing = !playing; syncMotion(); });
-  on(ripple,'click',() => disturb(0.5,0.68,1));
+  on(ripple,'click',() => { disturb(0.5,0.68,1); window.tideTone?.('drop'); });
   on(wind,'click',() => {
     breezy = !breezy;
     wind.setAttribute('aria-pressed',String(breezy));
@@ -242,6 +258,7 @@ export function mountSea(scene) {
   });
   on(canvas,'pointerdown',event => {
     if (!event.isPrimary || event.button !== 0 || !pointerDrop(event,1)) return;
+    window.tideTone?.('drop',.9+Math.random()*.25);
     pointer = event.pointerId;
     lastDrop = event;
     if (canvas.hasPointerCapture(pointer)) return;
@@ -278,31 +295,66 @@ export function mountSea(scene) {
   fullscreen.hidden = !document.fullscreenEnabled || typeof scene.requestFullscreen !== 'function';
   on(fullscreen,'click',async () => {
     try {
-      if (document.fullscreenElement === scene) await document.exitFullscreen();
-      else await scene.requestFullscreen();
+      if (document.fullscreenElement === root) await document.exitFullscreen();
+      else await root.requestFullscreen();
     } catch { if (!stopped) status.textContent = '当前窗口无法进入全屏'; }
   });
   on(document,'fullscreenchange',() => {
-    fullscreen.textContent = document.fullscreenElement === scene ? '退出全屏' : '全屏';
+    fullscreen.textContent = document.fullscreenElement === root ? '退出全屏' : '全屏';
   });
   on(document,'visibilitychange',() => { invalidate(); void updateAudio().catch(()=>{}); });
   on(canvas,'webglcontextlost',event => { event.preventDefault(); staticScene(); });
+  function renderWater(g,area) {
+    g.save();
+    g.filter=getComputedStyle(image).filter;
+    if(surface) {
+      surface.draw(time%(40*Math.PI),breezy?1.95:1,disturbances);
+      g.drawImage(canvas,0,0,area.width,area.height);
+    } else {
+      const ratio=Math.max(area.width/image.naturalWidth,area.height/image.naturalHeight);
+      const w=ratio*image.naturalWidth,h=ratio*image.naturalHeight;
+      g.drawImage(image,(area.width-w)*.25,(area.height-h)*.5,w,h);
+    }
+    g.restore();
+  }
+  cleanup = mountShore(scene, {on, disturb, reduced, renderWater, ...bridge});
   const observer = new ResizeObserver(size);
   observer.observe(scene);
-  image.decode().then(() => {
-    if (stopped) return;
-    surface = createSurface(canvas,image);
-    canvas.hidden = false;
-    motion.hidden = false;
-    wind.hidden = false;
-    status.textContent = '';
-    size();
-    syncMotion();
-  }).catch(() => { if (!stopped) staticScene(); });
+  let desired='',generation=0;
+  async function loadScene(){
+    const src=Tide.landscape();
+    if(desired===src)return;
+    desired=src;
+    const id=++generation;
+    const next=new Image();
+    next.src=src;
+    try {
+      await next.decode();
+      if(stopped || id!==generation)return;
+      if(image.getAttribute('src')!==src)image.src=src;
+      if(surface)surface.setImage(next);
+      else surface=createSurface(canvas,next);
+      canvas.hidden=motion.hidden=wind.hidden=false;
+      status.textContent='';
+      size();
+      syncMotion();
+    } catch {
+      if(stopped || id!==generation)return;
+      desired='';
+      if(!surface)staticScene();
+    }
+  }
+  const lightObserver=new MutationObserver(loadScene);
+  lightObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-light']});
+  void loadScene();
   return () => {
     stopped = true;
+    cleanup();
+    if (document.fullscreenElement === root) document.exitFullscreen().catch(()=>{});
     listeners.abort();
     observer.disconnect();
+    lightObserver.disconnect();
+    clearTimeout(idleTimer);idleTimer=0;
     cancelAnimationFrame(frame);
     surface?.dispose();
     if (audio) void audio.context.close().catch(()=>{});

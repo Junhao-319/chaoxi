@@ -1,3 +1,4 @@
+import {posture} from './presence.mjs';
 import {Springs,clamp} from './engine.mjs';
 import {EXPRESSIONS,autoExpression} from './expressions.mjs';
 import {speakLine,pickPetLine,PET_LINES,TAP_LINES} from './voice.mjs';
@@ -225,6 +226,7 @@ export class Avatar{
    try{stage.releasePointerCapture?.(e.pointerId)}catch{}
    if(!tap||this.dancing)return;
    if(hit(e,refreshBounds())){
+    if(document.body.classList.contains('shore')) parent.postMessage({type:'chaoxi-shore-touch'},location.origin);
     this.reactFaceTap(e);
     this.endPetSoon();
    }else this.reactZone(e);
@@ -679,7 +681,7 @@ export class Avatar{
    v=this.videoEl=document.createElement('video');
    v.className='dance-video';
    v.loop=true;v.volume=.8;v.playsInline=true;v.preload='auto';
-   Object.assign(v.style,{position:'absolute',inset:'0',width:'100%',height:'100%',objectFit:'contain',zIndex:'5',pointerEvents:'none',background:'#0b1420'});
+   Object.assign(v.style,{position:'absolute',inset:'0',width:'100%',height:'100%',objectFit:'contain',zIndex:'5',pointerEvents:'none',background:'transparent'});
    this.host.append(v);
   }
   if(this.model)this.model.visible=false;
@@ -872,7 +874,9 @@ export class Avatar{
   const leanSpeed=this.pet.leanTarget>this.pet.lean?(dt/.6):(dt/.8);
   this.pet.lean=clamp(this.pet.lean+(this.pet.leanTarget-this.pet.lean)*Math.min(1,leanSpeed*3),0,1);
 
-  const lookTarget=petting?{x:0,y:0}:this.pointer;
+  const drifting=this.idleLook && now<this.idleLook.until && !reduced &&
+   !this.pointer.x && !this.pointer.y && !this.motionBusy && !state.physiology?.asleep;
+  const lookTarget=petting?{x:0,y:0}:drifting?this.idleLook:this.pointer;
   this.eyeLook.x+=(lookTarget.x-this.eyeLook.x)*(1-Math.exp(-dt*28));
   this.eyeLook.y+=(lookTarget.y-this.eyeLook.y)*(1-Math.exp(-dt*28));
   this.look.x+=(lookTarget.x-this.look.x)*(1-Math.exp(-dt*12));
@@ -982,7 +986,9 @@ export class Avatar{
   const hold=this.expressionHold&&now<this.expressionHold.until?this.expressionHold.key:null;
   const manual=state.expression&&Date.now()<state.expression.until?state.expression.key:null;
   const expression=hold||manual||autoExpression(state)||'neutral';
-  if(expression!==this.expression && !(expression==='neutral'&&!this.expression))this.setExpression(expression==='neutral'?null:expression);
+  // Gentle chat expressions use face parameters. Keep the large Cubism effects separate.
+  const file=this.onChatStage && ['smile','angry','troubled'].includes(expression) ? 'neutral' : expression;
+  if(file!==this.expression && !(file==='neutral'&&!this.expression))this.setExpression(file==='neutral'?null:file);
 
   if(!driving&&!petting){
    if(expression==='爱心眼'||expression==='smile'||now<(this.tapBoostUntil||0)){p.EyeSmile=.9;p.MouthSmile_L=.55;p.MouthSmile_R=.55;p.ParamMouthForm=.35}
@@ -991,6 +997,9 @@ export class Avatar{
    if(expression==='脸红'||expression==='blush'){p.EyeSmile=.35;p.MouthSmile_L=.25;p.MouthSmile_R=.25}
   }
 
+  if(this.onChatStage && this.habit && !driving && !petting && !reduced && !state.physiology?.asleep &&
+     !Number.isFinite(this.voiceLevel) && !hold && !this._handHold?.Movement1 && !this._handHold?.Movement2 && !this._handHold?.Movement3)
+    posture(this.habit,p,now,Math.min(1,motion));
   const heat=this.heat||0;
   if(heat>.02&&!this.dancing)try{
    const beat=Math.sin(this.time*Math.PI*2*(0.9+heat*1.8));
@@ -1015,13 +1024,16 @@ export class Avatar{
    p.ParamEyeLOpen=p.ParamEyeROpen=0;
    p.ParamEyeBallX=p.ParamEyeBallY=0;
   }
+  const voiced=Number.isFinite(this.voiceLevel);
+  if(voiced)p.ParamMouthOpenY=this.voiceLevel;
   const values=this.spring.step(p,dt),c=this.model.internalModel.coreModel;
   // Outfit unlocked during Outfit motions — do not stomp Clothes*.
   const stickyIds=new Set(['NoseNeer','LeanInput']);
   if(this.outfitLocked!==false){
    for(const id of ['Clothes1','Clothes2','Clothes3','Clothes4','Clothes5'])stickyIds.add(id);
   }
-  if(this.speaking)stickyIds.add('ParamMouthOpenY');
+  if(this.speaking||voiced)stickyIds.add('ParamMouthOpenY');
+  if(voiced) values.ParamMouthOpenY=this.voiceLevel;
   // Keep default hand pose sticky except while a Hand/Tap clip is playing.
   const holdingHands=!!(this._handHold&&!(this.motionBusy&&!this.dancing));
   if(holdingHands){

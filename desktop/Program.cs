@@ -5,6 +5,7 @@ using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Speech.Recognition;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -52,17 +53,7 @@ namespace Cabinet
 #else
         public const int PORT = 8862;
 #endif
-        public static readonly string REMOTE = ReadServerUrl();
-
-        private static string ReadServerUrl()
-        {
-            Uri url;
-            var configured = Environment.GetEnvironmentVariable("CHAOXI_SERVER_URL");
-            if (Uri.TryCreate(configured, UriKind.Absolute, out url) &&
-                (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp))
-                return url.AbsoluteUri.TrimEnd('/') + "/";
-            return "";
-        }
+        public const string REMOTE = "http://47.117.79.159/a/ed1d4aa0dd2/";
         public static bool LocalOk;
         public static string CacheRoot
         {
@@ -228,7 +219,9 @@ namespace Cabinet
             {
                 string raw = ctx.Request.RawUrl ?? "/";
                 string pure = ctx.Request.Url.AbsolutePath;
-                if (pure.StartsWith("/api/") || pure.StartsWith("/img/") || pure.StartsWith("/physio/"))
+                if (pure == "/api/chat/tts" && ctx.Request.QueryString["v"] == "breeze-r03-v2")
+                    LocalBreeze(ctx);
+                else if (pure.StartsWith("/api/") || pure.StartsWith("/img/") || pure.StartsWith("/physio/"))
                     Proxy(ctx, raw);
                 else
                     StaticFile(ctx, pure);
@@ -239,8 +232,78 @@ namespace Cabinet
             }
         }
 
+        private static void LocalBreeze(HttpListenerContext ctx)
+        {
+            string line = ctx.Request.QueryString["t"];
+            if (ctx.Request.HttpMethod != "GET" || String.IsNullOrWhiteSpace(line) || line.Length > 180)
+            {
+                ctx.Response.StatusCode = 400;
+                ctx.Response.Close();
+                return;
+            }
+            try
+            {
+                string key = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "breeze-link.key")).Trim();
+                var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:18769/speak");
+                req.Method = "POST";
+                req.Timeout = req.ReadWriteTimeout = 47000;
+                req.Proxy = null;
+                req.ServicePoint.Expect100Continue = false;
+                if (ctx.Request.QueryString["stream"] == "pcm16") req.Headers["X-Tide-Stream"]="pcm16";
+                req.ContentType = "application/json";
+                req.Headers["Authorization"] = "Bearer " + key;
+                var payload = new StringBuilder("{\"text\":\"");
+                foreach (char c in line)
+                    payload.Append("\\u").Append(((int)c).ToString("x4"));
+                string mood = ctx.Request.QueryString["mood"];
+                if (mood != "shy" && mood != "playful" && mood != "bright" && mood != "soft") mood = "natural";
+                payload.Append("\",\"mood\":\"").Append(mood).Append("\"}");
+                byte[] data = Encoding.UTF8.GetBytes(payload.ToString());
+                req.ContentLength = data.Length;
+                using (var stream = req.GetRequestStream()) stream.Write(data, 0, data.Length);
+                using (var upstream = req.GetResponse())
+                using (var audio = upstream.GetResponseStream())
+                using (var buffer = new MemoryStream())
+                {
+                    ctx.Response.Headers["Cache-Control"] = "no-store";
+                    int hz;
+                    if (Int32.TryParse(upstream.Headers["X-Tide-PCM"],out hz) && hz>=8000 && hz<=96000)
+                    {
+                        ctx.Response.ContentType="application/octet-stream";
+                        ctx.Response.Headers["X-Tide-PCM"]=hz.ToString();
+                        ctx.Response.SendChunked=true;
+                        byte[] chunk=new byte[4096];
+                        try {
+                            int count;
+                            while ((count=audio.Read(chunk,0,chunk.Length))>0) {
+                                ctx.Response.OutputStream.Write(chunk,0,count);
+                                ctx.Response.OutputStream.Flush();
+                            }
+                            ctx.Response.Close();
+                        } catch { ctx.Response.Abort(); }
+                        return;
+                    }
+                    audio.CopyTo(buffer);
+                    Write(ctx, 200, "audio/wav", buffer.ToArray(), "live");
+                }
+            }
+            catch
+            {
+                ctx.Response.StatusCode = 503;
+                ctx.Response.Close();
+            }
+        }
+
         private static void Proxy(HttpListenerContext ctx, string raw)
         {
+#if CHAOXI_SMOKE
+            if (ctx.Request.HttpMethod != "GET" && ctx.Request.HttpMethod != "HEAD")
+            {
+                ctx.Response.StatusCode = 405;
+                ctx.Response.Close();
+                return;
+            }
+#endif
             byte[] body = new byte[0];
             try
             {
@@ -455,8 +518,8 @@ namespace Cabinet
                 if (DwmSetWindowAttribute(Handle, 20, ref dark, 4) != 0)
                     DwmSetWindowAttribute(Handle, 19, ref dark, 4);
                 int round = 2;
-                int border = ColorTranslator.ToWin32(Color.FromArgb(48, 65, 88));
-                int caption = ColorTranslator.ToWin32(Color.FromArgb(16, 29, 43));
+                int border = ColorTranslator.ToWin32(Color.FromArgb(57, 69, 99));
+                int caption = ColorTranslator.ToWin32(Color.FromArgb(21, 26, 46));
                 int text = ColorTranslator.ToWin32(Color.FromArgb(235, 242, 252));
                 DwmSetWindowAttribute(Handle, 33, ref round, 4);
                 DwmSetWindowAttribute(Handle, 34, ref border, 4);
@@ -465,6 +528,24 @@ namespace Cabinet
             }
             catch (DllNotFoundException) { }
             catch (EntryPointNotFoundException) { }
+        }
+
+        private readonly System.Windows.Forms.Timer captionTimer=new System.Windows.Forms.Timer();
+        private bool brightCaption, quietCaption;
+        private void TintCaption() {
+            if(!Visible||!IsHandleCreated||WindowState==FormWindowState.Minimized)return;
+            double phase=quietCaption?0:DateTime.UtcNow.TimeOfDay.TotalSeconds*1.25663706;
+            double t=.5+.5*Math.Sin(phase), shine=.5+.5*Math.Cos(phase);
+            int cap=ColorTranslator.ToWin32(brightCaption
+                ? Color.FromArgb((int)(19+15*t),(int)(57+30*shine),(int)(108+31*shine))
+                : Color.FromArgb((int)(10+19*t),(int)(22+27*shine),(int)(53+48*shine)));
+            int edge=ColorTranslator.ToWin32(Color.FromArgb((int)(87+147*shine),(int)(126+56*shine),(int)(238-118*shine)));
+            int text=ColorTranslator.ToWin32(Color.FromArgb(251,246,234));
+            try{
+                if(DwmSetWindowAttribute(Handle,35,ref cap,4)!=0){captionTimer.Stop();return;}
+                DwmSetWindowAttribute(Handle,34,ref edge,4);
+                DwmSetWindowAttribute(Handle,36,ref text,4);
+            }catch(DllNotFoundException){captionTimer.Stop();}catch(EntryPointNotFoundException){captionTimer.Stop();}
         }
 
         private void InitTray()
@@ -476,7 +557,13 @@ namespace Cabinet
                 Stream ico = self.GetManifestResourceStream("app.ico");
                 if (ico != null) tray.Icon = new Icon(ico);
                 tray.Text = "潮汐 · 小鱼丸";
-                tray.Visible = true;
+                tray.Visible = false;
+                tray.BalloonTipClicked += delegate {
+                    Show();
+                    if(WindowState==FormWindowState.Minimized) WindowState=FormWindowState.Normal;
+                    Activate();
+                    if(web.CoreWebView2!=null)web.CoreWebView2.PostWebMessageAsString("tide:open");
+                };
 
                 var menu = new ContextMenuStrip();
                 menu.Items.Add("打开潮汐", null, delegate
@@ -559,6 +646,54 @@ namespace Cabinet
         }
 
         private NotifyIcon tray;
+        private readonly System.Windows.Forms.Timer pulse=new System.Windows.Forms.Timer();
+        private bool observe;
+        private string seenCategory="";
+        private DateTime lastShown=DateTime.MinValue;
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+        private bool IsLocalPage(string url) {
+            Uri u;
+            return Uri.TryCreate(url,UriKind.Absolute,out u) && u.GetLeftPart(UriPartial.Path)=="http://127.0.0.1:"+Boot.PORT+"/";
+        }
+        private void PulseTick(object sender,EventArgs args) {
+            try {
+                if(web==null||web.CoreWebView2==null||!IsLocalPage(web.CoreWebView2.Source))return;
+                if(WindowState==FormWindowState.Minimized)web.CoreWebView2.PostWebMessageAsString("tide:poll");
+                if(!observe)return;
+                uint pid;
+                GetWindowThreadProcessId(GetForegroundWindow(),out pid);
+                string category="";
+                using(var proc=System.Diagnostics.Process.GetProcessById((int)pid)){
+                    switch(proc.ProcessName.ToLowerInvariant()){
+                        case "code":case "devenv":case "pycharm64":case "idea64":case "winword":case "excel":case "powerpnt":case "wps":category="work";break;
+                        case "photoshop":case "blender":case "krita":case "clipstudiopaint":category="art";break;
+                        case "spotify":case "cloudmusic":case "qqmusic":category="music";break;
+                        case "vlc":case "mpv":case "potplayermini64":case "bilibili":category="video";break;
+                        case "minecraft":case "league of legends":case "cs2":case "yuanshen":case "starrail":category="game";break;
+                        case "acrord32":case "sumatrapdf":category="read";break;
+                    }
+                }
+                if(category.Length>0 && seenCategory==category)web.CoreWebView2.PostWebMessageAsString("activity:"+category);
+                seenCategory=category;
+            }catch{}
+        }
+        private void PresenceMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e) {
+            if(!IsLocalPage(e.Source))return;
+            try{
+                string msg=e.TryGetWebMessageAsString();
+                if(msg!=null&&msg.StartsWith("tide:caption:",StringComparison.Ordinal)){
+                    brightCaption=msg.Contains(":light:");
+                    quietCaption=msg.EndsWith(":still",StringComparison.Ordinal);
+                    captionTimer.Enabled=!quietCaption;TintCaption();return;
+                }
+                if(msg=="tide:observe"||msg=="tide:pause"){observe=msg=="tide:observe";seenCategory="";return;}
+                if(msg!="tide:message"||tray==null||(DateTime.UtcNow-lastShown).TotalSeconds<2)return;
+                lastShown=DateTime.UtcNow;
+                tray.Visible=true;
+                tray.ShowBalloonTip(5000,"小鱼丸","有一条新消息，点这里回到潮汐",ToolTipIcon.Info);
+            }catch{}
+        }
         private WebView2 web;
         private Panel errPanel;
         private Label errTitle;
@@ -568,15 +703,21 @@ namespace Cabinet
 
         public MainForm()
         {
-            Text = "潮汐 2.5.14 · 小鱼丸";
+            Text = "潮汐 2.8.3 · 小鱼丸";
             Width = 1180;
             Height = 860;
             MinimumSize = new Size(460, 620);
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.FromArgb(11, 10, 18);
+            BackColor = Color.FromArgb(16, 19, 35);
             Font = new Font("Microsoft YaHei UI", 9f);
             TryRestoreBounds();
-            FormClosing += delegate { SaveBounds(); };
+            FormClosing += delegate { StopListening(); SaveBounds(); };
+            Deactivate += delegate {
+                if (askingMicPermission) return;
+                StopListening();
+                if (web != null && !web.IsDisposed && web.CoreWebView2 != null)
+                    web.CoreWebView2.PostWebMessageAsString("speech:inactive");
+            };
 
             try
             {
@@ -586,20 +727,19 @@ namespace Cabinet
             }
             catch (Exception) { }
 
+            ShowInTaskbar = true;
+            captionTimer.Interval=64;captionTimer.Tick+=delegate{TintCaption();};
+            Shown+=delegate{TintCaption();};
+            Resize += delegate { if(WindowState==FormWindowState.Minimized) StopListening(); };
+#if !CHAOXI_SMOKE
             InitTray();
-            Resize += delegate
-            {
-                if (WindowState == FormWindowState.Minimized && tray != null)
-                {
-                    Hide();
-                    tray.Visible = true;
-                    tray.ShowBalloonTip(1200, "潮汐", "我还在，点这里回来", ToolTipIcon.None);
-                }
-            };
-
+            pulse.Interval=15000;
+            pulse.Tick+=PulseTick;
+            pulse.Start();
+#endif
             web = new WebView2();
             web.Dock = DockStyle.Fill;
-            web.DefaultBackgroundColor = Color.FromArgb(11, 10, 18);
+            web.DefaultBackgroundColor = Color.FromArgb(16, 19, 35);
             Controls.Add(web);
 
             BuildErrorPanel();
@@ -626,7 +766,11 @@ namespace Cabinet
                     userDataFolder = Path.Combine(Path.GetDirectoryName(testArgs[2]), "webview-test");
 #endif
                 Directory.CreateDirectory(userDataFolder);
-                var environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, null);
+                CoreWebView2EnvironmentOptions options=null;
+#if CHAOXI_SMOKE
+                options=new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required --mute-audio");
+#endif
+                var environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
                 await web.EnsureCoreWebView2Async(environment);
             }
             catch (Exception error)
@@ -640,7 +784,7 @@ namespace Cabinet
         {
             errPanel = new Panel();
             errPanel.Dock = DockStyle.Fill;
-            errPanel.BackColor = Color.FromArgb(238, 243, 251);
+            errPanel.BackColor = Color.FromArgb(16, 19, 35);
 
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
@@ -655,7 +799,7 @@ namespace Cabinet
             errTitle = new Label();
             errTitle.Text = "连不上";
             errTitle.Font = new Font("Microsoft YaHei UI", 15f, FontStyle.Bold);
-            errTitle.ForeColor = Color.FromArgb(24, 32, 46);
+            errTitle.ForeColor = Color.FromArgb(240, 242, 255);
             errTitle.AutoSize = true;
             errTitle.Anchor = AnchorStyles.None;
             t.Controls.Add(errTitle, 0, 1);
@@ -668,7 +812,7 @@ namespace Cabinet
             errDesc = new Label();
             errDesc.Text = "检查一下网络。";
             errDesc.Font = new Font("Microsoft YaHei UI", 9f);
-            errDesc.ForeColor = Color.FromArgb(152, 162, 179);
+            errDesc.ForeColor = Color.FromArgb(164, 176, 206);
             errDesc.AutoSize = true;
             errDesc.Location = new Point(0, 6);
             row.Controls.Add(errDesc);
@@ -696,6 +840,18 @@ namespace Cabinet
             try
             {
                 CoreWebView2Settings s = web.CoreWebView2.Settings;
+                s.UserAgent = s.UserAgent + " ChaoxiWindows";
+#if CHAOXI_SMOKE
+                web.CoreWebView2.WebMessageReceived += delegate(object source, CoreWebView2WebMessageReceivedEventArgs message) {
+                    string request=message.TryGetWebMessageAsString();
+                    if (request!=null && request.StartsWith("mic:start:"))
+                        web.CoreWebView2.PostWebMessageAsString("speech:"+request.Substring(10)+":模拟海风");
+                };
+#else
+                web.CoreWebView2.WebMessageReceived += MicrophoneMessage;
+                web.CoreWebView2.WebMessageReceived += PresenceMessage;
+#endif
+                web.CoreWebView2.NavigationStarting += delegate { StopListening(); };
                 s.AreDefaultContextMenusEnabled = true;
                 s.AreDevToolsEnabled = false;
                 s.IsStatusBarEnabled = false;
@@ -703,6 +859,75 @@ namespace Cabinet
             }
             catch (Exception) { }
             LoadHome();
+        }
+
+        private int micRequest;
+        private SpeechRecognitionEngine mic;
+        private bool micAllowed, askingMicPermission;
+        private void StopListening()
+        {
+            micRequest=0;
+            SpeechRecognitionEngine engine=mic;
+            mic=null;
+            if (engine!=null) {
+                try { engine.RecognizeAsyncCancel(); } catch { }
+                engine.Dispose();
+            }
+        }
+        private void ReportSpeech(int id, string result)
+        {
+            if (micRequest!=id || IsDisposed) return;
+            StopListening();
+            if (web.CoreWebView2!=null && Visible && WindowState!=FormWindowState.Minimized)
+                web.CoreWebView2.PostWebMessageAsString("speech:"+id+":"+result);
+        }
+        private void MicrophoneMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string root="http://127.0.0.1:"+Boot.PORT+"/";
+            Uri origin;
+            if (!Uri.TryCreate(e.Source,UriKind.Absolute,out origin) || origin.GetLeftPart(UriPartial.Path)!=root) return;
+            string value;
+            try { value=e.TryGetWebMessageAsString(); } catch { return; }
+            if (String.IsNullOrEmpty(value)||!value.StartsWith("mic:")) return;
+            string[] tokens=value.Split(':');
+            int id;
+            if (tokens.Length!=3 || !Int32.TryParse(tokens[2],out id) || id<=0) return;
+            if (tokens[1]=="cancel") { if (id==micRequest) StopListening(); return; }
+            if (tokens[1]!="start" || ActiveForm!=this || WindowState==FormWindowState.Minimized || !Visible) return;
+            StopListening();
+            micRequest=id;
+            if (!micAllowed) {
+                askingMicPermission=true;
+                try { micAllowed=MessageBox.Show(this,"使用本机麦克风识别中文，原始音频留在本机。默认先确认文字。开启连续对话后会自动发出识别文字，并在每次播放结束后再次收音，点挂断可停止。","开启语音输入",MessageBoxButtons.OKCancel,MessageBoxIcon.Question)==DialogResult.OK; }
+                finally { askingMicPermission=false; }
+            }
+            if (!micAllowed) { ReportSpeech(id,"!已取消语音输入"); return; }
+            if (micRequest!=id) return;
+            System.Threading.Tasks.Task.Run(delegate {
+                SpeechRecognitionEngine engine=null;
+                try {
+                    engine=new SpeechRecognitionEngine(new System.Globalization.CultureInfo("zh-CN"));
+                    engine.LoadGrammar(new DictationGrammar());
+                    engine.InitialSilenceTimeout=TimeSpan.FromSeconds(7);
+                    engine.EndSilenceTimeout=TimeSpan.FromMilliseconds(580);
+                    engine.RecognizeCompleted += delegate(object obj, RecognizeCompletedEventArgs info) {
+                        string transcript=info.Error==null && !info.Cancelled && info.Result!=null && info.Result.Confidence>=.4
+                            ?info.Result.Text:"!没有听清，再试一次？";
+                        if (!IsDisposed) BeginInvoke((Action)delegate { if (mic==obj) ReportSpeech(id,transcript); });
+                    };
+                    BeginInvoke((Action)delegate {
+                        if (micRequest!=id || !Visible) { engine.Dispose(); return; }
+                        mic=engine;
+                        try {
+                            engine.SetInputToDefaultAudioDevice();
+                            engine.RecognizeAsync(RecognizeMode.Single);
+                        } catch { ReportSpeech(id,"!无法访问麦克风，请检查设备权限"); }
+                    });
+                } catch {
+                    if (engine!=null)engine.Dispose();
+                    if (!IsDisposed) BeginInvoke((Action)delegate { ReportSpeech(id,"!本机中文语音识别未就绪"); });
+                }
+            });
         }
 
         private void LoadHome()
@@ -755,18 +980,28 @@ namespace Cabinet
                     web.CoreWebView2.WebMessageReceived += async delegate(object sender, CoreWebView2WebMessageReceivedEventArgs message)
                     {
                         string name = message.TryGetWebMessageAsString();
-                        if (name != "chat-preview" && name != "star-preview" && name != "sea-preview" && name != "house-preview" && name != "uterus-preview" && name != "life-preview" && name != "console-preview") return;
+                        if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^flow-[0-9]{2}$") && name != "bubble-night-preview" && name != "bubble-day-preview" && name != "chat-night-preview" && name != "skip-preview" && name != "chat-play-preview" && name != "photo-preview" && name != "bed-preview" && name != "kitchen-preview" && name != "study-preview" && name != "lounge-preview" && name != "bath-preview" && name != "laundry-preview" && name != "curtain-preview" && name != "roof-preview" && name != "swing-preview" && name != "garden-preview" && name != "floor-preview" && name != "weather-preview" && name != "wardrobe-preview" && name != "voice-preview" && name != "habit-preview" && name != "night-preview" && name != "narrow-preview" && name != "chat-preview" && name != "star-preview" && name != "sea-preview" && name != "house-preview" &&
+                            name != "uterus-preview" && name != "life-preview" && name != "console-preview" && name != "overview-preview") return;
                         try
                         {
                             using (var file = File.Create(Path.Combine(Path.GetDirectoryName(args[2]), name + ".png")))
                                 await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
                         }
                         catch (Exception) { }
+#if CHAOXI_QUICK_UI
+                        if(name.StartsWith("flow-")) await web.ExecuteScriptAsync("window.__lastFrame='"+name+"';");
+#endif
                     };
+#if CHAOXI_QUICK_UI
+                await web.ExecuteScriptAsync("window.__quickUI=true;");
+#endif
+#if CHAOXI_ROOM_UI
+                await web.ExecuteScriptAsync("window.__roomUI=true;");
+#endif
                 using (var script = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("qa.smoke.js")))
                     await web.ExecuteScriptAsync(script.ReadToEnd());
                 string result = "";
-                for (int attempt = 0; attempt < 200; attempt++)
+                for (int attempt = 0; attempt < 680; attempt++)
                 {
                     await System.Threading.Tasks.Task.Delay(650);
                     result = await web.ExecuteScriptAsync("window.__desktopSmoke || null");
@@ -778,6 +1013,7 @@ namespace Cabinet
             {
                 File.WriteAllText(args[2], error.ToString(), Encoding.UTF8);
             }
+            finally { if (!IsDisposed) Close(); }
         }
 #endif
 
@@ -813,6 +1049,8 @@ namespace Cabinet
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             try { if (web != null) web.Dispose(); } catch (Exception) { }
+            pulse.Dispose(); if(tray!=null)tray.Dispose();
+            captionTimer.Dispose();
             base.OnFormClosed(e);
         }
     }

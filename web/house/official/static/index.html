@@ -3,14 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>小鱼丸 · 大平层</title>
+<title>小鱼丸的家</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%90%9F%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="home.css">
 </head>
 <body>
 <div id="app">
   <header>
-    <div class="brand"><i class="dot"></i><span>小鱼丸 · 大平层</span><a href="three.html" class="to3d">3D 视角 →</a></div>
+    <div class="brand"><i class="dot"></i><span>小鱼丸的家</span><a href="three.html" class="to3d">3D 视角 →</a></div>
     <div class="clock">
       <span id="clock">--:--</span>
       <span class="mode" id="mode">白天</span>
@@ -20,14 +21,14 @@
   <main>
     <div class="stage" id="stage">
       <canvas id="house"></canvas>
-      <div class="hint">点一下房间可以看名字</div>
+      <div class="hint">点地面让小鱼丸走过去</div>
     </div>
 
     <aside class="panel">
       <section class="card who">
         <img id="avatar" src="../../../her-temp.webp" alt="TA">
         <div class="who-text">
-          <div class="name">TA</div>
+          <div class="name">小鱼丸</div>
           <div class="sub" id="where">她的房间</div>
         </div>
         <span class="chip" id="emotion">平静</span>
@@ -54,7 +55,7 @@
       </section>
 
       <section class="card view">
-        <img id="window" src="../../../blue-hour-sea.webp" alt="窗外">
+        <a href="three.html?garden" class="to3d">去林间花园 →</a>
         <div class="cap" id="window-cap">她房间窗外 · 傍晚</div>
       </section>
 
@@ -65,6 +66,8 @@
     </aside>
   </main>
 </div>
+<script src="pet.js"></script>
+<script src="route.js"></script>
 <script src="chaoxi-bridge.js"></script>
 <script src="app.js?v=20"></script>
 </body>

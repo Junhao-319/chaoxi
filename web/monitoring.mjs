@@ -5,6 +5,12 @@ const METRICS = [
   ['bowel','便意','#b7a4df'], ['fatigue','疲劳','#b7a4df'],
   ['cramps','经期不适','#ea9eaa'], ['valence','情绪','#a8d6a4'], ['cortisol','皮质醇','#e9b97f']
 ];
+const ENDOCRINE = [
+  ['cortisol','皮质醇','#efbf99'], ['adrenaline','肾上腺素','#efbf99'],
+  ['melatonin','褪黑素','#cab9ea'], ['estrogen','雌激素','#e9a8b7'],
+  ['progesterone','孕激素','#cab9ea'], ['lh','黄体生成素','#b9caff'],
+  ['fsh','卵泡刺激素','#9bdecf'], ['serotonin','血清素','#b9caff'], ['oxytocin','催产素','#9bdecf']
+];
 const TIMES = [[6,'6 小时'],[24,'24 小时'],[72,'3 天'],[168,'7 天']];
 const minute = new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateTime = new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -291,12 +297,16 @@ export async function renderLifeMonitor(root,load) {
     signals.append(reading);
   });
   needs.append(signals);
+  const endocrine=section('激素与神经信号','模拟指数 / 100');
+  const hormoneGrid=el('div','mon-signals');
+  ENDOCRINE.forEach(([key,label,color])=>hormoneGrid.append(readout(label,percent(fields[key]),'/ 100',color)));
+  endocrine.append(hormoneGrid);
   const coverage=el('div','mon-foot');
   const count=history?.stats?.samples;
   const days=history?.stats?.days;
   coverage.append(el('span','',finite(count)?'累计采样 '+display(count)+' 条':'累计采样暂不可用'));
   if (finite(days)) coverage.append(el('span','','覆盖 '+display(days)+' 天'));
-  root.replaceChildren(hero,vitals,trendPanel(load,root),needs,intimacyPanel(root,snapshot),coverage);
+  root.replaceChildren(hero,vitals,trendPanel(load,root),needs,endocrine,intimacyPanel(root,snapshot),coverage);
   watchState(root,s=>{
     const asleepNow=!!s.physiology?.asleep;
     lead.firstElementChild.replaceWith(status(asleepNow?'正在睡眠':'清醒',asleepNow?'sleep':'good'));
@@ -313,6 +323,9 @@ export async function renderLifeMonitor(root,load) {
       const n=currentSignal(s,key);
       signals.children[i].querySelector('strong').textContent=n??'—';
       signals.children[i].querySelector('.mon-meter i').style.width=(n??0)+'%';
+    });
+    ENDOCRINE.forEach(([key],i)=>{
+      hormoneGrid.children[i].querySelector('strong').textContent=percent(s.readings[key])??'—';
     });
   });
 }
@@ -440,7 +453,7 @@ export async function renderConsoleMonitor(root,load,notify) {
   const endocrine=section('激素与节律','相对指数 / 100');
   const legacy=data?.mood?.endo || {};
   const readings=snapshot?.readings || {};
-  [['皮质醇','cortisol'],['血清素','serotonin'],['催产素','oxytocin'],['褪黑素','melatonin']].forEach(([label,key])=>{
+  ENDOCRINE.forEach(([key,label])=>{
     endocrine.append(statusLine(label,percent(readings[key])??asPercent(legacy[key])));
   });
   details.append(memoryPanel(data?.memory||{},data?.mood||{}),endocrine);
@@ -465,7 +478,7 @@ export async function renderConsoleMonitor(root,load,notify) {
     ];
     if(s.chatReaction?.label)rows.push(statusLine('最近聊天',s.chatReaction.label));
     scene.replaceChildren(scene.firstElementChild,...rows);
-    ['cortisol','serotonin','oxytocin','melatonin'].forEach((key,i)=>{
+    ENDOCRINE.forEach(([key],i)=>{
       endocrine.children[i+1].querySelector('b').textContent=percent(s.readings[key])??'—';
     });
     METRICS.filter(([key])=>key!=='cortisol').forEach(([key],i)=>{

@@ -27,7 +27,7 @@
   let avatarReady = false;
   avatar.onload = () => { avatarReady = true; };
 
-  const bg = new Image();
+  
 
   const hourParam = Number(new URLSearchParams(location.search).get('hour'));
   const HOUR_LOCK = Number.isFinite(hourParam) && hourParam >= 0 && hourParam <= 24
@@ -109,21 +109,7 @@
     return '夜里';
   }
 
-  function routePos(route, t0, speed, t) {
-    if (!route || !route.length) return [0, 0];
-    if (route.length === 1) return route[0].slice();
-    let remain = Math.max(0, (t - t0) * speed);
-    let cur = route[0];
-    for (let i = 1; i < route.length; i++) {
-      const nxt = route[i];
-      const seg = dist2(cur, nxt);
-      if (seg <= remain) { remain -= seg; cur = nxt; continue; }
-      if (seg < 1e-9) { cur = nxt; continue; }
-      const k = remain / seg;
-      return [cur[0] + (nxt[0] - cur[0]) * k, cur[1] + (nxt[1] - cur[1]) * k];
-    }
-    return cur.slice();
-  }
+  const routePos=roomPosition;
 
   // 平面坐标 → 屏幕坐标（正交 45°）
   function project(x, y) {
@@ -561,7 +547,7 @@
     c.fillStyle = 'rgba(56,189,248,.35)';
     c.shadowColor = MAT.blue;
     c.shadowBlur = 12;
-    c.fillRect(x + 0.08, y + 0.1, 0.05, h - 0.2);
+    c.fillRect(x + w - 0.13, y + 0.1, 0.05, h - 0.2);
     c.restore();
   }
 
@@ -765,7 +751,9 @@
       });
     for (const f of items) {
       if (Array.isArray(f.r) && f.r.length === 4) {
-        block(c, f, () => drawItem(c, f));
+        const alias={washer:'fridge',linen:'cabinet',flowers:'plant',dryer:'shelf'}[f.t];
+        const item=alias?{...f,t:alias}:f;
+        block(c,item,()=>drawItem(c,item));
       } else {
         drawItem(c, f);
       }
@@ -1061,7 +1049,7 @@
       const active = focus && focus.id === room.id && focus.until > now();
       const fs = (active ? 0.2 : 0.17) * scale;
       ctx.font = `${fs}px Consolas,"Microsoft YaHei",monospace`;
-      const text = '[' + room.name + ']';
+      const text = room.name;
       const tw = ctx.measureText(text).width;
       fillRound(ctx, px - 6, py - fs - 4, tw + 12, fs + 8, 4,
         'rgba(4,10,16,.72)', 'rgba(103,232,249,.22)', 1);
@@ -1103,11 +1091,13 @@
     ctx.restore();
   }
 
+  let facing=1;
   function drawHer(t) {
+    roomPet.tick(state?.her,t);
     if (!state?.her?.inHouse) return;
     const her = state.her;
     const [x, y] = routePos(her.route, her.route_at, her.speed, t);
-    const [px, py] = project(x, y);
+    const [px,py]=y<0?project(5.56*plan.expansion,0):project(x,y);
     const col = moodColor();
     const R = 0.31 * scale;
     const bob = Math.sin(t * 2.4) * 0.012 * scale;
@@ -1131,59 +1121,20 @@
     ctx.fill();
     ctx.restore();
 
-    // 外环
-    ctx.save();
-    const grad = ctx.createRadialGradient(px, py, R * 0.3, px, py, R * 2.3);
-    grad.addColorStop(0, 'rgba(103,232,249,.18)');
-    grad.addColorStop(1, 'rgba(103,232,249,0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(px, py, R * 2.3, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 2.4;
-    ctx.shadowColor = col;
-    ctx.shadowBlur = 18;
-    ctx.beginPath(); ctx.arc(px, py + bob, R * 1.06, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-
-    // 头像
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(px, py + bob, R, 0, Math.PI * 2);
-    ctx.clip();
-    const s = R * 2;
-    if (avatarReady) {
-      ctx.drawImage(avatar, px - R, py + bob - R, s, s);
-    } else {
-      ctx.fillStyle = '#0a141e';
-      ctx.fillRect(px - R, py + bob - R, s, s);
-      ctx.fillStyle = 'rgba(103,232,249,.5)';
-      ctx.beginPath();
-      ctx.ellipse(px, py + bob, R * 0.58, R * 0.32, 0, 0, Math.PI * 2);
-      ctx.fill();
+    const sprite=roomPet.frame(),height=Math.max(74,scale*1.75),width=height*16/9;
+    if(sprite){
+      const dir=roomFacing(her,t,(x,z)=>project(x,z)[0],canvas.dataset.direction||'left');
+      facing=dir==='right'?-1:1;
+      canvas.dataset.direction=dir;
+      if(y<0){
+        drawBubble(px,py,'她在花园 · 切到 3D 看她','#297d66');
+        return;
+      }
+      ctx.save();ctx.translate(px,py);ctx.scale(facing,1);
+      ctx.drawImage(sprite,-width/2,-height*.92,width,height);ctx.restore();
+      if(!canvas.dataset.actor)canvas.dataset.actor='ready';
     }
-    ctx.restore();
-
-    // 名牌
-    ctx.save();
-    const fs = 0.17 * scale;
-    ctx.font = `${fs}px Consolas,"Microsoft YaHei",monospace`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    const label = 'TA';
-    const nw = ctx.measureText(label).width + 14;
-    const nh = fs + 10;
-    const ny = py + R + 8;
-    const nearBottom = ny + nh > canvas.height / (Math.min(2, window.devicePixelRatio || 1)) - 10;
-    const nx = nearBottom ? px + R * 1.6 : px;
-    const nyy = nearBottom ? py - R - nh - 4 : ny;
-    fillRound(ctx, nx - nw / 2, nyy, nw, nh, 5,
-      'rgba(4,10,16,.8)', 'rgba(103,232,249,.35)', 1);
-    ctx.fillStyle = 'rgba(190,245,255,.95)';
-    ctx.fillText(label, nx, nyy + 4);
-    ctx.restore();
-
-    if (her.activity) drawBubble(px, py - R, her.activity, 'rgba(103,232,249,.30)');
-
+    if(her.activity)drawBubble(px,py-height*.82,her.activity,'rgba(103,232,249,.30)');
     if (her.asleep) {
       ctx.save();
       const zf = 0.2 * scale;
@@ -1209,6 +1160,7 @@
     }
     const t = now();
     const light = lightFor(t);
+    if(state?.env?.lamp===false){light.lamp=0;light.key+='-off';}
     if (light.key !== cacheKey) {
       renderPlan(light);
       cacheKey = light.key;
@@ -1245,8 +1197,9 @@
     drawHer(t);
   }
 
-  function loop() {
-    draw();
+  let lastDraw=0;
+  function loop(ts=0) {
+    if(!document.hidden&&ts-lastDraw>=32){lastDraw=ts;draw();}
     requestAnimationFrame(loop);
   }
 
@@ -1264,7 +1217,9 @@
   function updatePanel() {
     if (!state) return;
     const m = state.mood;
-    $('where').textContent = state.her.room_name || '——';
+    const [px,pz]=routePos(state.her.route,state.her.route_at,state.her.speed,now());
+    const current=state.her.end&&plan.rooms.find(({rect:[x,z,w,d]})=>px>=x&&px<x+w&&pz>=z&&pz<z+d);
+    $('where').textContent = pz<0?'花园':current?.name || state.her.room_name || '——';
     $('activity').textContent = state.her.activity || '——';
     $('emotion').textContent = m.emotion || '平静';
 
@@ -1298,11 +1253,11 @@
 
     if (state.window && state.window !== windowKey) {
       windowKey = state.window;
-      bg.src = '../../../blue-hour-sea.webp';
+      
       const names = { dawn: '黎明', morning: '清晨', noon: '正午', afternoon: '下午', evening: '傍晚', night: '深夜' };
-      $('window-cap').textContent = `她房间窗外 · ${names[windowKey] || ''}`;
+      $('window-cap').textContent = `花树 · 秋千 · 庭院灯`;
     }
-    if (bg.complete && bg.naturalWidth) $('window').src = bg.src;
+    
 
     $('mode').textContent = modeName(hourOf(state.now));
   }
@@ -1337,6 +1292,9 @@
       const [x, y, w, h] = room.rect;
       if (px >= x && px <= x + w && py >= y && py <= y + h) {
         focus = { id: room.id, until: now() + 3.5 };
+        fetch('/api/house/move',{method:'POST',body:JSON.stringify({x:px,z:py})}).then(r=>r.json()).then(d=>{
+          if(d.house){state=d.house;updatePanel();parent.tideTone?.('tap');}
+        });
         return;
       }
     }
@@ -1345,6 +1303,12 @@
   async function init() {
     try {
       plan = await fetch('/plan.json', { cache: 'no-store' }).then(r => r.json());
+      for(const f of plan.furniture){
+        if(!Array.isArray(f.r))continue;
+        const [x,y,w,d]=f.r;
+        f.x=x+w/2;f.y=y+d/2;
+        if(['plant','lamp'].includes(f.t))f.r=Math.min(w,d)/2;
+      }
     } catch (err) {
       document.querySelector('.hint').textContent = '户型加载失败，刷新试试';
       return;

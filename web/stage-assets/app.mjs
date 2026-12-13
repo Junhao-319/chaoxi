@@ -581,7 +581,7 @@ function render(forceHeavy=false){
  text('heart-rate',m.heartRate);text('temperature',m.temperature);text('breathing',m.breathing);text('pressure',m.pressure);
  text('blood-sugar',m.bloodSugar);text('metabolism',`${m.metabolism}x`);
  text('toilet-note',`代谢 ${m.metabolism}x · 血容量 ${m.bloodVolume}%`);
- const heavyKey=`${Math.round(state.digest.stomach)}|${Math.round(state.digest.intestine)}|${Math.round(state.digest.colon)}|${Math.round(state.needs.urine)}|${Math.round(state.needs.bowel)}|${m.bloodVolume}|${m.sleepPressure}|${m.estrogen}|${m.progesterone}|${m.dopamine}|${m.cortisol}|${m.hcg}|${Math.round(state.physiology.crh*20)}`;
+ const heavyKey=`${Math.round(state.digest.stomach)}|${Math.round(state.digest.intestine)}|${Math.round(state.digest.colon)}|${Math.round(state.needs.urine)}|${Math.round(state.needs.bowel)}|${m.bloodVolume}|${m.sleepPressure}|${m.estrogen}|${m.progesterone}|${m.dopamine}|${m.cortisol}|${m.hcg}|${m.lh}|${m.fsh}|${m.adrenaline}|${Math.round(state.physiology.crh*20)}`;
  const now=Date.now();
  if(forceHeavy||heavyKey!==lastHeavy||now-heavyAt>2000){
   lastHeavy=heavyKey;heavyAt=now;
@@ -593,7 +593,7 @@ function render(forceHeavy=false){
   fillRows($('environment'),row('睡眠压',m.sleepPressure,100,'#b9a1df')+row('体温',m.temperature,42,'#d993a0','°')+row('免疫',m.immune,100,'#a3b393')+row('疼痛',m.pain,100,'#d8969d')+row('雌激素',m.estrogen,100,'#ed9dab')+row('孕激素',m.progesterone,100,'#b39cd0')+row('血糖',m.bloodSugar,10,'#d9bd84'));
   fillRows($('neuro'),row('多巴胺',m.dopamine,100,'#d4b57c')+row('催产素',m.oxytocin,100,'#7fcaad')+row('皮质醇',m.cortisol,100,'#cf9aa9')+row('血清素',m.serotonin,100,'#8dadd2')+row('去甲肾',m.noradrenaline,100,'#96c9c5')+row('内啡肽',m.endorphin,100,'#d0af7a')+row('褪黑素',m.melatonin,100,'#b39cd0'));
   const f=state.physiology;
-  fillRows($('regulation'),row('CRH',Math.round(f.crh*100),100,'#d49fb9')+row('ACTH',Math.round(f.acth*100),100,'#af9dd0')+row('肾上腺素',Math.round(f.adrenaline*100),100,'#d0af7a')+row('乙酰胆碱',Math.round(f.acetylcholine*100),100,'#89d4cf')+row('胰岛素',Math.round(f.insulin*100),100,'#b1c1df')+row('胰高血糖素',Math.round(f.glucagon*100),100,'#d0af7a')+row('抗利尿激素',Math.round((f.vasopressin||0)*100),100,'#7cc6de')+row('hCG',m.hcg,100,'#ed9dab'));
+  fillRows($('regulation'),row('CRH',Math.round(f.crh*100),100,'#d49fb9')+row('ACTH',Math.round(f.acth*100),100,'#af9dd0')+row('肾上腺素',m.adrenaline??Math.round(f.adrenaline*100),100,'#d0af7a')+row('乙酰胆碱',Math.round(f.acetylcholine*100),100,'#89d4cf')+row('胰岛素',Math.round(f.insulin*100),100,'#b1c1df')+row('胰高血糖素',Math.round(f.glucagon*100),100,'#d0af7a')+row('抗利尿激素',Math.round((f.vasopressin||0)*100),100,'#7cc6de')+row('LH · 黄体生成素',m.lh??0,100,'#b9caff')+row('FSH · 卵泡刺激素',m.fsh??0,100,'#9bdecf')+row('hCG',m.hcg,100,'#ed9dab'));
  }
  text('regulation-state',state.needs.tension>65?'应激':'稳定');
  const history=$('history');

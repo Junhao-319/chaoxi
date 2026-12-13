@@ -1,0 +1,24 @@
+.play-rack:not([hidden]) {display:grid;align-items:center;grid-template-columns:repeat(2,1fr);gap:6px;
+ position:absolute;left:0;bottom:calc(100% + 9px);background:#1d3153f5;box-shadow:0 14px 42px #0d1e3e5e;
+ border:1px solid #ffffff50;padding:10px;border-radius:19px;width:min(320px,100%);max-height:39dvh;overflow:auto;pointer-events:auto}
+.play-rack button {padding:10px 5px;font-size:14px;background:#93ceff15;border:0;border-radius:12px}
+.shore .shore-extra {color:#ffe297}
+.sand-pad {display:block;width:100%;border-radius:15px;touch-action:none;margin:14px 0;cursor:crosshair}
+.shells,.shore-photos {display:grid;gap:10px;grid-template-columns:repeat(3,1fr);margin-block:20px}
+.shells button {background:linear-gradient(163deg,#345c88,#244263);border-radius:17px}
+.shells svg {display:block;width:100%;margin-bottom:9px;transition:transform .3s ease}
+.shells button:hover svg {transform:translateY(-5px) rotate(-8deg)}
+.shells button[data-pick]::after {content:attr(data-pick);display:block;font-size:12px;color:var(--foam);margin-top:4px}
+.shore-photos {grid-template-columns:repeat(2,1fr)}
+.shore-photos a {color:#cde4ff;font-size:12px}
+.shore-photos img {width:100%;border-radius:9px;display:block;margin-bottom:6px}
+.photo-file {padding:16px 0;display:block;max-width:100%}
+.wave-board {position:relative;display:flex;align-items:flex-start;justify-content:center;padding-top:46px;gap:25px;
+ height:210px;background:linear-gradient(#f9d596,#e39d79);overflow:hidden;border-radius:16px;margin-block:16px}
+.wave-edge {position:absolute;top:224px;left:-5%;width:110%;height:190px;border-radius:48% 43% 0 0/14% 12% 0 0;border-top:6px solid #fff8e4;background:linear-gradient(#94e3ee,#1676c8)}
+.wave-board span {display:grid;place-items:center;color:#18335a;width:50px;height:50px;border-radius:50%;background:#a2ecfd;border:3px solid white;position:relative;box-shadow:0 7px 12px #623d3844;font-weight:bold;font-size:13px}
+.wave-board span:last-child {background:#ffbac5}
+@media(max-width:900px){.shore-tools {gap:6px}.shore .shore-tools button{font-size:13px;padding:7px 10px}}
+@media(max-width:400px){.shore .shore-tools button {padding-inline:7px}.shore-tools b{display:none}}
+@media(max-height:520px){.play-rack:not([hidden]) {max-height:32dvh}}
+

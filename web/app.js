@@ -48,8 +48,10 @@ function setNet(st) {
   if (st === netState) return;
   netState = st;
   netEl.className = 'netstat ' + st;
-  netEl.innerHTML = '<span class="dot"></span>' +
-    (st === 'live' ? '已连上她的服务器' : st === 'cache' ? '离线 · 显示上次的数据' : '连接中…');
+  netEl.title=st==='live'?'已连上她的服务器':st==='cache'?'离线 · 显示上次的数据':'连接中…';
+  netEl.setAttribute('role','status');
+  netEl.setAttribute('aria-label',netEl.title);
+  netEl.replaceChildren(el('span','dot'),el('span','status-label',netEl.title));
 }
 function rememberRead(path, data) {
   cache[path] = data;
@@ -130,14 +132,17 @@ function setActions(list) {
   actions.innerHTML = '';
   var sb = el('button', 'abtn', '搜索');
   sb.setAttribute('aria-label', '搜索');
+  sb.title='搜索';
   sb.onclick = function () {
     if (document.body.classList.contains('chat-mode')) chatSearch();
     else location.hash = '#/search';
   };
+  Tide.icon(sb,'search');
   actions.appendChild(sb);
   (list || []).forEach(function (a) {
     var b = el('button', 'abtn', a.label);
     b.onclick = a.on;
+    if(a.label==='资料')Tide.icon(b,'profile');
     actions.appendChild(b);
   });
 }
@@ -145,18 +150,40 @@ function setActions(list) {
 /* ---------------- 导航 ---------------- */
 function buildNav() {
   navEl.innerHTML = '';
-  NAV.forEach(function (n) {
-    if (n.sep) return;
-    var d = el('button', 'nav-item');
-    d.type = 'button';
-    d.dataset.k = n.key;
-    if (n.icon) d.appendChild(el('span','ni',n.icon));
-    d.appendChild(el('span','',n.name));
-    d.onclick = function () { location.hash = '#/' + n.key; };
-    navEl.appendChild(d);
+  var paths={
+    chat:'M20 12a8 8 0 1 1-15-4 8 8 0 0 1 15 4ZM8 19l-4 2 1-5m4-5h6m-6 4h3',
+    physio:'M2 12h5l3-8 4 16 3-8h5',
+    star:'M12 2Q11 11 3 12q8 1 9 10 1-9 9-10-8-1-9-10ZM19 2v5m-2.5-2.5h5',
+    house:'M3 10l9-7 9 7v9q0 2-2 2h-5v-7h-4v7H5q-2 0-2-2Z',
+    sea:'M2 14q2-2 5 0t5 0 5 0 5 0M2 19q2-2 5 0t5 0 5 0 5 0M7 10a5 5 0 1 1 10 0'
+  };
+  paths.more='M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z';
+  var groups=[['chat','聊天'],['sea','陪伴'],['house','她的家'],['star','回忆'],['more','更多']];
+  groups.forEach(function (pair) {
+    var key=pair[0], tab=el('button','nav-item');
+    tab.type='button';
+    tab.dataset.k=key;
+    var symbol=el('span','ni');
+    symbol.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="'+paths[key]+'"/></svg>';
+    tab.append(symbol,el('span','',pair[1]));
+    navEl.append(tab);
+    if (key==='more') Tide.menu(navEl,tab,NAV.filter(n=>!n.sep && !groups.some(p=>p[0]===n.key)));
+    else tab.onclick=function(){location.hash='#/'+key;};
   });
 }
+function moveNavLight() {
+  var tab = navEl.querySelector('.on');
+  if (!tab) return;
+  navEl.style.setProperty('--tab-x',tab.offsetLeft+'px');
+  navEl.style.setProperty('--tab-w',tab.offsetWidth+'px');
+}
+new ResizeObserver(moveNavLight).observe(navEl);
+
 function markNav(k) {
+  Tide.closeMenu();
+  navEl.querySelectorAll('.tide-menu [data-k]').forEach(function(b){b.classList.toggle('selected',b.dataset.k===k);});
+  k=['chat','sea','house','star'].includes(k) ? k : 'more';
+  var oldTab = navEl.querySelector('.on');
   Array.prototype.forEach.call(navEl.querySelectorAll('.nav-item'), function (n) {
     n.classList.toggle('on', n.dataset.k === k);
     if (n.dataset.k === k) n.setAttribute('aria-current', 'page');
@@ -164,6 +191,8 @@ function markNav(k) {
   });
   var current = navEl.querySelector('.on');
   if (!current) return;
+  moveNavLight();
+  Tide.move(oldTab,current);
   var tab = current.getBoundingClientRect(), bar = navEl.getBoundingClientRect();
   if (tab.left < bar.left) navEl.scrollLeft += tab.left-bar.left;
   else if (tab.right > bar.right) navEl.scrollLeft += tab.right-bar.right;
@@ -193,12 +222,11 @@ function renderOverview() {
     };
 
     view.innerHTML = '';
-    var ovc = el('div', 'ovchat');
+    var ovc = el('a', 'ovchat');
     ovc.id = 'ovchat';
+    ovc.href = '#/chat';
     ovc.innerHTML = '<div class="ovc-l">今天和她聊了 <b>—</b> 句</div>' +
       '<div class="ovc-b">去聊天 ›</div>';
-    ovc.onclick = function () { location.hash = '#/chat'; };
-    view.appendChild(ovc);
     fetch(API + 'chat/stats', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
@@ -209,8 +237,8 @@ function renderOverview() {
       }).catch(function () {});
     var hero = el('div', 'hero');
     hero.innerHTML =
-      '<div class="hi">' + (o.today || '') + '</div>' +
-      '<div class="hn">' + (mood ? (MOOD_CN[mood] || mood) : '安安静静的') + '</div>' +
+      '<div class="hi">' + esc(o.today || '') + '</div>' +
+      '<div class="hn">' + esc(mood ? (MOOD_CN[mood] || mood) : '安安静静的') + '</div>' +
       '<div class="hd" data-outfit-current="今天这一身 · ">' +
       (w.name ? ('今天这一身 · ' + esc(w.name)) : '还没翻衣柜') + '</div>';
     var ch = el('div', 'chips');
@@ -220,14 +248,15 @@ function renderOverview() {
     ch.appendChild(el('span', 'chip', mn + ' 条记忆'));
     hero.appendChild(ch);
     view.appendChild(hero);
+    view.appendChild(ovc);
 
     var tiles = el('div', 'tiles');
     function tile(opt) {
-      var t = el('div', 'tile c-' + opt.color);
+      var t = el('a', 'tile c-' + opt.color);
+      t.href = '#/' + opt.key;
       t.innerHTML = '<div class="tn">' + opt.name + '</div>' +
         '<div class="td">' + esc(opt.desc) + '</div>' +
         (opt.num != null ? '<div class="tnum">' + opt.num + '</div>' : '');
-      t.onclick = function () { location.hash = '#/' + opt.key; };
       tiles.appendChild(t);
     }
     tile({
@@ -369,7 +398,8 @@ function renderSearch(q) {
         chat: '#7aa2ff'
       };
       d.items.forEach(function (it) {
-        var e = el('div', 'entry');
+        var e = el('a', 'entry');
+        e.href = '#/diary/' + encodeURIComponent(a.id);
         e.style.cursor = 'default';
         var c = C[it.kind] || '#98a2b3';
         e.innerHTML =
@@ -388,15 +418,17 @@ function renderSearch(q) {
 
 /* ---------------- 时间线 ---------------- */
 var TL_COLOR = {
-  chat: '#7aa2ff', diary: '#4a7ff5', qzone: '#c084fc',
-  memory: '#5eead4', body: '#f59e0b'
+  chat: 'var(--moonlight)', diary: 'var(--daybreak)', qzone: '#cab9ea',
+  memory: 'var(--sea-glass)', body: 'var(--blush)'
 };
 
 function renderTimeline() {
   head('时间线', '这些天挤在一起的样子', true);
   setActions([]);
   loadingList(4, 'tl');
+  var placeholder = view.firstElementChild;
   get('timeline').then(function (d) {
+    if (view.firstElementChild !== placeholder) return;
     view.innerHTML = '';
     if (!d.items || !d.items.length) {
       view.innerHTML = '<div class="empty"><b>还没有内容</b></div>';
@@ -427,7 +459,9 @@ function renderTimeline() {
       s.appendChild(list);
       view.appendChild(s);
     });
-  }).catch(function () { view.innerHTML = '<div class="empty"><b>读不到</b></div>'; });
+  }).catch(function () {
+    if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty"><b>读不到</b></div>';
+  });
 }
 
 /* ---------------- 日记 ---------------- */
@@ -446,7 +480,9 @@ function renderDiary() {
     }
   }]);
   loadingList(4, 'diary');
+  var placeholder = view.firstElementChild;
   get('diary').then(function (d) {
+    if (view.firstElementChild !== placeholder) return;
     view.innerHTML = '';
     if (!d.items || !d.items.length) {
       view.innerHTML = '<div class="empty"><b>还没写</b>等她心里有点事就有了。</div>';
@@ -464,20 +500,23 @@ function renderDiary() {
           '<span class="etitle">' + esc(a.title) + '</span></div>' +
           '<div class="ebody">' + esc(a.body) + '</div>' +
           '<div class="emeta"><span>' + esc(a.ts_cn) + '</span><span>' + a.chars + ' 字</span></div>';
-        e.onclick = function () { location.hash = '#/diary/' + a.id; };
         grid.appendChild(e);
       });
       s.appendChild(grid);
       view.appendChild(s);
     });
-  }).catch(function () { view.innerHTML = '<div class="empty"><b>读不到</b></div>'; });
+  }).catch(function () {
+    if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty"><b>读不到</b></div>';
+  });
 }
 
 function renderArticle(id) {
   head('日记', '', true);
   setActions([]);
   loading();
+  var placeholder = view.firstElementChild;
   get('diary').then(function (d) {
+    if (view.firstElementChild !== placeholder) return;
     var a = (d.items || []).filter(function (x) { return String(x.id) === String(id); })[0];
     if (!a) { view.innerHTML = '<div class="empty"><b>没找到这篇</b></div>'; return; }
     head('日记', a.day || '', true);
@@ -487,6 +526,8 @@ function renderArticle(id) {
       '<h2>' + esc(a.title) + '</h2>' +
       '<div class="awhen">' + esc(a.ts_cn) + ' · ' + a.chars + ' 字</div></div>' +
       '<div class="acontent">' + esc(a.body) + '</div></div>';
+  }).catch(function () {
+    if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty"><b>读不到</b></div>';
   });
 }
 
@@ -851,7 +892,13 @@ function customOutfit(fit, catalog, detail) {
   }
   var visible = fit.dress ? [name('dress')] : [name('top'),name('bottom')];
   visible.push(name('hosiery'));
-  return {name:visible.filter(Boolean).join(' / ') ||
+  var parts={};
+  for(const slot of ['dress','top','bottom','hosiery','panties','lingerie']){
+    if(!fit[slot])continue;
+    const it=catalog?.items?.[slot]?.find(i=>i.id===fit[slot]);
+    parts[slot]=[name(slot),detail?.[slot]?.detail||it?.detail].filter(Boolean).join(' · ');
+  }
+  return {...parts,name:visible.filter(Boolean).join(' / ') ||
     (fit.panties || fit.lingerie ? '只穿着内搭' : Object.values(fit).some(Boolean) ? '自选搭配' : '什么都没穿')};
 }
 
@@ -867,17 +914,30 @@ function outfitData() {
     var defaults = catalog?.defaults;
     var hasCustom = fitting?.fit && (preferred === 'fit' ||
       (preferred !== 'preset' && defaults && fitKey(fit) !== fitKey(defaults)));
-    var current = hasCustom ? customOutfit(fit,catalog,fitting.detail) : wardrobe?.current;
+    var current = wardrobe?.current?.source ? wardrobe.current : hasCustom ? customOutfit(fit,catalog,fitting.detail) : wardrobe?.current;
+    if(current?.source==='fit' && fitting?.fit)current={...current,...customOutfit(fit,catalog,fitting.detail)};
     return {fit:fit,wardrobe:wardrobe,catalog:catalog,current:current};
   });
 }
 
+  function renderPieces(box,outfit){
+    box.replaceChildren();
+    for(const [key,label] of Object.entries({outerwear:'外套',dress:'连衣裙',top:'上衣',bottom:'下装',hosiery:'袜子',shoes:'鞋履',accessories:'配饰',panties:'内搭',lingerie:'贴身'})){
+      const value=[outfit[key],outfit[key+'_detail']].filter(x=>typeof x==='string'&&x.trim());
+      if(!value.length)continue;
+      const row=el('div','look-row');
+      row.append(el('span','',label),el('span','',[...new Set(value)].join(' · ')));
+      box.append(row);
+    }
+    if(outfit.monologue && box.closest('.wtop'))box.append(el('p','look-aside',outfit.monologue));
+  }
 function paintOutfitLabels(outfit) {
   if (!outfit?.name) return;
   document.querySelectorAll('[data-outfit-current]').forEach(function (label) {
     label.textContent = label.dataset.outfitCurrent + outfit.name;
     label.title = outfit.name;
   });
+  document.querySelectorAll('.look-parts').forEach(box=>renderPieces(box,outfit));
   var monologue = document.querySelector('#ccard .ccmono');
   if (monologue) {
     monologue.textContent = outfit.monologue || '';
@@ -915,6 +975,8 @@ async function changeOutfit(path, payload, state) {
     rememberRead('fit',{ok:true,fit:fit,detail:result.detail});
     outfit = customOutfit(fit,state.catalog,result.detail);
   }
+  window.tideWorn?.(preset?'':fit.lingerie);
+  if(preset||(!fit.lingerie&&!fit.him&&Object.values(fit).some(Boolean)))Tide.rememberDay('look');
   paintOutfitLabels(outfit);
   return {outfit:outfit,fit:fit,note:result.note};
 }
@@ -951,14 +1013,14 @@ function renderWardrobe() {
       var recent = (state.wardrobe?.history || []).slice(0,6);
       var cur = {...state.fit};
 
-      var tab = (cur.dress ? 'dress' : 'top');
+      var tab = state.wardrobe?.outfits?.length?'sets':(cur.dress ? 'dress' : 'top');
       view.innerHTML = '';
 
       /* ── 顶部 ── */
       var top = el('div', 'wtop');
       var worn = el('div','wcurrent');
       worn.dataset.outfitCurrent = '当前穿着 · ';
-      top.appendChild(worn);
+      top.append(worn,el('div','look-parts'));
       top.appendChild(el('div','sect-h','自选搭配'));
 
       var nudeRow = el('label', 'nuderow');
@@ -1003,14 +1065,16 @@ function renderWardrobe() {
         top.appendChild(rw);
       }
 
-      view.appendChild(top);
+      var closet=el('div','closet');
+      var rack=el('div','look-rack');
+      closet.append(top,rack);view.append(closet);
       paintOutfitLabels(state.current);
 
       /* ── 分类 tab ── */
       var tabs = el('div', 'fittabs');
-      view.appendChild(tabs);
+      rack.appendChild(tabs);
       var listBox = el('div', 'fitlist');
-      view.appendChild(listBox);
+      rack.appendChild(listBox);
 
       function findItem(slot, id) {
         var l = items[slot] || [];
@@ -1046,6 +1110,8 @@ function renderWardrobe() {
           var d = el('div', 'fs-item');
           d.innerHTML = '<span class="fs-k">' + esc(x[0]) + '</span>' +
                         '<span class="fs-v">' + esc(x[1]) + '</span>';
+          var desc=findItem(x[2],cur[x[2]])?.detail;
+          if(desc)d.querySelector('.fs-v').append(el('small','',desc));
           var x2 = el('button', 'fs-x', '×');
           x2.type = 'button';
           x2.onclick = function (ev) {
@@ -1059,7 +1125,13 @@ function renderWardrobe() {
       }
 
       function drawTabs() {
+        document.getElementById('fit-reaction')?.remove();
         tabs.innerHTML = '';
+        if(state.wardrobe?.outfits?.length){
+          const all=el('button','ftab'+(tab==='sets'?' on':''),'整套');
+          all.onclick=()=>{tab='sets';drawTabs();drawList();};
+          tabs.append(all);
+        }
         FIT_TABS.forEach(function (t) {
           var locked = t.lock && !unlocked;
           var b = el('button', 'ftab' + (tab === t.k ? ' on' : '') + (locked ? ' lock' : ''));
@@ -1077,14 +1149,41 @@ function renderWardrobe() {
       function drawList() {
         listBox.innerHTML = '';
 
+        if(tab==='sets'){
+          listBox.className='fitlist';
+          const grid=el('div','fitems');
+          for(const outfit of state.wardrobe.outfits){
+            const active=outfit.id===state.current?.id;
+            const card=el('article','fitem set-preview'+(active?' on':''));
+            const details=el('div','set-parts');
+            renderPieces(details,outfit);
+            const wear=el('button','chip',active?'正在穿':'换上这套');
+            wear.disabled=active;
+            wear.onclick=async()=>{
+              if(outfitSaving)return;
+              outfitSaving=wear.disabled=true;
+              try{
+                await changeOutfit('wardrobe/wear',{id:outfit.id},state);
+                if(card.isConnected)renderWardrobe();
+              }catch{toast('换衣没保存，请重试','bad');}
+              finally{outfitSaving=wear.disabled=false;}
+            };
+            card.append(el('div','fi-n',outfit.name),details,wear);
+            grid.append(card);
+          }
+          listBox.append(grid);
+          return;
+        }
         var list = items[tab] || [];
         var isL = (tab === 'lingerie');
         var isH = (tab === 'him');
         listBox.classList.toggle('lb-lingerie', isL);
         listBox.classList.toggle('lb-him', isH);
         var none = el('div', 'fitem fitem-none' + (!cur[tab] ? ' on' : ''));
-        none.innerHTML = '<div class="fi-n">这一件不穿</div><div class="fi-d">空着，露出来</div>';
+        none.innerHTML = '<div class="fi-n">这一件不穿</div><div class="fi-d">移除这件单品</div>';
         none.onclick = function () {
+          document.getElementById('fit-reaction')?.remove();
+          if(isL||isH)window.tideWorn?.('');
           cur[tab] = '';
           if (tab === 'dress') { cur.top = ''; cur.bottom = ''; }
           drawSum(); drawList();
@@ -1109,9 +1208,10 @@ function renderWardrobe() {
               '</div><div class="fl-d">' + esc(it.detail || '') + '</div>';
           } else {
             c.innerHTML = '<div class="fi-n">' + esc(it.name) + '</div>' +
-                          '<div class="fi-d">' + esc((it.detail || '').slice(0, 46)) + '</div>';
+                          '<div class="fi-d">' + esc(it.detail || '') + '</div>';
           }
           c.onclick = function () {
+            if(isL || isH)window.tideAccessory(it,isH);
             cur[tab] = it.id;
             if (tab === 'dress') {
               cur.top = ''; cur.bottom = '';
@@ -1359,10 +1459,15 @@ function renderHouse() {
   frame.title = '小鱼丸的家';
   var directory = 'house/official/static/';
   frame.src = directory+'three.html';
-  var view3d = el('button','abtn','3D');
+  var view3d = el('button','abtn','3D');view3d.setAttribute('aria-pressed','true');
   var view2d = el('button','abtn','2D');
-  view3d.onclick = function () { frame.src = directory+'three.html'; };
-  view2d.onclick = function () { frame.src = directory+'index.html'; };
+  function changeRoomMode(flat){
+    const src=directory+(flat?'index.html':'three.html');
+    if(!frame.src.endsWith(src)){frame.src=src;}
+    view3d.setAttribute('aria-pressed',String(!flat));view2d.setAttribute('aria-pressed',String(flat));
+  }
+  view3d.onclick=()=>changeRoomMode(false);
+  view2d.onclick=()=>changeRoomMode(true);
   var source = el('a','abtn','来源');
   source.href = 'house/source.html';
   source.target = '_blank';
@@ -1405,7 +1510,7 @@ function renderQzone() {
             forgetReads(['qzone','timeline']);
             if (btn?.isConnected) renderQzone();
           }
-          else if (btn) { btn.disabled = false; btn.textContent = '让她发一条'; }
+          else if (btn) { toast(d?.error||'稍后再试');btn.disabled = false; btn.textContent = '让她发一条'; }
         })
         .catch(function () { if (btn) { btn.disabled = false; btn.textContent = '让她发一条'; } });
     }
@@ -1461,15 +1566,16 @@ function renderQzone() {
 var stopSea = null;
 function renderSea() {
   head('看海','',true);
+  if (!chatItems.length) chatItems = chatCacheLoad();
   var returnButton = el('button','abtn','回到聊天');
   returnButton.onclick = function () { location.hash = '#/chat'; };
   actions.replaceChildren(returnButton);
 
   var scene = el('section','sea-scene');
-  scene.setAttribute('aria-label','黄昏海景');
+  scene.setAttribute('aria-label','灯塔湾海景');
   var poster = el('img','sea-poster');
-  poster.src = 'blue-hour-sea.webp';
-  poster.alt = '黄昏的海面，远处的晚霞映在水上';
+  poster.src = Tide.landscape();
+  poster.alt = '海浪拍打礁石，左边的山崖上有座灯塔';
   var canvas = el('canvas','sea-surface');
   canvas.hidden = true;
   canvas.setAttribute('aria-hidden','true');
@@ -1504,11 +1610,18 @@ function renderSea() {
   var status = el('p','sea-status');
   status.setAttribute('role','status');
   controls.append(ripple,wind,motion,sound,volume,fullscreen);
-  scene.append(poster,canvas,hint,status,controls);
+  scene.append(poster,canvas,el('div','weather-layer'),hint,status,controls);
   view.replaceChildren(scene);
   import('./sea.mjs').then(function (module) {
     if (!scene.isConnected) return;
-    stopSea = module.mountSea(scene);
+    stopSea = module.mountSea(scene, {
+      send: function (text, receive) {
+        if (chatSeq || chatUploading || (pendingSticker && !pendingSticker.submitted)) return false;
+        chatSend(text, null, [], undefined, receive);
+        return true;
+      },
+      react: function (name) { sendStageCommand({kind:'manual',name:name}); }
+    });
     sound.disabled = false;
   }).catch(function () { if (scene.isConnected) status.textContent = '静态海景'; });
 }
@@ -1675,8 +1788,13 @@ var chatRows = new WeakMap();
 var chatAuto = false;
 try { chatAuto = localStorage.getItem('fb:tts') === '1'; } catch (e) {}
 var chatAudio = null;
+var chatAudioNext = null;
 function chatSpeakStop() {
-  try { if (chatAudio) chatAudio.pause(); } catch (e) {}
+  Tide.voice.stop();
+  [chatAudio, chatAudioNext].forEach(function (audio) {
+    if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+  });
+  chatAudio = chatAudioNext = null;
   Array.prototype.forEach.call(document.querySelectorAll('.cspeak.playing'),
     function (n) {
       n.classList.remove('playing');
@@ -1684,15 +1802,21 @@ function chatSpeakStop() {
       if (ic) ic.textContent = '▶';
     });
 }
-function chatSpeak(txt, btn) {
+function chatSpeak(txt, btn, requestedVoice, face) {
   txt = String(txt || '').trim();
   if (!txt) return;
   chatSpeakStop();
   try {
+    var voice = requestedVoice || chatVoice;
+    if (voice === 'breeze-r03-v2') {
+      Tide.voice.read(txt,btn,face);
+      return;
+    }
     var u = API + 'chat/tts?t=' + encodeURIComponent(txt.slice(0, 220));
-    if (chatVoice) u += '&v=' + encodeURIComponent(chatVoice);
+    if (voice) u += '&v=' + encodeURIComponent(voice);
     if (chatRate) u += '&r=' + encodeURIComponent(chatRate);
     chatAudio = new Audio(u);
+    Tide.voice.follow(chatAudio);
     if (btn) {
       btn.classList.add('playing');
       var ic = btn.querySelector('.sp-ico');
@@ -1735,7 +1859,7 @@ function cfgSyncTts() {
     .then(function (r) { return r.json(); })
     .then(function (d) {
       if (!d || !d.cfg) return;
-      if (d.cfg.tts_voice) chatVoice = d.cfg.tts_voice;
+      if (d.cfg.tts_voice) syncVoice(d.cfg.tts_voice);
       if (d.cfg.tts_rate) chatRate = d.cfg.tts_rate;
       var rl = document.getElementById('cratelab');
       if (rl) rl.textContent = '语速 ' + chatRateName();
@@ -2021,7 +2145,7 @@ function chatSkeleton(on) {
 var stageFrame = null;
 var stageReady = false;
 var stageCatalog = null;
-var stageLastMotion = -Infinity;
+var lastStageTurn, waitingStage;
 
 function stageMount() {
   var side = document.getElementById('side');
@@ -2065,6 +2189,8 @@ function stageMount() {
       clearTimeout(startupTimer);
       retry.hidden = true;
       stageReady = true;
+      if (waitingStage && performance.now()-waitingStage.at<4500) stageFace(waitingStage.face);
+      waitingStage=null;
       box.classList.add('ok');
       poster.remove();
       syncStage();
@@ -2147,12 +2273,10 @@ function stagePicker(danceOnly) {
 }
 
 function stageFace(face) {
-  if (!face || !stageReady || !stageFrame || !(face.group || face.expr) ||
-      performance.now() - stageLastMotion < 7000) return;
-  stageLastMotion = performance.now();
-  stageFrame.contentWindow.postMessage({
-    type:'chaoxi', kind:'reaction', group:face.group, index:face.index || 0, name:face.expr
-  },location.origin);
+  if (!face || !(face.group || face.expr) || (face.turn && face.turn===lastStageTurn)) return;
+  if (!stageReady || !stageFrame) { waitingStage={at:performance.now(),face:face}; return; }
+  if (face.turn) lastStageTurn=face.turn;
+  sendStageCommand({kind:'reaction',group:face.group,index:face.index || 0,name:face.expr,turn:face.turn,cue:face.cue});
 }
 
 function chatGroupFirst(m) {
@@ -2358,7 +2482,7 @@ function chatMessageEl(m, savedReactions) {
         sp.title = '听她念';
         sp.onclick = function () {
           if (sp.classList.contains('playing')) { chatSpeakStop(); return; }
-          chatSpeak(p.v, sp);
+          chatSpeak(p.v, sp, undefined, m.parts?.[0]?.stage);
         };
         col.appendChild(sp);
       }
@@ -2389,7 +2513,10 @@ function chatMessageEl(m, savedReactions) {
   t.title = '消息选项';
   t.setAttribute('aria-label',chatHm(m.ts)+' 消息选项');
   t.onclick = function (ev) { chatMenu(ev,m,chatMessageSummary(m)); };
-  col.appendChild(t);
+  var meta=el('div','message-meta');
+  col.querySelectorAll('.cspeak,.creact,.ctick,.crbadge').forEach(function(item){meta.appendChild(item);});
+  meta.appendChild(t);
+  col.appendChild(meta);
   av.onclick = function () { chatStatus(); };
   if (m.partial) col.appendChild(el('span','chat-partial-note','回复未收完整'));
   row.appendChild(av);
@@ -2418,10 +2545,7 @@ function chatRenderAll() {
   }
   if (!chatItems.length) {
     var intro = el('div','msg sys chat-intro');
-    var portrait = el('img');
-    portrait.src = 'her-temp.webp';
-    portrait.alt = '';
-    intro.append(portrait,el('strong','','和小鱼丸聊聊'),el('span','','发条消息，开始你们的对话。'));
+    intro.setAttribute('aria-hidden','true');
     updated.appendChild(intro);
   }
   var lastDay = '';
@@ -2444,6 +2568,7 @@ function chatRenderAll() {
   if (pendingSticker?.preview) updated.appendChild(pendingSticker.preview);
   if (chatStreamRow) updated.appendChild(chatStreamRow);
   box.replaceChildren(updated);
+  chatMarkReady();
   if (!chatFollowTail) {
     box.scrollTop = chatScrollMemo;
     var match = anchor && box.querySelector('[data-message-id="'+anchor.id+'"]');
@@ -2456,6 +2581,7 @@ function chatRenderAll() {
 }
 
 function chatPush(m) {
+  if (!m.failed) window.tideTone?.(m.who === 'me' ? 'send' : 'reply');
   chatChange++;
   chatItems.push(m);
   if (chatItems.length > 400) chatItems = chatItems.slice(-300);
@@ -2497,7 +2623,7 @@ function chatSetBusy(on) {
 }
 
 /* 流式收取：一边吐字一边显示 */
-function chatStreamOnce(body, onDelta, onImage) {
+function chatStreamOnce(body, onDelta, onImage, onStage) {
   return fetch(API + 'chat/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -2524,6 +2650,7 @@ function chatStreamOnce(body, onDelta, onImage) {
             if (!line.trim()) continue;
             var ev;
             try { ev = JSON.parse(line); } catch (e) { continue; }
+            if (ev.stage && onStage) onStage(ev.stage);
             if (ev.d !== undefined && onDelta) onDelta(ev.d);
             if (ev.i && onImage) onImage(ev.i);
             if (ev.done) { resolve(ev.done); return; }
@@ -2536,13 +2663,19 @@ function chatStreamOnce(body, onDelta, onImage) {
   });
 }
 
-function chatSend(text, retryOf, media, composerDraft) {
+function chatSend(text, retryOf, media, composerDraft, receive) {
   text = String(text || '').trim();
   media = media || [];
   if (!text && !media.length) return;
   if (chatSeq || chatUploading || (pendingSticker && !pendingSticker.submitted)) return;
   var ta = document.getElementById('cin');
-  var body = {text:text};
+  var requestId = retryOf?.requestId || Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
+  var body = {text:text,request_id:requestId};
+  var moment = Tide.recall(text);
+  var status=readIntimacy?.(sharedPhysio.current());
+  const pickedItem=window.tidePicked?.(text);
+  if(moment || status || pickedItem) body.moment={...moment,...(status?{vitals:status}:{}),...(pickedItem?{pickedItem}:{})};
   if (!retryOf && chatQuote && composerDraft !== undefined) {
     body.text = '> ' + (chatQuote.who === 'me' ? '我' : '她') + '：' +
       chatQuote.text.slice(0,60).replace(/\s+/g,' ') + '\n\n' + text;
@@ -2562,6 +2695,14 @@ function chatSend(text, retryOf, media, composerDraft) {
   }
   chatSetBusy(true);
   var seq = ++chatSeq;
+  const once=composerDraft!==undefined && document.querySelector('.voice-ask[aria-pressed=true]');
+  if(once){
+    once.setAttribute('aria-pressed','false');
+    once.textContent='语音回我';
+  }
+  var voiceTicket=Tide.voice.ticket(text,chatAuto,chatVoice,!!once);
+  var selectedFace=null;
+  sendStageCommand({kind:'attention',phase:'thinking'});
   if (media.length) {
     body.media = media.map(function (m) { return { id: m.id, type: m.type || 'image' }; });
   }
@@ -2616,6 +2757,7 @@ function chatSend(text, retryOf, media, composerDraft) {
   function liveFlush() {
     if (!liveDirty) return;
     liveDirty = false;
+    if (receive && seq === chatSeq) receive(liveTxt, false);
     if (!live) return;
     var body2 = live._body;
     if (body2) {
@@ -2625,8 +2767,9 @@ function chatSend(text, retryOf, media, composerDraft) {
     chatMaybeScroll();
   }
   function onDelta(piece) {
-    if (!live) return;
     liveTxt += piece;
+    if (seq===chatSeq) voiceTicket.warm(liveTxt,selectedFace);
+    if (!live && !receive) return;
     if (!liveDirty) {
       liveDirty = true;
       requestAnimationFrame(liveFlush);
@@ -2634,7 +2777,11 @@ function chatSend(text, retryOf, media, composerDraft) {
   }
   var reqBody = body;
   chatHeadTyping(true);
-  chatStreamOnce(reqBody, onDelta, onImage).then(function (d) {
+  chatStreamOnce(reqBody, onDelta, onImage, function (face) {
+    if(seq!==chatSeq) return;
+    selectedFace=face;
+    stageFace(face);
+  }).then(function (d) {
     if (!d) throw new Error('回复连接断开');
     return d;
   }).catch(function (err) {
@@ -2649,30 +2796,34 @@ function chatSend(text, retryOf, media, composerDraft) {
       var partial = liveTxt ? [{t:'text',v:liveTxt}] : [];
       return {ok:true,partial:true,parts:partial.concat(liveImages),reply:liveTxt};
     }
-    return { ok: false, error: err.message || '连接中断，请稍后再试' };
+    return { ok: false, reconnect: true, error: err.message || '连接中断，请稍后再试' };
   }).finally(function () {
     finishLive();
   }).then(function (d) {
     chatHeadTyping(false);
-    try { stageFace(d && d.face); } catch (e) {}
     if (seq !== chatSeq) return;
+    sendStageCommand({kind:'attention',phase:'idle'});
+    if (d?.ok) stageFace(d.face);
     chatSeq = 0;
     chatTyping(false);
     chatSetBusy(false);
+    if (!d?.ok || d.partial) voiceTicket.cancel();
     if (d && d.ok) {
       var hparts = (d.parts && d.parts.length) ? d.parts : [{ t: 'text', v: d.reply || '…' }];
       chatPush({who:'her',ts:Date.now()/1000,parts:hparts,partial:!!d.partial});
+      if (receive) receive(d.reply || hparts.map(function (p) { return p.v || '［图片］'; }).join(''), true);
       if (d.partial) {
         toast('回复中途断开，已保留收到的内容');
         chatSyncHistory().catch(function () {});
       } else {
         chatNotify(d.reply || (hparts.length ? '[图片]' : ''));
-        if (chatAuto) chatSpeak(d.reply || '');
+        voiceTicket.play(d.reply || '',d.face || selectedFace);
         chatStatus(true);
       }
     } else {
+      if (receive) receive('', true, true);
       chatPush({ who: 'her', ts: Date.now() / 1000, failed: 1, resendDraft: true,
-                 source: body.text || '(图)', media: media,
+                 source: body.text || '(图)', media: media, requestId: d?.reconnect ? requestId : null,
                  parts: [{ t: 'text', v: '（没接上她：' + ((d && d.error) || '未知') + '）' }] });
     }
   }).catch(function (e) {
@@ -2680,8 +2831,11 @@ function chatSend(text, retryOf, media, composerDraft) {
     chatSeq = 0;
     chatTyping(false);
     chatSetBusy(false);
+    voiceTicket.cancel();
+    sendStageCommand({kind:'attention',phase:'idle'});
+    if (receive) receive('', true, true);
     chatPush({ who: 'her', ts: Date.now() / 1000, failed: 1, resendDraft: true,
-               source: body.text || '(图)', media: media,
+               source: body.text || '(图)', media: media, requestId: requestId,
                parts: [{ t: 'text', v: '（网络断了：' + (e && e.message ? e.message : e) + '）' }] });
   });
 }
@@ -2696,7 +2850,7 @@ function chatRetry(m) {
   chatItems = chatItems.filter(function (x) { return x !== m; });
   chatCacheSave();
   chatRenderAll();
-  chatSend(src === '(图)' ? '' : src, true, m.media || []);
+  chatSend(src === '(图)' ? '' : src, m, m.media || []);
 }
 
 function chatRegen() {
@@ -3024,6 +3178,7 @@ function chatAttach() {
 
 var chatOldest = 0, chatOlderAvailable = true, chatLoadingOlder = false;
 function chatHeadTyping(on) {
+  if (!chatBox()) return;
   var s = document.getElementById('sub');
   if (!s) return;
   if (on) {
@@ -3076,10 +3231,18 @@ function paintChatStatus() {
     if ((phys?.needs.thirst ?? (n.thirst||0)*100) > 66) bits.push('口渴');
     bits.push(valence > .62 ? '心情不错' : valence < .36 ? '心情不好' : '心情一般');
   }
-  if (window.__chatPlace) bits.push('在'+window.__chatPlace);
+  var place = String(window.__chatPlace || '').trim();
+  // A schedule may list several places without saying where she is now.
+  var where = place && !/[和与、或到→，,\/]/.test(place) ? place.replace(/^在/,'') : '';
+  var headline = asleep ? '睡着了' : [
+    where ? '在'+where : '',
+    bits.includes('口渴') ? '有点口渴' : bits.includes('有点饿') ? '有点饿' :
+      energy < 30 ? '有点累' : valence > .62 ? '心情不错' : valence < .36 ? '心情不太好' : ''
+  ].filter(Boolean).join(' · ') || '在线';
+  if (where) bits.push('在'+where);
   var detail = bits.join(' · ');
-  if (chatSeq) sub.dataset.orig = detail;
-  else if (sub.textContent !== detail) sub.textContent = detail;
+  if (chatSeq) sub.dataset.orig = headline;
+  else if (sub.textContent !== headline) sub.textContent = headline;
   var card = document.querySelector('#ccard .cc-life');
   if (card) card.textContent = detail;
   var reaction = document.querySelector('#ccard .cc-reaction-state');
@@ -3134,19 +3297,8 @@ var chatUnread = 0;
 function chatTitle(n) {
   try { document.title = n > 0 ? '(' + n + ') 小鱼丸' : '潮汐 · 小鱼丸'; } catch (e) {}
 }
-function chatNotify(txt) {
-  try {
-    if (!document.hidden) return;
-    chatUnread++;
-    chatTitle(chatUnread);
-    if (!window.Notification || Notification.permission !== 'granted') return;
-    var n = new Notification('小鱼丸', { body: String(txt || '').slice(0, 90), silent: false });
-    n.onclick = function () {
-      try { window.focus(); } catch (e) {}
-      try { location.hash = '#/chat'; } catch (e) {}
-      try { n.close(); } catch (e) {}
-    };
-  } catch (e) {}
+function chatNotify(txt, id) {
+  if(window.tideAlert?.(id)&&document.hidden)chatTitle(++chatUnread);
 }
 function chatCopy(txt) {
   if (!txt) return;
@@ -3326,7 +3478,15 @@ var CHAT_VOICES = [
   ['zh-CN-XiaoxiaoNeural', '晓晓'],
   ['zh-CN-XiaoxuanNeural', '晓萱']
 ];
+if (navigator.userAgent.includes('ChaoxiWindows')) CHAT_VOICES.unshift(['breeze-r03-v2', '小鱼丸']);
 var chatVoice = '';
+function syncVoice(id) {
+  if (chatVoice === 'breeze-r03-v2') return;
+  chatVoice = CHAT_VOICES.some(function (entry) { return entry[0] === id; }) ? id : 'zh-CN-XiaoyiNeural';
+}
+try {
+  if (navigator.userAgent.includes('ChaoxiWindows') && localStorage.getItem('tide:breeze') === '1') chatVoice='breeze-r03-v2';
+} catch {}
 
 function chatVoiceName(v) {
   v = v || chatVoice;
@@ -3346,6 +3506,8 @@ function chatCycleVoice(ev) {
   chatVoice = nx;
   var lab = document.getElementById('cvoicelab');
   if (lab) lab.textContent = '音色 ' + chatVoiceName();
+  try { localStorage.setItem('tide:breeze',nx === 'breeze-r03-v2' ? '1' : '0'); } catch {}
+  if (nx === 'breeze-r03-v2') return;
   fetch(API + 'chat/cfg', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -3387,19 +3549,52 @@ function chatCardExpand() {
   if (!box || !car) return;
   var on = box.style.display !== 'block';
   box.style.display = on ? 'block' : 'none';
+  document.querySelector('#mhead .cctop')?.setAttribute('aria-expanded',String(on));
   car.className = 'ccard' + (on ? ' open' : '');
 }
 
 var QUICK = ['抱抱', '在干嘛', '晚安', '我回来了', '想你了', '吃了吗'];
 
-function chatQuickBar() {
+function chatQuickBar(composer) {
   var bar = el('div', 'cquick');
+  if (navigator.userAgent.includes('ChaoxiWindows')) {
+    var voice = el('button','cq voice-ask','语音回我');
+    voice.title='请小鱼丸用 BreezeTTS2 回复这条消息';
+    voice.setAttribute('aria-pressed','false');
+    voice.onclick=function () {
+      const active=voice.getAttribute('aria-pressed')!=='true';
+      voice.setAttribute('aria-pressed',String(active));
+      voice.textContent=active?'本条用语音 ✓':'语音回我';
+      document.getElementById('cin')?.focus();
+    };
+  }
   QUICK.forEach(function (t) {
     var b = el('button', 'cq', t);
     b.title = '填入输入框';
     b.onclick = function () { chatInsert(t); };
     bar.appendChild(b);
   });
+  bar.id='chatPhrases';
+  bar.hidden=true;
+  const toggle=el('button','cemo phrase-toggle');
+  toggle.type='button';
+  toggle.title='快捷短语';
+  toggle.setAttribute('aria-label',toggle.title);
+  toggle.setAttribute('aria-controls',bar.id);
+  toggle.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"><path d="M8 18H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 3zM7 9h10M7 13h6"/></svg>';
+  function expand(open){
+    bar.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+  }
+  expand(false);
+  toggle.onclick=()=>{expand(bar.hidden);if(!bar.hidden)bar.querySelector('button')?.focus({preventScroll:true})};
+  bar.addEventListener('click',e=>{if(e.target.closest('button'))expand(false)});
+  bar.onkeydown=e=>{if(e.key==='Escape'){expand(false);toggle.focus()}};
+  composer.insertBefore(toggle,composer.querySelector('#cin'));
+  if(voice){
+    voice.setAttribute('aria-label','语音回我');
+    composer.insertBefore(voice,composer.querySelector('#csend'));
+  }
   return bar;
 }
 
@@ -3656,8 +3851,8 @@ function chatSyncHistory() {
             }
           });
           if (hasNewReply && chatLastId > 0) {
-            stageFaceJS((newest.parts || []).filter(function (p) { return p.t === 'text'; })
-              .map(function (p) { return p.v; }).join(''));
+            chatNotify('',newest.id);
+            stageFace(newest.parts?.[0]?.stage);
           }
           chatLastId = Math.max(chatLastId, newest.id);
           try { localStorage.setItem('fb:lastid', String(chatLastId)); } catch (e) {}
@@ -3695,55 +3890,38 @@ function chatBadge(on) {
   }
 }
 
-/* 轮询到的她的新消息（主动发的、别的设备发的）也让舞台动一下 */
-var STAGE_WORDS = [
-  [['哈哈', '笑', '开心', '喜欢', '可爱', '厉害'], 'Emotion', 0, '\u8138\u7ea2'],
-  [['哼', '生气', '讨厌', '烦'], 'Emotion', 2, '\u5c51\u5c51\u773c'],
-  [['害羞', '脸红', '别说了'], 'Emotion', 1, '\u8138\u7ea2'],
-  [['真的', '什么', '不会吧', '啊？'], 'Emotion', 4, 'neutral'],
-  [['哭', '难过', '委屈'], 'Talk', 0, '\u6d41\u6cea'],
-  [['抱', '亲', '想你'], 'Emotion', 1, '\u7231\u5fc3\u773c'],
-  [['跳', '舞', '律动'], 'Dance', 1, '\u7231\u5fc3\u773c']
-];
-
-function stageFaceJS(text) {
-  if (!text) return;
-  var i;
-  for (i = 0; i < STAGE_WORDS.length; i++) {
-    var w = STAGE_WORDS[i];
-    for (var j = 0; j < w[0].length; j++) {
-      if (text.indexOf(w[0][j]) >= 0) {
-        stageFace({ group: w[1], index: w[2], expr: w[3] });
-        return;
-      }
-    }
-  }
-
-}
-
 function startGlobalPoll() {
-  setInterval(function () {
+  window.tideCheckInbox=function () {
     try {
-      if (document.hidden) return;
+      if (chatSeq || window.tidePolling) return;
       var onChat = !location.hash || location.hash === '#/' || location.hash.indexOf('#/chat') === 0;
-      if (onChat) return;
-      fetch(API + 'chat/history?n=2', { cache: 'no-store' })
+      if (onChat && !document.hidden) return;
+      window.tidePolling=true;
+      return fetch(API + 'chat/history?n=2', { cache: 'no-store',signal:AbortSignal.timeout(8500) })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           var items = (d && d.items) || [];
           if (!items.length) return;
           var last = items[items.length - 1];
           if (!last || !last.id) return;
+          if(chatSeq)return;
+          if(last.who==='her' && chatItems.some(row=>!row.id && row.who==='her' && Math.abs(last.ts-row.ts)<180 &&
+            (row.parts||[]).map(p=>p.v||p.id).join('')===(last.parts||[]).map(p=>p.v||p.id).join('')))return;
+          if (last.id > chatLastId && onChat) {
+            if(last.who==='her' && chatLastId>0)chatNotify('',last.id);
+            return;
+          }
           if (last.id > chatLastId) {
             var fresh = last.who === 'her' && chatLastId > 0;
             chatLastId = last.id;
             try { localStorage.setItem('fb:lastid', String(chatLastId)); } catch (e) {}
-            if (fresh) chatBadge(true);
+            if (fresh) {chatBadge(true);chatNotify('',last.id);}
           }
 
-        }).catch(function () {});
-    } catch (e) {}
-  }, 45000);
+        }).catch(function () {}).finally(()=>{window.tidePolling=false;});
+    } catch (e) {window.tidePolling=false;}
+  };
+  setInterval(()=>{if(!document.hidden || (!window.chrome?.webview&&!/Android/i.test(navigator.userAgent)))window.tideCheckInbox();},18000);
 }
 
 function chatFillStats() {
@@ -3762,20 +3940,28 @@ function chatCard() {
   if (!wrap) return;
   var car = el('div', 'ccard');
   car.id = 'ccard';
+  document.querySelector('#mhead .cctop')?.remove();
   var top = el('div', 'cctop');
   var txt = el('span', 'cctxt');
   var clothing = el('span','cc-outfit');
   clothing.dataset.outfitCurrent = '';
-  txt.append(clothing,el('span','cc-life'));
-  var arrow = el('span', 'ccarrow', '⌄');
+  txt.append(clothing);
+  var arrow = el('span', 'ccarrow');
+  arrow.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   top.appendChild(txt);
   top.appendChild(arrow);
+  top.setAttribute('role','button');
+  top.setAttribute('aria-expanded','false');
+  top.setAttribute('aria-controls','ccbody');
+  top.tabIndex=0;
+  top.onkeydown=function(e){if(e.key==='Enter' || e.key===' '){e.preventDefault();chatCardExpand();}};
   top.onclick = chatCardExpand;
   var body = el('div', 'ccbody');
+  body.append(el('div','look-parts'));
   body.id = 'ccbody';
   var dayEl = el('div', 'ccday', '');
   dayEl.id = 'ccday';
-  body.appendChild(dayEl);
+  body.append(el('div','ccstat cc-life'),dayEl);
   var statEl = el('div', 'ccstat', '');
   statEl.id = 'ccstat';
   body.appendChild(statEl);
@@ -3797,7 +3983,9 @@ function chatCard() {
       if (d && d.ok && d.day) dayEl.textContent = '今天：' + d.day;
       if (d && d.place) { window.__chatPlace = d.place; chatStatus(); }
     }).catch(function () {});
-  car.appendChild(top);
+  top.title='查看穿搭和状态';
+  top.setAttribute('aria-label','查看穿搭和状态');
+  document.querySelector('#mhead .ht').appendChild(top);
   car.appendChild(body);
   wrap.insertBefore(car, wrap.firstChild);
   refreshOutfitLabels();
@@ -3853,7 +4041,9 @@ function chatCard() {
         pb.textContent = '主动 ' + (on ? '开' : '关');
         qb.textContent = '频繁 ' + chatProName(d.cfg || {});
       }).catch(function () {});
-    if (window.Notification) {
+    if (window.tidePreferences) {
+      const alerts=el('button','ctool','提醒与陪伴');alerts.onclick=window.tidePreferences;tools.append(alerts);
+    } else if (window.Notification) {
       var notifications = el('button','ctool',Notification.permission === 'granted' ? '通知已开启' : '开启桌面通知');
       notifications.disabled = Notification.permission === 'granted' || Notification.permission === 'denied';
       if (Notification.permission === 'denied') notifications.textContent = '通知已关闭';
@@ -3902,8 +4092,11 @@ async function chatJumpTo(mid, box) {
 function renderChatActions() {
   if (!document.body.classList.contains('chat-mode')) return;
   setActions(chatActions());
+  Tide.voice.button(actions);
   var library = el('button','abtn','资料');
+  Tide.icon(library,'profile');
   library.setAttribute('aria-label','聊天资料和收藏');
+  library.title='聊天资料和收藏';
   library.onclick = chatOpenLibrary;
   actions.appendChild(library);
   var mobileStage = el('button','abtn mobile-stage','Live2D');
@@ -3950,11 +4143,14 @@ function renderChat() {
   file.id = 'cfil';
   file.style.display = 'none';
   file.onchange = function () { chatStageFiles(file.files); file.value = ''; };
-  var attBtn = el('button', 'cemo', '📎');
+  var attBtn = el('button', 'cemo');
+  attBtn.innerHTML = '<svg width="19" height="19" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-4 3 2 4-5 5 5"/></svg>';
+  attBtn.setAttribute('aria-label','发图');
   attBtn.id = 'catt';
   attBtn.title = '发图';
   attBtn.onclick = chatAttach;
-  var emoBtn = el('button', 'cemo', '☺');
+  var emoBtn = el('button', 'cemo');
+  emoBtn.innerHTML = '<svg width="19" height="19" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9v1m6-1v1m-7 4q4 5 8 0"/></svg>';
   emoBtn.title = '表情';
   emoBtn.setAttribute('aria-label', '表情和表情包');
   emoBtn.onclick = chatToggleEmoji;
@@ -3965,12 +4161,20 @@ function renderChat() {
   ta.setAttribute('aria-label','消息输入');
   var taAutoGrow = function () {
     ta.style.height = 'auto';
-    ta.style.height = Math.min(120, ta.scrollHeight) + 'px';
+    ta.style.overflowY='hidden';
+    const height=ta.scrollHeight+ta.offsetHeight-ta.clientHeight;
+    ta.style.height=Math.min(120,height)+'px';
+    if(height>120)ta.style.overflowY='auto';
   };
   ta.setAttribute('enterkeyhint', 'send');
   try { ta.value = localStorage.getItem('fb:draft') || ''; } catch (e) {}
+  var growFrame;
   ta.oninput = function () {
-    taAutoGrow();
+    Tide.typing(ta.value);
+    if (!growFrame) growFrame = requestAnimationFrame(function () {
+      growFrame = 0;
+      if (ta.isConnected) taAutoGrow();
+    });
     try { localStorage.setItem('fb:draft', ta.value); } catch (e) {}
   };
   ta.onkeydown = function (e) {
@@ -3992,7 +4196,12 @@ function renderChat() {
   pin.id = 'chatPin';
   pin.hidden = true;
   wrap.appendChild(pin);
-  wrap.appendChild(box);
+  const shore=el('div','chat-shore');
+  const light=el('div','chat-reflections');
+  light.setAttribute('aria-hidden','true');
+  light.append(el('div','weather-layer'),el('div','chat-meteors'));
+  shore.append(light,box);
+  wrap.appendChild(shore);
   var selection = el('div','chat-selection');
   selection.id = 'chatSelection';
   selection.hidden = true;
@@ -4014,7 +4223,7 @@ function renderChat() {
   var qbar = el('div', 'cqbar');
   qbar.id = 'cqbar';
   qbar.style.display = 'none';
-  wrap.appendChild(chatQuickBar());
+  wrap.appendChild(chatQuickBar(bar));
   wrap.appendChild(qbar);
   setTimeout(chatQuoteBar, 10);
   var attachmentTray = el('div','chat-attachments');
@@ -4055,7 +4264,7 @@ function renderChat() {
     chatFillStats();
   }, 60000);
   chatAfterPaint(cfgSyncTts);
-  var _cached = chatLocalCache.load();
+  var _cached = chatItems.length ? [] : chatLocalCache.load();
   if (!_cached.length && !chatItems.length && !chatSeq) chatSkeleton(true);
   if (_cached.length && !chatItems.length) {
     chatItems = _cached;
@@ -4087,6 +4296,7 @@ function renderChat() {
         if (_want) void chatJumpTo(_want,box);
         return;
       }
+      var previousItems = chatItems;
       chatItems = d.items.map(chatServerItem).concat(unsent);
       if (chatLastId > 0) {
         for (var ui = 0; ui < chatItems.length; ui++) {
@@ -4115,10 +4325,17 @@ function renderChat() {
         }
       }
       if (d.place) { window.__chatPlace = d.place; }
-      if (d.cfg && d.cfg.tts_voice) { chatVoice = d.cfg.tts_voice; }
+      if (d.cfg && d.cfg.tts_voice) { syncVoice(d.cfg.tts_voice); }
       if (d.cfg && d.cfg.tts_rate) { chatRate = d.cfg.tts_rate; }
       chatCacheSave();
-      chatRenderAll();
+      if (previousItems.length === chatItems.length && JSON.stringify(previousItems) === JSON.stringify(chatItems)) {
+        chatItems = previousItems;
+        var more = document.getElementById('cmore');
+        if (more) {
+          more.disabled = !chatOlderAvailable || chatLoadingOlder;
+          more.textContent = chatOlderAvailable ? '↑ 加载更早' : '没有更早的消息';
+        }
+      } else chatRenderAll();
       if (_want) void chatJumpTo(_want,box);
     }).catch(function () {
       if (chatBox() !== box) return;
@@ -4129,50 +4346,30 @@ function renderChat() {
 }
 
 /* ---------------- 关于 ---------------- */
-var APP_VERSION = '2.5.14';
+var APP_VERSION = '2.8.3';
 
 function renderAbout() {
   head('关于', '潮汐 · 小鱼丸', true);
   setActions([]);
-  var log = el('div', 'about-log');
-  log.innerHTML = '<div class="al-h">最近改了什么</div>' +
-    '<ul>' +
-    '<li>界面整套换成深色 IM 风格，气泡 / 头像 / 输入栏 / 顶栏重做</li>' +
-    '<li>图片可先预览、移除，再统一发送</li>' +
-    '<li>断线后同步聊天记录，失败消息可以手动重试</li>' +
-    '<li>接口提速：overview 72→3 ms，console 144→2 ms，衣柜 62→2 ms</li>' +
-    '<li>消息分组、右键菜单、三点打字动画、✓ 已发送</li>' +
-    '<li>切后台停轮询、长列表离屏不排版、图片原图落盘</li>' +
-    '<li>画册改 360 宽缩略图（最大单张 4.4 MB → 31 KB），分批加载</li>' +
-    '<li>时间线瘦身 176 KB → 89 KB，日期吸顶</li>' +
-    '<li>记忆星图支持三维旋转、缩放和星点详情</li>' +
-    '<li>左边这块是她的 Live2D：会呼吸、会眨眼，你说话她跟着动</li>' +
-    '<li>动作由她自己挑：开心、害羞、生气、摸头、跳舞，7 秒内不重复乱动</li>' +
-    '<li>表情包面板：420 张，分页加载 + 最近用过</li>' +
-    '<li>说说改成她自己在软件里写，不再依赖 QQ 空间</li>' +
-    '<li>图片消息右键可保存原图；「反正」这类词在代码层就被拦掉</li>' +
-    '</ul>';
-  view.appendChild(log);
   var rows = [
-    ['聊天', '不经过 QQ，直连她的脑子（AstrBot webchat 通道）。人设、衣柜、情绪层、记忆全部生效。她的话是一个字一个字蹦出来的，不用等整段。'],
-    ['表情包 / 图片', '她发的图和表情包会直接显示；点一下能放大、双指或滚轮缩放、放大后拖动。'],
-    ['发图给她', '📎 选图、Ctrl+V 粘贴截图、把图片拖进窗口，三种都行，支持多选；发前自动压到 1280px。'],
-    ['语音', '每条她的消息下面 ▶ 可以听她念，有声波进度条；标题栏「朗读 开」自动念新消息。状态卡里能换嗓子（小忆 / 晓晓 / 晓萱）。'],
-    ['场景', '她按时间表知道自己此刻在哪：早八在教室就回得短、偷偷的；中午会犯困；23 点后短句、会催你睡。刚下课、到食堂这种切换，她还会主动接一句。'],
-    ['引用', '双击任意一条消息 → 输入框上方出现引用条 → 发送时带着原文。'],
-    ['重说', '标题栏「重说」＝ 让她把最后一句换个说法。'],
-    ['找话', '全文搜索聊过的内容，命中处高亮；同一页能导出全部记录（Markdown，带图片链接）。'],
-    ['轻回应', '每条她的消息下面 ♡ 点一下变 ❤。'],
-    ['她主动说话', '静默一段时间后她会自己开口；状态卡里「主动 开/关」「频繁 少/中/多」可调。'],
-    ['状态卡', '顶部一条：今天穿的那套、精力、心情、此刻在哪，点开看今天日程、今日聊了多少句、九项生理数据。'],
-    ['字号', '状态卡里「字号」三档。'],
-    ['多设备', '聊天记录存在服务器，手机、电脑、网页看到的是同一段对话；15 秒自动同步。'],
-    ['快捷键', 'Enter 发送 / Shift+Enter 换行 / 双击引用 / 点时间戳删这条 / 左缘右滑返回。']
+    ['海边回忆', '从「更多」或「一起玩」打开。最近 365 件海边小事保存在本机，聊天提及时会带入活动的日期和结果。你的愿望原文、画布和照片留在本机。'],
+    ['安静陪伴', '在「陪伴」的「一起玩」里点「安静陪伴」。小鱼丸会安静待着，停留一分钟后记下这次看海。'],
+    ['灯塔湾', '打开「陪伴」，在「一起玩」里捡贝壳、拍合照或一起画画。打水漂时等白点进入金色区域再出手，下一轮轮到小鱼丸。'],
+    ['海边聊天', '输入框下方会显示随消息发送的场景。发出去的对话也能在聊天页看到。漂流瓶里的纸条只留在本机。'],
+    ['语音', 'Windows 上先打开小鱼丸语音连接器，再点「语音回我」并发送消息。只对这条生效，再点一次取消。展开聊天页的「查看状态」可以换音色。'],
+    ['连续对话', '在 Windows 聊天页打开「语音」，点「说一句」可用本机识别中文。勾选连续对话后，识别的文字会自动发送，每次语音播完会再听下一句。切页或挂断即可退出。'],
+    ['神态', '聊天时小鱼丸自己选神态。你也能在舞台上点「动作与表情」，手动动作优先。'],
+    ['天气与光线', '默认跟随本机时间。点「更多」可选择城市同步天气，或单独切换晴昼、落日和月夜。'],
+    ['音效', '顶栏的扬声器控制切页、消息和互动提示音。海浪声单独开关，也可以调节音量。'],
+    ['消息', '双击消息可以引用。按 Enter 发送，Shift + Enter 换行。点快捷短语可以先填入草稿。'],
+    ['图片', '点输入框旁边的图片按钮，也可以从剪贴板粘贴或拖入图片。发送前能预览和移除。'],
+    ['回忆', '在聊天页点「搜索」找以前说过的话，点「资料」查看收藏和图片。'],
+    ['日常', '展开聊天页顶部的穿搭栏，查看今天的安排和身体状态，也能设置字号和主动聊天频率。']
   ];
   view.innerHTML = '';
   var ver = el('div', 'about-ver');
   ver.innerHTML = '<b>潮汐 ' + APP_VERSION + '</b>' +
-    '<span>2026-12-08 · 界面与性能大版本</span>';
+    '<span>2026-12-12 · 海边来信</span>';
   view.appendChild(ver);
   var wrap = el('div', 'about');
   var head1 = el('div', 'ab-h', '她能做什么');
@@ -4184,7 +4381,7 @@ function renderAbout() {
     wrap.appendChild(box);
   });
   var foot = el('div', 'ab-foot');
-  foot.textContent = '潮汐 · 私有部署 · 数据只存在你自己的服务器上';
+  foot.textContent = '潮汐 · 私有部署';
   wrap.appendChild(foot);
   view.appendChild(wrap);
 }
@@ -4192,9 +4389,20 @@ function renderAbout() {
 function route() {
   try { view.querySelector('.physio-page')?.contentWindow?.PhysioStudio?.flushPending(); } catch (e) {}
   if (closeMonitor) closeMonitor();
+  Tide.captureStage();
+  document.querySelector('#mhead .cctop')?.remove();
+  Tide.leave();
   var h = location.hash.replace(/^#\/?/, '');
   var seg = h.split('/').filter(Boolean);
   var k = seg[0] || '';
+  document.body.dataset.scene=k||'chat';
+  const reading=['star','memory','album','diary'].includes(k);
+  document.body.classList.toggle('reading-mode',reading);
+  const dock=document.getElementById('side');
+  dock.hidden=reading;dock.inert=reading;
+  document.body.classList.toggle('sea-mode', k === 'sea');
+  if (k !== 'chat' && k !== '' && window.__chatStatusTimer) clearInterval(window.__chatStatusTimer);
+  if (k !== 'chat' && k !== '' && chatTimer) {clearInterval(chatTimer);chatTimer=null;}
   markNav(k === '' ? 'chat' : k);
   document.body.classList.remove('mode-full');
   if (StarMap && StarMap.stop) StarMap.stop();
@@ -4242,19 +4450,22 @@ buildNav();
 route();
 startGlobalPoll();
 function syncStage() {
-  var chatVisible = document.body.classList.contains('chat-mode') && !document.hidden &&
-    (window.innerWidth > 720 || document.body.classList.contains('show-stage'));
+  var shore = document.body.classList.contains('sea-mode');
+  var chatVisible = !document.hidden && (shore || (document.body.classList.contains('chat-mode') &&
+    (window.innerWidth > 720 || document.body.classList.contains('show-stage'))));
+  stageFrame?.contentDocument?.body?.classList.toggle('shore',shore);
+  Tide.syncSky();
   var avatar = stageReady && stageFrame?.contentWindow?.PhysioStudio?.avatar;
   var ticker = avatar?.app?.ticker;
   if (!chatVisible) {
-    if (ticker) ticker.stop();
+    if (ticker?.started) {stageFrame.contentWindow.PhysioStudio.behavior?.attend('away');ticker.stop();}
     if (avatar?.videoEl && !avatar.videoEl.paused) {
       avatar.dancePausedOffstage = true;
       avatar.videoEl.pause();
     }
     return;
   }
-  if (ticker) ticker.start();
+  if (ticker && !ticker.started) {ticker.start();stageFrame.contentWindow.PhysioStudio.behavior?.attend('back');}
   if (avatar?.dancePausedOffstage) {
     avatar.dancePausedOffstage = false;
     avatar.resumeDanceVideo().catch(function () {});
@@ -4300,6 +4511,7 @@ requestAnimationFrame(syncStage);
     if (d) { d.remove(); document.body.style.paddingTop = ''; }
   }
   function poll() {
+    if (document.hidden) return;
     fetch('api/console', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       var s = (d.services || []).filter(function (x) { return x.name === 'llbot'; })[0];
       if (s && !s.ok) { show(s.error || '待扫码', 'qr.html'); } else { hide(); }

@@ -1,0 +1,663 @@
+/* Shared controls, navigation and the shore conversation. */
+:root{
+  --shell-deep:#0b1220;--panel:#121a2c;--amber:#e8a94f;--hairline:rgba(255,255,255,.08);
+  --book:"Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,serif;
+  --copy:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --time:Consolas,"SFMono-Regular",monospace;
+}
+#app #topbar,.shore .shore-talk,.shore .shore-title{
+  font-family:var(--copy);backdrop-filter:none;box-shadow:none;animation:none;
+}
+#app #topbar{
+  background:var(--shell-deep);border-bottom:1px solid var(--hairline);color:white;
+  gap:16px;transition:none;
+}
+#app #topbar .app-brand strong,.shore .shore-title strong,.shore .shore-who{
+  font-family:var(--book);font-weight:700;letter-spacing:-.02em;color:#fafafa;
+}
+#app #topbar .app-brand strong{font-size:21px}
+#app #topbar .app-brand .tide-mark{border-radius:6px;box-shadow:none}
+#app #topbar #nav::before{display:none}
+#app #topbar #nav{gap:4px}
+#app #topbar #nav>.nav-item,#app #topbar :is(.sound-toggle,.tide-clock){
+  position:relative;background:none;box-shadow:none;border:0;border-radius:6px;
+  color:rgba(255,255,255,.62);font-weight:500;transition:color .18s;
+}
+#app #topbar #nav>.nav-item{padding-inline:12px;gap:8px}
+#app #topbar #nav>.nav-item::after{
+  content:"";display:block;position:absolute;inset:auto 12px 0;height:2px;
+  background:currentColor;transform:scaleX(0);transition:transform .18s ease-out;
+}
+#app #topbar #nav>.nav-item:is(.on,[aria-expanded=true])::after{transform:scaleX(1)}
+#app #topbar #nav>.nav-item:hover,#app #topbar button.sound-toggle:hover{color:white;background:none}
+#app #topbar #nav>.nav-item:is(.on,[aria-expanded=true]),#app #topbar .tide-clock{color:var(--amber)}
+#app #topbar button.tide-clock{color:var(--amber);font:600 15px var(--time);font-variant-numeric:tabular-nums;padding:4px}
+#app #topbar #nav .nav-item .ni{animation:none}
+#app #topbar #nav .nav-item svg,#app #topbar .sound-toggle svg,.shore .sea-send svg{stroke-width:1.5;fill:none}
+#app #topbar button.sound-toggle{color:#ccc}
+#app #topbar .app-status,#app #topbar .netstat{padding:0;min-width:0;background:none;border:0;gap:4px}
+#app #topbar .netstat .dot{display:block;width:6px;height:6px;border-radius:6px;background:#a1a1a1;box-shadow:none;animation:none}
+#app #topbar .netstat.live .dot{background:white}
+#app #topbar .netstat.cache .dot{background:none;outline:1px solid #aaa}
+#app #topbar .status-label{font:12px var(--copy);color:#ccc}
+#app #topbar .live .status-label{display:none}
+#app #expandedNav{color:#fafafa;background:var(--panel);backdrop-filter:none;border:1px solid var(--hairline);border-radius:12px;box-shadow:none}
+#app #expandedNav .menu-area strong{color:#aaa}
+#app #expandedNav .menu-area button{border-radius:6px;background:none;color:#fafafa}
+#app #expandedNav .menu-area button:hover{background:#ffffff0f}
+#app #expandedNav .menu-area button.selected{box-shadow:inset 2px 0 var(--amber);color:var(--amber)}
+.shore .shore-title{color:white;text-shadow:0 1px 4px #0009}
+.shore .shore-title strong{display:inline-block;font-size:clamp(28px,3vw,44px);padding-bottom:8px;border-bottom:1px solid currentColor}
+.shore .shore-title small{margin-top:8px;font:14px var(--copy);color:inherit;letter-spacing:0}
+:root:is([data-light=day],[data-light=dawn]) .shore-title,:root:is([data-light=day],[data-light=dawn]) .shore-title strong{color:var(--shell-deep);text-shadow:0 1px 4px #fff9}
+.shore .shore-talk,.shore .shore-show,.shore .play-rack{background:var(--panel);border:1px solid var(--hairline);border-radius:12px;color:#f8f8f8;backdrop-filter:none;box-shadow:none}
+.shore .shore-talk{padding:24px;width:min(48%,528px)}
+.shore .shore-who{font-size:18px;gap:12px;line-height:1.25}
+.shore .shore-who span{font:13px var(--time);color:#ccc;font-variant-numeric:tabular-nums}
+.shore .shore-line{font-size:16px;line-height:1.65;margin:8px 0 16px}
+.shore .shore-tools,.shore .shore-talk form{gap:8px}
+.shore .shore-talk button,.shore button.shore-show{
+  background:transparent;border:1px solid #ffffff35;border-radius:6px;padding:8px 16px;
+  min-height:36px;color:#f5f5f5;font:14px var(--copy);box-shadow:none;filter:none;
+  transition:color .16s,background-color .16s,border-color .16s,transform .16s;
+}
+.shore .shore-talk button:not(:disabled):hover{background:#ffffff10;border-color:#ffffff80}
+.shore .shore-talk .shore-tools .shore-play{background:var(--amber);color:var(--shell-deep);border-color:transparent;font-weight:650}
+.shore .shore-talk .shore-tools .shore-play:hover{filter:brightness(1.07)}
+.shore .shore-talk .shore-hide,.shore .shore-talk .sea-send{border:0;color:#ccc;padding-inline:4px}
+.shore .shore-talk form{margin:12px 0 0;padding:4px 0;background:none;border:0;border-radius:0;border-bottom:1px solid #ffffff40}
+.shore .shore-talk form:focus-within{border-color:var(--amber)}
+.shore .shore-talk input{font:16px var(--copy);padding:0;border:0;box-shadow:none;background:none}
+.shore .shore-talk input::placeholder,.shore .shore-context{color:#aaa}
+.shore .shore-talk .sea-send{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:white}
+.shore .shore-talk .sea-send svg{width:16px;height:16px}
+.shore .shore-talk button:disabled{opacity:.45}
+.shore .shore-talk button:active:not(:disabled),#app #topbar button:active{transform:translateY(1px)}
+#app #topbar :focus-visible,.shore button:focus-visible{outline:2px solid white;outline-offset:2px}
+@media(max-width:1100px){
+  #app #topbar{gap:8px}
+  #app #topbar #nav>.nav-item{padding-inline:8px}
+  #app #topbar .status-label{display:none}
+  .shore .shore-talk{padding:16px;width:min(60%,480px)}
+}
+@media(max-width:720px){
+  #app #topbar{gap:4px}
+  #app #topbar #nav{gap:0}
+  #app #topbar #nav>.nav-item{padding-inline:4px}
+  #app #topbar #nav>.nav-item::after{inset-inline:4px}
+  .shore .shore-talk{width:calc(100% - 24px);padding:12px}
+  .shore .shore-line{margin:4px 0 8px;font-size:15px}
+  .shore .shore-talk button{padding:8px;font-size:13px}
+  .shore .shore-talk form{margin-top:4px}
+  .shore .shore-tools{gap:4px}
+}
+@media(max-height:510px){.shore .shore-talk{padding:8px 12px}.shore .shore-line{margin:4px 0;max-height:12dvh}.shore .shore-talk form{margin-top:4px}}
+@media(prefers-reduced-motion:reduce){#app #topbar #nav>.nav-item::after,.shore .shore-talk button{transition:none}}
+
+#app #expandedNav .menu-area button{display:flex;align-items:center;gap:12px;padding:8px 12px;min-height:40px}
+#app #expandedNav .menu-area svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;fill:none}
+#app #expandedNav .menu-area{gap:4px}
+#app #expandedNav .menu-area strong{letter-spacing:0;margin:4px 12px}
+body.sea-mode #tide-banner{right:16px;top:128px;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--hairline);color:white;box-shadow:none}
+body.sea-mode #tide-banner img{width:24px;height:24px;border-radius:6px}
+
+/* Light sweeps travel inside the active control. Keep the painted scenery untouched. */
+:root,:root[data-light]{
+  --paper:#121a2c;--surface:#1b2435;--text:#f4f3ee;--muted:#b2b6bd;
+  --accent:#e8a94f;--accent-ink:#181611;--edge:#ffffff1a;
+  --wash-top:#0b1220d9;--haze:#0b12209c;--glow:transparent;
+  --guidelight:linear-gradient(104deg,#e8a94f 4%,#f3c681 48%,#e8a94f 100%);
+}
+#app #topbar #nav>.nav-item:is(.on,[aria-expanded=true])::after{
+  background:linear-gradient(96deg,#e8a94f 0 34%,#ffefce 50%,#e8a94f 66% 100%);
+  background-size:240% 100%;
+}
+#app #topbar #nav>.nav-item.on{color:var(--amber)}
+#app #topbar #nav>.nav-item:not(.on)[aria-expanded=false]{color:#babcc1}
+#app #topbar #nav:has([aria-expanded=true])>.nav-item.on:not([aria-expanded])::after{transform:scaleX(0)}
+#app #topbar #nav:has([aria-expanded=true])>.nav-item.on:not([aria-expanded]){color:#babcc1}
+#app #main #mhead{background:var(--shell-deep);border-color:var(--hairline);box-shadow:none}
+#app #main #mhead #ttl{font-family:var(--book);letter-spacing:-.02em;color:#f8f6f2}
+#app #main #mhead #sub{color:var(--muted)}
+#app #main #mhead :is(.abtn,#back),body.chat-mode #app #main :is(.cq,.cemo,.voice-ask,.chat-intro button){
+  background:transparent;border:1px solid #ffffff26;color:#e8e8e8;box-shadow:none;border-radius:6px;
+  font-weight:500;transition:background-color .18s,color .18s;
+}
+body.chat-mode #app #main .chat-intro button span.coast-icon{color:inherit}
+body.chat-mode #app #main .chat-intro strong{font-family:var(--book);letter-spacing:-.02em}
+body.chat-mode #app #main .chat-intro button:hover,#app #main #mhead .abtn:hover,body.chat-mode #app #main :is(.cq,.cemo):hover{background:#ffffff10}
+#app #main #mhead .abtn:is(.on,.active,[aria-pressed=true]),body.chat-mode #app #main .voice-ask[aria-pressed=true]{color:var(--amber);border-color:currentColor}
+body.chat-mode #app,#app #main:has(.house-frame){background:var(--shell-deep)}
+body.chat-mode #app #main :is(.msg.me,.msg.her,.cday,.ctm,#view),body.chat-mode #app #stagePane{border-radius:12px;box-shadow:none}
+body.chat-mode #app #main .msg.me{background:#31394a;color:#fff}
+body.chat-mode #app #main #cin{background:var(--shell-deep);border-radius:6px;border-color:#ffffff24;box-shadow:none}
+body.chat-mode #app #main #cin:focus{border-color:var(--amber)}
+body.chat-mode #app #main .chatbar{padding-block:12px}
+body.chat-mode #app #main #csend,.shore .shore-talk .shore-tools button.shore-play{
+  position:relative;isolation:isolate;overflow:hidden;background:var(--guidelight);color:var(--accent-ink);
+  border:0;border-radius:6px;box-shadow:inset 0 1px #ffffff3d;font-weight:650
+}
+#app #main #csend::after,.shore .shore-talk .shore-tools button.shore-play::after{
+  position:absolute;content:"";inset:0;pointer-events:none;
+  background:linear-gradient(112deg,transparent 24%,#fff8df73 50%,transparent 76%);
+  transform:translateX(-125%);
+}
+#app .sea-scene .sea-controls{border:1px solid var(--hairline);background:var(--shell-deep);border-radius:12px;box-shadow:none;backdrop-filter:none;gap:4px;animation:none}
+#app .sea-scene .sea-button{border-radius:6px;color:#ddd;background:none;transition:background-color .18s}
+#app .sea-scene .sea-button:hover{background:#ffffff14;color:white}
+#app .sea-scene .sea-button[aria-pressed=true]{color:var(--amber);background:#ffffff0a}
+#app .sea-scene .sea-volume{color:#ccc}
+#app .sea-scene .sea-volume input{accent-color:var(--amber)}
+
+#app .shore .play-rack:not([hidden]){background:var(--panel);border-color:var(--hairline);box-shadow:none;border-radius:12px}
+#app .shore .play-rack button{background:transparent;color:white;border:0}
+#app .shore .play-rack button:hover{background:#ffffff10}
+#app .star-controls,#app .star-legend{background:none;box-shadow:none;border:none;backdrop-filter:none;gap:4px}
+#app :is(.star-legend button,.star-controls button,.star-find-toggle,.star-close){border-radius:6px;box-shadow:none;border:1px solid #ffffff26;backdrop-filter:none;background:var(--shell-deep);color:#eee}
+#app .star-legend button[aria-pressed=true]{color:var(--amber)}
+#app :is(.star-finder,.star-detail){background:var(--panel);border:1px solid var(--hairline);backdrop-filter:none;border-radius:12px}
+#app .star-controls button:hover{background:#232b39}
+#app .star-legend b{font-family:var(--time);font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:no-preference){
+  #app #topbar #nav>.nav-item.on::after{animation:light-track 4.6s ease-in-out infinite}
+  #app #main #csend:not(:disabled)::after,.shore .shore-talk .shore-tools button.shore-play:not(:disabled)::after{animation:light-pass 5.8s ease-in-out infinite}
+  #app #main #csend:hover::after,.shore .shore-talk .shore-tools button.shore-play:hover::after{animation:light-pass 1.4s ease-out 1}
+}
+@keyframes light-track{0%,12%{background-position:110% 50%}62%,100%{background-position:-10% 50%}}
+@keyframes light-pass{0%{transform:translateX(-125%)}28%,100%{transform:translateX(125%)}}
+/* Let the canvas fill its scene. Controls stay anchored independently of the star camera. */
+#app #view:has(>#starwrap){padding:0;background:var(--shell-deep);overflow:hidden;display:flex;flex-direction:column}
+#app #view #starwrap{flex:1;width:100%;min-height:0;border:0;border-radius:0;box-shadow:none}
+#app #starwrap .star-controls{inset-inline:auto 16px;bottom:16px}
+#app #starwrap .star-detail{inset-inline:auto 16px;bottom:72px}
+#app #starwrap .star-guidance{bottom:20px;left:16px;color:#c8c9cc}
+#app #starwrap .star-controls button[aria-pressed=true]{color:var(--amber)}
+#app #starwrap .star-legend button{border-color:transparent;background:none;text-shadow:0 1px 3px black}
+#app #starwrap .star-legend b{color:#ccc}
+#app .coast-icon svg{stroke-width:1.5}
+#app #stagePane .stage-controls button{border-radius:6px;color:#eee;background:var(--panel);border:1px solid var(--hairline);box-shadow:none;backdrop-filter:none}
+#app #stagePane .stage-controls button:hover{color:var(--amber)}
+#app #main #mhead #actions .abtn[aria-pressed=true]{border-color:var(--amber);color:var(--amber)}
+#app #main .house-frame{border-radius:12px;border-color:var(--hairline)}
+#app .shore .shore-talk .shore-line{font-weight:400}
+#app .shore .shore-tools .shore-play::after,#app .chatbar #csend::after{border-radius:6px}
+#app :is(.star-controls,.stage-controls,.sea-controls,.chatbar,#actions) button:focus-visible{outline:2px solid white;outline-offset:2px}
+@media(max-width:640px){
+  body.sea-mode #app #side{height:68%;top:8%;margin-right:0;mask-image:none}
+  body.sea-mode #app:has(.shore-talk[hidden]) #side{height:92%;top:6%;width:100%}
+  #app #starwrap .star-guidance{display:none}
+  #app #starwrap .star-controls{inset-inline:auto 8px;bottom:8px}
+  #app #starwrap .star-detail{inset-inline:auto 8px;bottom:56px}
+}
+@media(max-width:375px){#app .sea-controls .sea-button{font-size:11px;padding-inline:4px}#app .sea-controls{gap:0}}
+/* Daylight and sea glass. Shell surfaces, reading paper and primary actions
+   have independent roles. Artwork keeps its own palette. */
+:root[data-light]{
+ --shell-deep:#0a122b;--panel:#141f40;--paper:#141f40;--surface:#29395f;
+ --text:#fff6e8;--muted:#c3cbe3;--accent:#ffcb76;--amber:#ffcb76;
+ --accent-ink:#312008;--edge:#cbd4ef38;--hairline:#cbd4ef29;
+ --mast:linear-gradient(106deg,#101c40,#244998 48%,#345881 76%,#613e52);
+ --reading:#1a2a4e;--well:#101831;--hint:#c7cfe6;--click:#2a406b;--mark:#ffcb76;
+ --guidelight:linear-gradient(110deg,#eca54e,#ffd594 58%,#edaf58);
+ --wash-top:#0d1636dc;--haze:#0b163694;
+}
+:root[data-light=sunset]{--mast:linear-gradient(109deg,#152f40,#39404a 59%,#754941);--reading:#273442}
+:root:is([data-light=dawn],[data-light=day]){
+ --shell-deep:#102343;--panel:#162e4f;--paper:#182f50;--surface:#234164;
+ --reading:#193653;--well:#142a49;--hint:#bed6ee;--click:#25446b;
+ --text:#eaf2ff;--muted:#bed2ea;--edge:#a6c9f342;--hairline:#9ec9ff2b;
+ --accent:#ffbc91;--accent-ink:#321a12;--amber:#ffbc91;--mark:#ffbc91;
+ --mast:linear-gradient(110deg,#143258,#225585,#173659);
+ --guidelight:linear-gradient(113deg,#f6c699,#ef9f7f);
+ --wash-top:#dae8fadb;--haze:#fff7e995;
+}
+:root[data-light=dawn]{--mast:linear-gradient(108deg,#c6e4ef,#ffefe2 57%,#ffdaca)}
+body.reading-mode #app #side{display:none!important}
+#app #topbar{background:var(--mast);color:var(--text)}
+#app #topbar :is(.app-brand strong,button.sound-toggle),#app #topbar #nav>.nav-item:hover{color:var(--text)}
+#app #topbar #nav>.nav-item:not(.on):not([aria-expanded=true]),#app #topbar .netstat .status-label{color:var(--muted)}
+#app #topbar .netstat.live .dot{background:var(--text)}
+#app #topbar #nav>.nav-item:is(.on,[aria-expanded=true])::after{background-image:linear-gradient(96deg,var(--mark) 32%,#fff1c7 50%,var(--mark) 68%)}
+#app #topbar #nav>.nav-item:focus-visible,#app #expandedNav button:focus-visible{outline-color:var(--text)}
+#app #expandedNav .menu-area strong{color:var(--hint)}
+#app #expandedNav .menu-area button:not(.selected){color:var(--text)}
+#app #expandedNav .menu-area button:hover{background:var(--well)}
+#app #main #mhead,body.chat-mode #app #main #mhead{background:var(--reading)}
+#app #main #mhead #ttl,#app #main #mhead :is(button.abtn,#back),body.chat-mode #app #main :is(button.cq,button.cemo,button.voice-ask,.chat-intro button){
+ color:var(--text);border-color:var(--edge)
+}
+#app #main #mhead :is(button.abtn,#back),body.chat-mode #app #main :is(button.cq,button.cemo,button.voice-ask){background:var(--click)}
+body.chat-mode #app #main .chat-intro button{background:var(--panel);border-color:var(--edge)}
+body.chat-mode #app #main #cin{background:var(--well);color:var(--text);border-color:var(--edge)}
+body.chat-mode #app #main .chat-intro span{color:var(--text)}
+body.chat-mode #app #main .chatbar #csend,#app .shore .shore-tools button.shore-play{background:var(--guidelight);color:var(--accent-ink)}
+body.chat-mode #app #main .chatbox .msg.me{background:#314b85;color:#fff}
+:root:is([data-light=day],[data-light=dawn]) body.chat-mode #app #main .chatbox .msg.me{background:#c8e6f2;color:var(--text)}
+#app #stagePane .stage-controls button,#app .shore :is(.shore-who,.shore-talk,.shore-show,input,button,.play-rack button),
+#app .sea-scene :is(.sea-button,.sea-volume),body.sea-mode #tide-banner{color:var(--text);border-color:var(--edge)}
+#app .sea-scene .sea-controls{background:var(--reading)}
+#app .shore .shore-talk form{border-color:var(--edge)}
+#app .shore .shore-talk form:focus-within{border-color:var(--accent)}
+#app .shore .shore-talk :is(.shore-hide,.shore-context,.shore-who span),#app .shore .shore-talk input::placeholder{color:var(--hint)}
+#app .shore .shore-talk button.sea-send{color:var(--accent)}
+#app .shore .shore-talk button:is(.shore-extra,.shore-bottle){background:var(--click)}
+#app .shore .shore-talk button:is(.shore-extra,.shore-bottle):hover,#app .sea-scene .sea-button:hover,body.chat-mode #app #main .cquick button.cq:hover{background:var(--well);border-color:var(--accent)}
+#app #starwrap :is(.star-controls button,.star-find-toggle,.star-close,.star-detail,.star-finder){background:#152442;color:#fff4e0}
+#app #starwrap button[aria-pressed=true]{color:#ffcb76}
+#app #main :is(.chatbar,.shore,.sea-controls,#actions) button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#app .coast-icon svg{stroke-width:1.5}
+.tide-sheet,#expandedNav,.play-rack,.star-finder-results,.chat-library{overscroll-behavior:contain}
+#app button,.tide-sheet button{touch-action:manipulation}
+@media(pointer:coarse){
+ #app #topbar :is(button.nav-item,.sound-toggle),#app .shore-talk button,#app #expandedNav button,.tide-sheet button,#app #main .chatbar button,#app #starwrap .star-controls button,#app #main #actions button{min-height:44px;min-width:44px}
+ #app .sea-controls .sea-button{min-height:44px;min-width:44px}
+ #app .cquick{scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+ #app .cquick button{scroll-snap-align:start;min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){#app *,#app *::before,#app *::after{scroll-behavior:auto;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+#app #main #mhead #actions a.abtn{color:var(--text);border-color:var(--edge);background:var(--click)}
+#app #main #mhead #actions a.abtn:focus-visible{outline:2px solid var(--accent)}
+#app .shore .shore-talk .play-rack button{color:var(--text)}
+#app #starwrap .star-guidance{color:#f1f5ef}
+#app #starwrap .star-detail .star-title{color:#f9f9f5}
+#app #starwrap .star-detail .star-copy{color:#c4d6dc}
+#app .shore .shore-talk button.sea-send:focus-visible{outline-color:currentColor}
+
+/* A travelling crest and a second, slower reflection. No filters on the type. */
+@property --beam-angle{syntax:'<angle>';initial-value:0deg;inherits:false}
+:root{
+ --rim:#fbc381;--spec:#fff7da;--second:#80baff;
+ --card-wash:linear-gradient(118deg,#12234b 0%,#1e3159 44%,#262844 80%,#403140);
+ --stripe:linear-gradient(109deg,transparent 27%,#95baff42 40%,#ffe5b080 48%,#fff7dfb5 50%,#b1d7ff44 53%,transparent 68%);
+}
+:root:is([data-light=day],[data-light=dawn]){
+ --rim:#ea7048;--spec:#fff9ee;--second:#4881db;
+ --card-wash:linear-gradient(114deg,#152948,#204269 57%,#1a3251);
+ --stripe:linear-gradient(108deg,transparent 29%,#5695f038 37%,#fff3ce8c 46%,#ffffffed 50%,#ffad858f 56%,transparent 68%);
+}
+#app #topbar{position:relative;isolation:isolate;z-index:3100;background-image:var(--mast)}
+#app #topbar::before,#app #topbar::after{
+ content:"";position:absolute;pointer-events:none;z-index:-1;inset:0;
+ top:auto;height:5px;background:var(--stripe) 110% 0 / 190% 100% no-repeat;
+}
+#app #topbar::after{
+ top:auto;height:2px;
+ background-image:linear-gradient(90deg,transparent 29%,var(--second) 41%,var(--spec) 49%,var(--rim) 54%,transparent 71%);
+}
+#app #main #mhead,body.chat-mode #app #main #mhead{
+ background:linear-gradient(105deg,var(--reading),var(--paper) 72%,var(--surface))
+}
+#app .shore .shore-talk,#app .sea-scene .sea-controls,body.chat-mode #app #main .chatbar,#app #expandedNav,#app #main .cquick{
+ background-image:var(--card-wash)
+}
+#app .shore .shore-talk::before,#app .sea-scene .sea-controls::before{
+ content:"";position:absolute;inset:-1px;pointer-events:none;border-radius:inherit;padding:1.5px;
+ background:conic-gradient(from var(--beam-angle),transparent 0 11%,var(--second) 19%,var(--spec) 24%,var(--rim) 27%,transparent 34% 60%,var(--second) 69%,var(--spec) 73%,transparent 81%);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+}
+#app .shore .shore-talk form{background:linear-gradient(90deg,var(--second),var(--rim),var(--spec),var(--second)) 0 100% / 240% 1px no-repeat;border:0}
+body.chat-mode #app #main #cin{background-image:linear-gradient(101deg,var(--well),var(--reading))}
+#app #main #csend::after,.shore .shore-talk .shore-tools button.shore-play::after{
+ inset:auto 0 0;height:2px;width:100%;background:linear-gradient(112deg,transparent 15%,#fffbd6 50%,transparent 78%)
+}
+@media(prefers-reduced-motion:no-preference){
+ #app #topbar::before{animation:tidal-ribbon 5s linear infinite}
+ #app #topbar::after{animation:tidal-ribbon 5s linear -.22s infinite}
+ #app .shore .shore-talk::before{animation:rim-track 5s linear infinite}
+ #app .sea-scene .sea-controls::before{animation:rim-track 7.5s linear -2s infinite reverse}
+ #app .shore .shore-talk form{animation:shore-underline 3.8s ease-in-out infinite alternate}
+ @keyframes shore-underline{from{background-position:110% 100%}to{background-position:-10% 100%}}
+ #app #main #csend:not(:disabled)::after,.shore .shore-talk .shore-tools button.shore-play:not(:disabled)::after{animation:gold-pass 2.5s ease-in-out infinite}
+}
+@keyframes tidal-ribbon{from{background-position:150% 50%}to{background-position:-50% 50%}}
+@keyframes rim-track{to{--beam-angle:360deg}}
+@keyframes gold-pass{0%{transform:translateX(-115%)}60%,100%{transform:translateX(115%)}}
+/* The moving coastline is clipped inside its own layer. Menus and focus rings remain outside. */
+#app #topbar .tide-ribbon{position:absolute;inset:auto 0 0;height:10px;z-index:-2;overflow:hidden;pointer-events:none;contain:strict}
+.tide-ribbon svg{width:200%;height:100%;position:absolute;inset:0;stroke-width:1;stroke:#ffe0ac88;fill:#ffba8230;transform-origin:left}
+.tide-ribbon svg:nth-child(2){fill:#91c1ff3d;stroke:#c0e4ffb8}
+.tide-ribbon svg:nth-child(3){fill:#9caafe26;stroke:#f8faff69}
+:root:is([data-light=day],[data-light=dawn]) .tide-ribbon svg{fill:#fff7ea70;stroke:#fff9ef}
+:root:is([data-light=day],[data-light=dawn]) .tide-ribbon svg:nth-child(2){fill:#699ef32e;stroke:#458bd782}
+:root:is([data-light=day],[data-light=dawn]) .tide-ribbon svg:nth-child(3){fill:#ffae8226}
+#app #topbar #nav{position:relative}
+#app #topbar #nav .nav-glide{
+ position:absolute;pointer-events:none;left:0;top:0;border-radius:10px;box-sizing:border-box;
+ background:radial-gradient(64px 48px at var(--spot,50%) 100%,#ffdf9657,transparent),linear-gradient(115deg,#fff3,#ffffff08);
+ box-shadow:inset 0 1px #ffffff64,inset 0 -1px #ffffff29;
+ transition:transform .27s cubic-bezier(.18,.81,.22,1),width .22s,height .2s,opacity .2s;opacity:.68
+}
+#app #topbar #nav:hover .nav-glide{opacity:1}
+#app #topbar #nav>.nav-item{isolation:isolate;overflow:hidden;z-index:1;transition:color .19s,scale .18s;translate:none;transform:none;border-radius:10px}
+#app #topbar #nav>.nav-item .ni{transition:transform .22s cubic-bezier(.17,.79,.24,1)}
+#app #topbar #nav>.nav-item:hover .ni{transform:translateY(-2px) scale(1.11)}
+#app #topbar #nav>.nav-item:active{scale:.96}
+#app #topbar #nav>.nav-item .nav-wave{position:absolute;pointer-events:none;z-index:-1;width:230px;height:230px;margin:-115px;border-radius:50%;background:radial-gradient(circle,#ffce8030,transparent 65%)}
+#app #topbar #nav>.nav-item.on{color:#ffe3ad;text-shadow:0 1px 3px #0b183a}
+#app #topbar #nav>.nav-item:not(.on):not([aria-expanded=true]),#app #topbar button.sound-toggle{color:#f4f5ff}
+#app #topbar #nav>.nav-item::after{height:3px;border-radius:3px}
+#app #topbar .app-brand strong{font-size:22px;letter-spacing:.04em}
+#app #topbar .app-brand .tide-mark{border-radius:10px;box-shadow:0 0 0 1px #ffffff90}
+:root:is([data-light=day],[data-light=dawn]) #app #topbar #nav>.nav-item:not(.on):not([aria-expanded=true]),
+:root:is([data-light=day],[data-light=dawn]) #app #topbar button.sound-toggle{color:#203b63}
+:root:is([data-light=day],[data-light=dawn]) #app #topbar #nav>.nav-item.on{color:#953122;text-shadow:none}
+:root:is([data-light=day],[data-light=dawn]) #app #topbar .nav-glide{background:linear-gradient(112deg,#fffc,#ffe5c7ad);box-shadow:inset 0 1px white}
+#app #topbar .tide-menu{z-index:20;animation:none}
+#app #topbar .menu-area button svg{pointer-events:none}
+#app #topbar .tide-menu .menu-area button{transition:background-color .18s,translate .21s}
+#app #topbar .tide-menu .menu-area button:hover{translate:3px 0}
+#app #main #mhead #actions .abtn,body.chat-mode #app #main .cquick button.cq,#app #stagePane .stage-controls button{
+ background-image:linear-gradient(114deg,var(--click),var(--reading),var(--surface));background-size:180% 100%;
+ transition:background-position .25s,box-shadow .21s,transform .18s
+}
+#app #main #mhead #actions .abtn:hover,body.chat-mode #app #main .cquick button.cq:hover,#app #stagePane .stage-controls button:hover{
+ background-position:100% 50%;box-shadow:inset 0 -2px var(--amber);transform:translateY(-1px)
+}
+body.chat-mode #app #main #ccard .cctop,.tide-sheet[open],#app .star-detail{background-image:var(--card-wash)}
+#app #starwrap .star-detail{background-image:linear-gradient(123deg,#132544,#2e3550)}
+#app #main #cin:focus{border-color:var(--amber)}
+@media(prefers-reduced-motion:no-preference){
+ .tide-ribbon svg:first-child{animation:ribbon-loop 12s linear infinite}
+ .tide-ribbon svg:nth-child(2){animation:ribbon-loop 8s linear infinite reverse}
+ .tide-ribbon svg:last-child{animation:ribbon-loop 17s linear infinite}
+ #app .chatbar,#app #main #mhead,#app .shore .shore-talk,#app .sea-controls,#app .cquick,#app #ccard .cctop,.tide-sheet[open]{
+  background-size:166% 128%;animation:shade-change 6s ease-in-out alternate infinite
+ }
+}
+@keyframes ribbon-loop{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+@keyframes shade-change{from{background-position:0% 50%}to{background-position:100% 50%}}
+
+/* Keep the coast fixed behind the scrolling message list, even during streaming. */
+body.chat-mode #app #main .chat-shore{
+ flex:1 1 0;position:relative;isolation:isolate;min-height:0;display:flex;flex-direction:column;
+ overflow:hidden;background:var(--shore-glass)
+}
+body.chat-mode #app #main .chat-shore #cbox{position:relative;background:transparent;z-index:1}
+body.chat-mode #app #main #cbox .chat-intro{height:0;padding:0;margin:0;pointer-events:none}
+.chat-reflections{position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:strict}
+.chat-reflections::before,.chat-reflections::after{content:'';position:absolute;pointer-events:none}
+.chat-reflections::before{inset:-8% -25% 41%;background:radial-gradient(ellipse at 43% 62%,#ffdeb524,transparent 45%)}
+.chat-reflections::after{inset:49% -18% 0;
+ background:repeating-linear-gradient(175deg,transparent 0 6px,#b5dcff4d 7px,transparent 8px 14px,#fff1cb7a 15px,transparent 16px 21px);
+ mask-image:radial-gradient(ellipse 18% 68% at 55% 22%,#000,transparent 99%)}
+@media(prefers-reduced-motion:no-preference){
+ .chat-reflections::before{animation:coast-cloud 13s ease-in-out infinite alternate}
+ .chat-reflections::after{animation:coast-current 5.8s ease-in-out infinite alternate,coast-gleam 3.3s ease-in-out infinite alternate}
+}
+@keyframes coast-cloud{from{transform:translateX(-16%);opacity:.35}to{transform:translateX(26%);opacity:.92}}
+@keyframes coast-current{from{transform:translate(-6%,0) skewX(12deg)}to{transform:translate(7%,3%) skewX(-12deg)}}
+@keyframes coast-gleam{from{opacity:.22}to{opacity:.64}}
+body.chat-mode #app #main :is(#mhead,#ccard,.cquick,.chatbar){background:var(--shore-silk);background-size:165% 100%;border:0}
+
+body.chat-mode #app #main #ccard .cctxt{padding:0}
+body.chat-mode #app #main #ccard .cctxt::before{content:"今天穿了"}
+body.chat-mode #app #main #ccard .cctxt::after{position:static;content:" · 查看状态";margin-left:8px}
+body.chat-mode #app #main #ccard.open .cctxt::after{content:" · 收起"}
+body.chat-mode #app #main #ccard .cctop:hover .cc-outfit{text-decoration:underline;text-underline-offset:4px}
+body.chat-mode #app #main #mhead #actions .abtn,body.chat-mode #app #main .cquick button.cq,body.chat-mode #app #main .chatbar button.cemo{
+ background:none;border-color:transparent;box-shadow:none;min-height:40px
+}
+body.chat-mode #app #main #mhead #actions .abtn:hover,body.chat-mode #app #main .cquick button.cq:hover,body.chat-mode #app #main .chatbar button.cemo:hover{
+ background:linear-gradient(115deg,transparent,#ffffff42);box-shadow:inset 0 -2px var(--amber)
+}
+body.chat-mode #app #main #mhead #actions .call-open{background:#fff2;border-color:#fff4}
+body.chat-mode #app #main #mhead #actions .abtn:active,body.chat-mode #app #main .cquick button.cq:active{transform:scale(.94)}
+@media(max-width:720px){body.chat-mode #app #main #ccard .cctop{padding-left:16px}}
+
+@property --tide-deep{syntax:"<color>";inherits:true;initial-value:#101d39}
+@property --tide-mid{syntax:"<color>";inherits:true;initial-value:#295282}
+@property --tide-light{syntax:"<color>";inherits:true;initial-value:#92ceff}
+body[data-scene]{--tide-deep:#162643;--tide-mid:#395480;--tide-light:#ffd59f}
+:root[data-light=day] body[data-scene]{--tide-deep:#142238;--tide-mid:#365775;--tide-light:#f6c393}
+:root[data-light=dawn] body[data-scene]{--tide-deep:#283459;--tide-mid:#695979;--tide-light:#ffccac}
+:root[data-light=sunset] body[data-scene]{--tide-deep:#312748;--tide-mid:#84485a;--tide-light:#ffc188}
+:root[data-light=night] body[data-scene]{--tide-deep:#0d1529;--tide-mid:#263757;--tide-light:#f3c891}
+:root[data-light] body[data-scene=sea]{--tide-mid:#154778;--tide-light:#ffd587}
+:root[data-light] body[data-scene=star]{--tide-deep:#070e1d;--tide-mid:#252c50;--tide-light:#a5dbff}
+:root[data-light] body[data-scene=house]{--tide-deep:#302c41;--tide-mid:#73505a;--tide-light:#ffcc91}
+:root[data-light] body:is([data-scene=diary],[data-scene=memory],[data-scene=qzone]){--tide-deep:#25273e;--tide-mid:#604562;--tide-light:#f8ceb7}
+:root[data-light] body:is([data-scene=wardrobe],[data-scene=fit]){--tide-deep:#2d264c;--tide-mid:#70527e;--tide-light:#ffc4d1}
+:root[data-light] body[data-scene=timeline]{--tide-mid:#384c71;--tide-light:#ffc596}
+:root[data-light] body[data-scene=overview]{--tide-deep:#152541;--tide-mid:#355282;--tide-light:#ffcf98}
+:root[data-light] body[data-scene=life]{--tide-deep:#14233c;--tide-mid:#345775;--tide-light:#bfdcff}
+:root[data-light] body:is([data-scene=body],[data-scene=physio]){--tide-deep:#242039;--tide-mid:#674968;--tide-light:#ffd0bc}
+:root[data-light] body[data-scene=console]{--tide-deep:#111e33;--tide-mid:#32445e;--tide-light:#9ecbfc}
+:root[data-light] body[data-scene=album]{--tide-deep:#1c2844;--tide-mid:#435581;--tide-light:#ffcb9d}
+body[data-scene]{
+ --paper:color-mix(in srgb,var(--tide-mid) 24%,#12213b);
+ --surface:color-mix(in srgb,var(--tide-mid) 42%,#172743);
+ --reading:color-mix(in srgb,var(--tide-mid) 28%,#132039);
+ --click:color-mix(in srgb,var(--tide-mid) 48%,#213652);
+ --card-wash:linear-gradient(115deg,var(--paper),var(--surface) 72%,var(--reading));
+ --glow:#ffc0961a;
+ --night-raised:var(--paper);--night-panel:var(--surface);--night-controls:var(--click);
+ --night-line:color-mix(in srgb,var(--tide-mid) 40%,#394563);
+ --moonlight:var(--tide-light);
+}
+body[data-scene] #app{
+ --mast:linear-gradient(110deg,var(--tide-deep),color-mix(in srgb,var(--tide-deep) 42%,var(--tide-mid)) 69%,var(--tide-deep));
+ --stripe:linear-gradient(109deg,transparent 31%,#82bbff24 42%,color-mix(in srgb,var(--tide-light) 40%,transparent) 49%,#acdfff1a 54%,transparent 63%);
+ --mark:var(--tide-light);--rim:var(--mark);
+}
+body[data-scene] #app #topbar{background:var(--mast)}
+body[data-scene] #view :is(.tile,.entry,.article .acontent,.mem,.focus,.ofit,.fit-custom,.qcard,.about-card,.mon-panel){
+ background-image:linear-gradient(112deg,var(--paper),var(--reading) 62%,var(--surface));border-color:var(--night-line)
+}
+body[data-scene] #view :is(.tile,.entry):hover{border-color:var(--tide-light)}
+body[data-scene] #view :is(.tabs .tab.on,.mon-button[aria-pressed=true]){box-shadow:inset 0 -2px var(--tide-light)}
+body.chat-mode #app #main #cbox .msg.her .thinking{color:#314c6f}
+body.chat-mode #app #main #cbox .msg.her .tdots i{background:#26486f}
+body[data-scene] #app .tide-ribbon{opacity:.72}
+body[data-scene] #app #topbar #nav>.nav-item:is(.on,[aria-expanded=true])::after{background-size:230% 100%}
+@media(prefers-reduced-motion:no-preference){
+ body[data-scene] #app #topbar #nav>.nav-item:is(.on,[aria-expanded=true])::after{animation:light-track 3.4s ease-in-out alternate infinite}
+}
+:root[data-light] body[data-scene] #app #topbar :is(.app-brand strong,button.sound-toggle,.netstat .dot),
+:root[data-light] body[data-scene] #app #topbar #nav>.nav-item:not(.on):not([aria-expanded=true]){color:#e1eeff}
+:root[data-light] body[data-scene] #app #topbar #nav>.nav-item:is(.on,[aria-expanded=true]),
+:root[data-light] body[data-scene] #app #topbar button.tide-clock{color:var(--mark);text-shadow:0 1px 3px #0d173b}
+:root[data-light] body[data-scene] #app #topbar .nav-glide{background:radial-gradient(54px at var(--spot,50%) 110%,#ffca8238,transparent),#0a183c77;box-shadow:inset 0 1px #ffffff38}
+:root[data-light] body[data-scene] .tide-ribbon svg{fill:#65b1ff21;stroke:#9bd3ff85}
+:root[data-light] body[data-scene] .tide-ribbon svg:nth-child(2){fill:#17296140;stroke:var(--tide-light);stroke-width:1.4}
+:root[data-light] body[data-scene] .tide-ribbon svg:last-child{fill:#d4eaff0d;stroke:#b7dcff4d}
+body[data-scene] #app #main #mhead{background:linear-gradient(105deg,var(--tide-deep),var(--tide-mid) 140%);color:#eef6ff;border:0}
+body[data-scene] #app #main #mhead :is(#ttl,#sub,#back,#actions .abtn){color:#e8f3ff}
+body[data-scene] #app #main #mhead :is(#back,#actions .abtn){background:#111c342e;border-color:#ffffff26}
+body[data-scene] #app #main #mhead #actions .abtn:hover{background:#ffffff26;box-shadow:inset 0 -2px var(--tide-light)}
+body[data-scene=house] #app #main,body[data-scene=star] #app #main,body.chat-mode #app{background:var(--tide-deep)}
+body.chat-mode #app #main{
+ --shore-silk:linear-gradient(90deg,var(--tide-deep),color-mix(in srgb,var(--tide-mid) 55%,var(--tide-deep)));
+ --shore-glass:linear-gradient(180deg,var(--tide-deep),#061430af 13%,#0a1533ac 52%,#06142fc2 86%,var(--tide-deep)),var(--coast) 21% center/cover;
+ --text:#eaf4ff;--muted:#c9e1fc;--amber:var(--tide-light);--accent:var(--tide-light);--hint:#c9dcf6;
+}
+body.chat-mode #app #main .chat-shore:has(.chat-intro):not(:has(#chatskel)){
+ background:linear-gradient(to bottom,var(--tide-deep),transparent 23% 77%,var(--tide-deep)),linear-gradient(#0d183c96,#07183785),var(--coast) 21% center/cover
+}
+body.chat-mode #app #main #ccard,body.chat-mode #app #main #mhead,
+body.chat-mode #app #main :is(.chatbar,.cquick){border-radius:0;background:var(--shore-silk);animation:none}
+body.chat-mode #app #main #mhead{border-radius:12px 12px 0 0;background:linear-gradient(transparent 25%,var(--tide-deep)),var(--shore-silk)}
+body.chat-mode #app #main #ccard{background:var(--shore-silk)}
+body.chat-mode #app #main .cquick{background:linear-gradient(var(--tide-deep),transparent),var(--shore-silk)}
+body.chat-mode #app #main #ccard .ccbody{background:#142949;--paper:#1c3153;--surface:#253e65}
+body.chat-mode #app #main #view{border-radius:0 0 12px 12px;border:0}
+body.chat-mode #app #main #cin{background:linear-gradient(110deg,#0d1c39,#152f51);color:#edf6ff;border-color:#859fc082}
+body.chat-mode #app #main #cin::placeholder{color:#c1d2e6}
+body.chat-mode #app #main #cbox .crow .msg.her{
+ color:#162744;background:linear-gradient(108deg,#cad9ea,#d7dfec);border:1px solid #e2eeff99;border-top-left-radius:4px
+}
+body.chat-mode #app #main #cbox .crow .msg.me{
+ color:#fff6ee;background:linear-gradient(116deg,#335174,#344767);border:1px solid #83b7ec88;border-top-right-radius:4px
+}
+body.chat-mode #app #main #cbox .crow .msg{box-shadow:0 3px 10px #05112948;line-height:1.65}
+body.chat-mode #app #main #cbox .crow .msg a{color:inherit;text-decoration:underline}
+body.chat-mode #app #main #cbox :is(.ctm,.ctick,.cday,.cspeak,.creact,.cmore,.message-options-dot){color:#d5e6fa;background:#122747}
+body.chat-mode #app #main #cbox .ctick{background:none;color:#e5efff}
+body.chat-mode #app #stagePane .stage-controls button{background:linear-gradient(115deg,#102448,#224879);color:#e6f2ff;border-color:#ffe4b852}
+.tide-contact{position:fixed;pointer-events:none;z-index:99999;color:var(--tide-light);width:0;height:0}
+.tide-contact i{position:absolute;left:-2px;top:-2px;width:5px;height:5px;background:currentColor;border-radius:50%;box-shadow:0 0 4px currentColor;opacity:0}
+.tide-contact i:nth-child(even){color:#aadfff}
+.tide-contact::before{content:"";position:absolute;inset:-4px -20px;border:1px solid currentColor;border-radius:50%;animation:contact-wave .44s ease-out both}
+@keyframes contact-wave{from{transform:scale(.12);opacity:1}to{transform:scale(1.4);opacity:0}}
+@media(prefers-reduced-motion:no-preference){
+ body[data-scene]{transition:--tide-deep .36s,--tide-mid .42s,--tide-light .32s}
+ body.chat-mode #app #main #cin:focus{background:var(--stripe) 110% 0/230% 2px no-repeat,#102343;animation:tidal-ribbon 3s linear infinite}
+}
+body.chat-mode #app #main #cbox .ccol .msg{max-width:100%;box-sizing:border-box;width:fit-content}
+body.chat-mode #app #main #cbox .ccol .message-meta{
+ display:flex;align-items:center;flex-wrap:wrap;width:fit-content;max-width:100%;gap:4px
+}
+body.chat-mode #app #main #cbox .message-meta :is(.ctm,.creact,.cspeak){margin:0;align-self:center;min-height:28px;border-radius:6px}
+body.chat-mode #app #main #cbox .message-meta .creact{min-width:32px}
+body.chat-mode #app #main #cbox .message-meta .ctm{background:none}
+body.chat-mode #app #main #cbox .message-meta button:hover{background:#2a4976;color:#ffd399}
+body.chat-mode #app #main #cbox .message-meta .message-options-dot{background:none}
+body.chat-mode #app #main #cbox .crow.me .cav{background:#385793;color:#f4efff}
+body.chat-mode #app #main #mhead #actions .abtn:not(.call-open){background:none;border-color:transparent}
+body.chat-mode #app #main #mhead #actions .abtn:hover{background:#ffffff21;box-shadow:inset 0 -2px var(--tide-light)}
+body.chat-mode #app #main .cquick .voice-ask[aria-pressed=false]{color:#ffce97}
+body.chat-mode #app #main .cquick .voice-ask[aria-pressed=true]{background:var(--guidelight);color:#252038}
+@media(pointer:coarse){
+ body.chat-mode #app #main #cbox .message-meta :is(.ctm,.creact,.cspeak){min-height:44px;min-width:44px}
+}
+
+/* The tab ink follows the pointer. Keep all light below the glyphs. */
+:root[data-light] body[data-scene] #app #topbar #nav .nav-glide{
+ background:linear-gradient(transparent 72%,#ffdfa615);border-radius:0;box-shadow:none
+}
+:root[data-light] body[data-scene] #app #topbar #nav .nav-glide::after{
+ content:"";position:absolute;inset:auto 12px 0;height:2px;
+ background:linear-gradient(90deg,transparent,var(--mark) 22%,#fff2d2 51%,var(--mark) 78%,transparent)
+}
+#app #topbar #nav>.nav-item::after{height:1px;opacity:.62}
+#app #topbar #nav>.nav-item{font-size:14px;letter-spacing:.035em;padding-inline:16px}
+#app #topbar #nav>.nav-item:hover .ni{transform:translateY(-1px) rotate(-5deg)}
+#app #topbar .app-brand strong{font-family:var(--book);letter-spacing:.1em}
+body[data-scene] #app #main #mhead #actions .abtn:not(.on):not([aria-pressed=true]):not(:hover){
+ background:transparent;box-shadow:none;border-color:transparent
+}
+body[data-scene] #app #main #mhead #actions .abtn svg{stroke-width:1.5}
+body.chat-mode #app #main #mhead .ht{display:flex;align-items:center;flex-wrap:wrap;column-gap:8px}
+body.chat-mode #app #main #mhead #ttl{flex-basis:100%;font-size:20px;font-weight:650;letter-spacing:.025em;line-height:1.4}
+body.chat-mode #app #main #mhead #sub{margin:0;color:#b3c6d9;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.chat-mode #app #main #mhead .cctop{
+ padding:0;gap:4px;line-height:22px;max-width:44%;height:auto;background:none;white-space:nowrap;color:var(--tide-light)
+}
+body.chat-mode #app #main #mhead .cctop::before{content:"";height:10px;width:1px;background:#b2c9e266;margin-right:4px}
+body.chat-mode #app #main #mhead .cctxt{overflow:hidden;text-overflow:ellipsis;min-width:0}
+body.chat-mode #app #main #mhead .cc-outfit{color:inherit}
+body.chat-mode #app #main #mhead .ccarrow{color:inherit;display:flex}
+body.chat-mode #app #main #mhead .cctop[aria-expanded=true] .ccarrow{transform:rotate(180deg)}
+body.chat-mode #app #main #mhead .cctop:hover{color:#fff1d8}
+body.chat-mode #app #main #mhead #actions .abtn[aria-label]:has(.coast-icon){
+ font-size:0;padding:0;gap:0;width:44px;height:44px;justify-content:center;align-items:center
+}
+body.chat-mode #app #main #mhead #actions .abtn .coast-icon{display:inline-flex;margin:0}
+body.chat-mode #app #main #mhead #actions .abtn .coast-icon svg{width:20px;height:20px}
+body.chat-mode #app #main #mhead #actions .call-open{color:var(--tide-light)}
+body.chat-mode #app #main #mhead #actions{gap:0}
+body.chat-mode #app #main #chatPhrases[hidden]{display:none}
+body.chat-mode #app #main #chatPhrases:not([hidden]){display:flex}
+body.chat-mode #app #main .chatbar{
+ max-width:none;align-items:center;gap:4px;padding:12px 16px max(16px,env(safe-area-inset-bottom));
+ background:linear-gradient(var(--tide-deep),transparent),var(--shore-silk)
+}
+body.chat-mode #app #main .chatbar .cemo{padding:0;width:40px;min-width:40px;height:44px;color:#c2d3e6}
+body.chat-mode #app #main .chatbar .phrase-toggle[aria-expanded=true]{color:var(--tide-light)}
+body.chat-mode #app #main .chatbar #cin{
+ min-width:0;background:linear-gradient(90deg,#9bbcdf63,#dceafa2b) left bottom/100% 1px no-repeat;
+ border:0;border-radius:0;padding-inline:8px;box-shadow:none;line-height:1.6;font-size:15px
+}
+body.chat-mode #app #main .chatbar #cin:focus{background:linear-gradient(90deg,var(--tide-light),#bfdcff) left bottom/100% 1px no-repeat;animation:none}
+body.chat-mode #app #main .chatbar .voice-ask{
+ flex:none;min-height:44px;padding:0 12px;background:none;border:0;color:#cbd8e5;font:inherit;font-size:13px
+}
+body.chat-mode #app #main .chatbar .voice-ask[aria-pressed=true]{color:var(--tide-light);box-shadow:inset 0 -2px currentColor}
+body.chat-mode #app #main .chatbar #csend{min-height:40px;padding-inline:20px;font-size:14px;font-weight:600}
+body.chat-mode #app #main #cbox .crow .message-meta{gap:2px;align-items:center}
+body.chat-mode #app #main #cbox .message-meta :is(.ctm,.creact,.cspeak:not(.playing)){
+ border:none;box-shadow:none;background:none;color:#c1d1e5;text-shadow:0 1px 3px #051329
+}
+body.chat-mode #app #main #cbox .message-meta .ctm{font:11px var(--time);font-variant-numeric:tabular-nums}
+body.chat-mode #app #main #cbox .message-meta .cspeak .sp-bars i{background:currentColor}
+body.chat-mode #app #main #cbox .ccol{gap:2px}
+body.chat-mode #app #main #cbox .message-meta button:hover{background:#1c3454;color:var(--tide-light)}
+@media(hover:hover) and (pointer:fine){
+ body.chat-mode #app #main #cbox .message-meta :is(.creact,.message-options-dot,.ctick){opacity:0;transition:opacity .18s}
+ body.chat-mode #app #main #cbox .crow:is(:hover,:focus-within) .message-meta :is(.creact,.message-options-dot,.ctick){opacity:1}
+ body.chat-mode #app #main #cbox .message-meta .creact{order:2}
+}
+@media(max-width:820px){
+ #app #topbar #nav>.nav-item{padding-inline:8px;font-size:13px}
+ body.chat-mode #app #main #mhead #actions .abtn[aria-label]:has(.coast-icon){width:36px}
+ body.chat-mode #app #main .chatbar{padding-inline:8px;gap:0}
+ body.chat-mode #app #main .chatbar #csend{padding-inline:12px}
+ body.chat-mode #app #main .chatbar .voice-ask{font-size:0;min-width:36px;padding:4px}
+ body.chat-mode #app #main .chatbar .voice-ask::before{content:"语音";font-size:12px}
+ body.chat-mode #app #main #mhead .ht{column-gap:4px}
+ body.chat-mode #app #main #mhead #ttl{font-size:17px}
+ body.chat-mode #app #main #mhead .cctop{max-width:40%}
+}
+@media(max-width:480px){
+ #app #topbar #nav>.nav-item{font-size:11px;padding-inline:4px}
+ body.chat-mode #app #main #mhead #actions .call-open{font-size:0;gap:0;width:36px;padding:0}
+ body.chat-mode #app #main #mhead #sub{font-size:11px}
+ body.chat-mode #app #main #mhead .cctop{font-size:11px;max-width:45%}
+}
+@media(max-width:440px){
+ body.chat-mode #app #main .chatbar .cemo{width:36px;min-width:36px}
+ body.chat-mode #app #main .chatbar #csend{min-width:44px;padding:0 8px}
+ body.chat-mode #app #main .chatbar{padding-inline:4px}
+ body.chat-mode #app #main #mhead{gap:6px}
+ body.chat-mode #app #main #mhead #actions .mobile-stage{padding-inline:4px}
+}
+
+#nav .coast-etching{
+ flex:1 1 0;min-width:0;display:flex;justify-content:flex-end;align-items:center;
+ height:52px;pointer-events:none;color:#a8c8e3;overflow:hidden;
+ mask-image:linear-gradient(90deg,transparent,#000 18%,#000 89%,transparent)
+}
+.coast-etching svg{width:min(100%,320px);max-height:100%;mask-image:linear-gradient(90deg,transparent,#000 16%,#000 88%,transparent)}
+.coast-etching svg>g{opacity:0;transition:opacity .36s}
+.coast-etching .etch-lit{fill:var(--tide-light);stroke:var(--tide-light)}
+.coast-etching .beacon-fan{color:var(--tide-light)}
+body:not(.reading-mode):not([data-scene=house]) .etch-water,body[data-scene=house] .etch-home,body.reading-mode .etch-stars{opacity:.86}
+@media(max-width:960px){#nav .coast-etching{display:none}}
+@media(prefers-reduced-motion:no-preference){
+ .beacon-fan{transform-origin:223px 15px;animation:beam-shift 6.8s ease-in-out infinite alternate}
+ .etch-sail{animation:tidal-sail 12s ease-in-out alternate infinite}
+ .etch-smoke{animation:roof-drift 3s ease-out infinite}
+ .etch-stars .etch-lit{animation:starlight 2.8s ease-in-out alternate infinite}
+ body.reading-mode .etch-water *,body[data-scene=house] .etch-water *,body:not(.reading-mode) .etch-stars *,body:not([data-scene=house]) .etch-home *{animation-play-state:paused}
+}
+@keyframes beam-shift{from{opacity:.18;transform:rotate(-6deg) scaleX(.6)}to{opacity:.75;transform:rotate(4deg) scaleX(1)}}
+@keyframes tidal-sail{0%{transform:translate(-5px,0)}45%{transform:translate(13px,-1.5px)}100%{transform:translate(36px,.4px)}}
+@keyframes roof-drift{from{opacity:0;transform:translate(0,2px)}40%{opacity:.7}to{opacity:0;transform:translate(5px,-4px)}}
+@keyframes starlight{from{opacity:.48}to{opacity:1}}
+
+/* Atmosphere lives below the scroll surface. No event handlers or frame timers. */
+.chat-reflections .weather-layer{opacity:.41;mask-image:linear-gradient(#000 38%,transparent 97%)}
+.chat-reflections .chat-meteors{position:absolute;inset:0;pointer-events:none}
+[data-light=dawn] .chat-reflections::before{background:radial-gradient(ellipse at 46% 64%,#ffbba63b,transparent 42%)}
+[data-light=day] .chat-reflections::before{background:radial-gradient(ellipse at 52% 51%,#adcfff35,transparent 38%)}
+[data-light=sunset] .chat-reflections::before{background:radial-gradient(ellipse at 42% 80%,#ff92523b,transparent 46%)}
+[data-light=sunset] .chat-reflections::after{background:repeating-linear-gradient(176deg,transparent 0 7px,#ffc07970 8px,transparent 9px 16px)}
+@media(prefers-reduced-motion:no-preference){
+ [data-light=night] .chat-meteors::before,[data-light=night] .chat-meteors::after{
+  content:'';position:absolute;pointer-events:none;top:9%;left:59%;height:2px;width:clamp(64px,15%,138px);
+  opacity:0;transform-origin:left center;
+  background:linear-gradient(90deg,#fff8dc,#b4d6ffab 10%,transparent);
+  clip-path:polygon(0 0,100% 50%,0 100%);
+  animation:bay-meteor 8.3s linear .6s infinite
+ }
+ [data-light=night] .chat-meteors::after{top:17%;left:34%;width:12%;animation-duration:12.7s;animation-delay:4.2s}
+ [data-air=rain] .chat-meteors,[data-air=snow] .chat-meteors{opacity:.56}
+ [data-light=day] .chat-reflections::after{animation-duration:4.8s,2.3s}
+ [data-light=dawn] .chat-reflections::before{animation-duration:19s}
+ [data-light=sunset] .chat-reflections::after{animation-duration:7s,4s}
+}
+@keyframes bay-meteor{
+ 0%{transform:translate(75%,-32px) rotate(-23deg) scaleX(.1);opacity:0}
+ 2%{opacity:.83}
+ 6%{transform:translate(-45%,22px) rotate(-23deg) scaleX(1);opacity:.75}
+ 11%,100%{transform:translate(-145%,68px) rotate(-23deg) scaleX(.16);opacity:0}
+}

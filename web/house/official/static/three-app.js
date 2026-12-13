@@ -37,7 +37,7 @@
   renderer.setPixelRatio(QUALITY.dpr);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.95;
+  renderer.toneMappingExposure = .95;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   // 场景和太阳几乎静止，阴影贴图按需刷新，不再每帧重画三张阴影图。
@@ -45,7 +45,7 @@
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x04070b);
-  scene.fog = new THREE.FogExp2(0x04070b, 0.008);
+  scene.fog = new THREE.FogExp2(0xc8e8fb, 0.011);
 
   // 环境反射：让金属、玻璃有东西可反射，不是纯色块
   function makeEnvMap() {
@@ -95,7 +95,7 @@
   function addContact(x, z, w, d, opacity) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), CONTACT_MAT);
     m.rotation.x = -Math.PI / 2;
-    m.position.set(x, 0.015, z);
+    m.position.set(x, 0.024, z);
     scene.add(m);
     return m;
   }
@@ -131,19 +131,19 @@
   }
   const SOFT_SHADOW_TEX = makeSoftShadowTex();
   const SOFT_SHADOW_MAT = new THREE.MeshBasicMaterial({
-    map: SOFT_SHADOW_TEX, transparent: true, opacity: 0.6, depthWrite: false,
+    map: SOFT_SHADOW_TEX, transparent: true, opacity: 0.19, depthWrite: false,
   });
   function addSoftShadow(x, z, w, d) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), SOFT_SHADOW_MAT);
     m.rotation.x = -Math.PI / 2;
-    m.position.set(x + 0.16, 0.012, z + 0.2);
+    m.position.set(x + .104, .027, z + .123);
     scene.add(m);
   }
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 140);
   const view = {
-    target: new THREE.Vector3(6.3, 0, 4.85),
-    dist: 20,
+    target: new THREE.Vector3(8.4, 0, 5.71),
+    dist: 28.1,
     az: Math.PI / 4,
     el: Math.PI / 4,
   };
@@ -176,7 +176,7 @@
     if (!THREE.EffectComposer || !THREE.RenderPass) return;
     composer = new THREE.EffectComposer(renderer);
     renderer.outputEncoding = THREE.LinearEncoding;
-    renderer.toneMappingExposure = 1.7;
+    renderer.toneMappingExposure = 1.05;
     composer.addPass(new THREE.RenderPass(scene, camera));
     if (THREE.SSAOPass && qs.get('ssao') !== '0') {
       ssaoPass = new THREE.SSAOPass(scene, camera, window.innerWidth, window.innerHeight);
@@ -195,23 +195,24 @@
       fxaaPass = new THREE.ShaderPass(THREE.FXAAShader);
       composer.addPass(fxaaPass);
     }
+    if(THREE.GammaCorrectionShader)composer.addPass(new THREE.ShaderPass(THREE.GammaCorrectionShader));
     resizePost();
     applyQuality();
   }
 
-  const hemi = new THREE.HemisphereLight(0xffd8b0, 0x1a1410, 0.5);
+  const hemi = new THREE.HemisphereLight(0xfff4ee, 0x8588ac, 0.5);
   const amb = new THREE.AmbientLight(0x3a3028, 0.9);
   const sun = new THREE.DirectionalLight(0xdfefff, 0.9);
   sun.position.set(8, 13, 10);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);  sun.shadow.camera.left = -10;
-  sun.shadow.camera.right = 10;
-  sun.shadow.camera.top = 10;
-  sun.shadow.camera.bottom = -10;
+  sun.shadow.mapSize.set(2048, 2048);  sun.shadow.camera.left = -14;
+  sun.shadow.camera.right = 14;
+  sun.shadow.camera.top = 14;
+  sun.shadow.camera.bottom = -14;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 50;
   sun.shadow.bias = -0.0006;
-  sun.target.position.set(6.3, 0, 4.45);
+  sun.target.position.set(8.4, 0, 5.71);
   scene.add(sun.target);
 
   const keySpot = new THREE.SpotLight(0xffc890, 1.4, 18, 0.62, 0.55, 1.2);
@@ -271,34 +272,32 @@
   const roomLights = [];
   const windowMats = [];
   const cityMats = [];
-  const windowSpots = [];
+  let interior;
   const roomLabels = [];
   let lastWindowDay = null;
 
   const neon = 0xf0b878;
 
-  // 像素级遮挡：在"相机→TA"的视线上挖一个圆柱窗口，只挖掉挡住她的像素
-  const holeU = {
-    uHerPos: { value: new THREE.Vector3(6.3, 0.95, 4.4) },
-    uCamPos: { value: new THREE.Vector3() },
-    uRadius: { value: 0.5 },
-  };
-
-  function applyHole(m) {
-    if (!m || m.userData.hole) return;
-    m.userData.hole = true;
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.uHerPos = holeU.uHerPos;
-      shader.uniforms.uCamPos = holeU.uCamPos;
-      shader.uniforms.uRadius = holeU.uRadius;
-      shader.vertexShader = 'varying vec3 vWPos;\n' + shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
-      );
-      shader.fragmentShader = 'varying vec3 vWPos;\nuniform vec3 uHerPos;\nuniform vec3 uCamPos;\nuniform float uRadius;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  vec3 seg = uHerPos - uCamPos;\n  float tt = clamp(dot(vWPos - uCamPos, seg) / max(dot(seg, seg), 0.0001), 0.0, 1.0);\n  float dd = length(vWPos - (uCamPos + seg * tt));\n  float camD = length(vWPos - uCamPos);\n  float herD = length(uHerPos - uCamPos);\n  if (dd < uRadius && camD < herD - 1.6) discard;'
-      );
+  // Lightweight bounce shading shared by opaque room surfaces. Never punch
+  // holes in walls. The actor is rendered with the same depth buffer.
+  const indoorNight={value:0};
+  if(window.parent!==window)document.documentElement.dataset.light=parent.document.documentElement.dataset.light||'night';
+  function shadeInterior(m){
+    if(!m||m.userData.tideShade||!m.isMeshStandardMaterial)return;
+    m.userData.tideShade=true;
+    m.onBeforeCompile=shader=>{
+      shader.uniforms.tideNight=indoorNight;
+      shader.vertexShader='varying vec3 tideWorld;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\n tideWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+      shader.fragmentShader='varying vec3 tideWorld; uniform float tideNight;\n'+shader.fragmentShader.replace(
+        '#include <tonemapping_fragment>',[
+          'float foot=smoothstep(.015,.68,tideWorld.y);',
+          'float top=1.-smoothstep(2.18,2.62,tideWorld.y);',
+          'vec3 bounce=mix(vec3(.75,.68,.64),vec3(1.),foot)*(.89+.11*top);',
+          'gl_FragColor.rgb*=bounce*mix(vec3(1.),vec3(.82,.73,.78),tideNight);',
+          '#include <tonemapping_fragment>'
+        ].join('\n'));
     };
-    m.needsUpdate = true;
   }
 
   // ------------------------------------------------------------ 工具
@@ -335,21 +334,7 @@
     return d.getHours() + d.getMinutes() / 60;
   }
 
-  function routePos(route, t0, speed, t) {
-    if (!route || !route.length) return [6.3, 4.4];
-    if (route.length === 1) return route[0].slice();
-    let remain = Math.max(0, (t - t0) * speed);
-    let cur = route[0];
-    for (let i = 1; i < route.length; i++) {
-      const nxt = route[i];
-      const seg = dist2(cur, nxt);
-      if (seg <= remain) { remain -= seg; cur = nxt; continue; }
-      if (seg < 1e-9) { cur = nxt; continue; }
-      const k = remain / seg;
-      return [cur[0] + (nxt[0] - cur[0]) * k, cur[1] + (nxt[1] - cur[1]) * k];
-    }
-    return cur.slice();
-  }
+  const routePos=roomPosition;
 
   function herPos(t) {
     if (!state) return [6.3, 4.4];
@@ -358,12 +343,12 @@
 
   function mat(color, o = {}) {
     return new THREE.MeshStandardMaterial({
-      color,
-      metalness: o.metal != null ? o.metal : 0.45,
+      color:new THREE.Color(color).convertSRGBToLinear().lerp(new THREE.Color(color),.24),
+      metalness: o.metal != null ? o.metal * .48 : 0.09,
       roughness: o.rough != null ? o.rough : 0.5,
       emissive: o.emissive != null ? o.emissive : 0x000000,
       emissiveIntensity: o.ei != null ? o.ei : 1,
-      transparent: true,
+      transparent: false,
       opacity: 1,
       envMapIntensity: 0.3,
       flatShading: false,
@@ -418,7 +403,7 @@
       }
     });
     const rec = { obj, mats: [...new Set(mats)], target: 1 };
-    for (const m of rec.mats) applyHole(m);
+    for (const m of rec.mats) shadeInterior(m);
     faders.push(rec);
     obj.userData.fadeRec = rec;
     return rec;
@@ -450,103 +435,143 @@
 
   const FLOOR_TEX = makeFloorTexture('#101a26');
 
-  function makeWoodTexture(base, dark) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const g = c.getContext('2d');
-    g.fillStyle = base;
-    g.fillRect(0, 0, 512, 512);
-    for (let y = 0; y < 512; y += 64) {
-      g.fillStyle = dark;
-      g.fillRect(0, y, 512, 3);
-      g.fillStyle = 'rgba(255,225,185,.035)';
-      g.fillRect(0, y + 3, 512, 61);
-    }
-    for (let i = 0; i < 90; i++) {
-      const yy = Math.random() * 512;
-      g.strokeStyle = 'rgba(28,16,8,.12)';
-      g.lineWidth = 1;
-      g.beginPath();
-      g.moveTo(0, yy);
-      g.bezierCurveTo(170, yy + 8, 340, yy - 8, 512, yy + 3);
-      g.stroke();
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
+  // Shared material maps. Plank ends and grain wrap across tile boundaries.
+  function surface(size,paint){
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=size;
+    const g=canvas.getContext('2d');
+    let seed=23481;
+    const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    paint(g,noise);
+    const t=new THREE.CanvasTexture(canvas);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;
+    t.encoding=THREE.sRGBEncoding;
     return t;
   }
-  const WOOD_TEX = makeWoodTexture('#2a1c12', '#180f09');
-  const WOOD_DARK_TEX = makeWoodTexture('#241a11', '#140e08');
-
-  function makeStoneTexture() {
-    const c = document.createElement('canvas');
-    c.width = c.height = 512;
-    const g = c.getContext('2d');
-    g.fillStyle = '#26272b';
-    g.fillRect(0, 0, 512, 512);
-    for (let y = 0; y < 512; y += 128) {
-      for (let x = 0; x < 512; x += 128) {
-        g.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.02) + ')';
-        g.fillRect(x + 3, y + 3, 122, 122);
-        g.strokeStyle = 'rgba(10,10,12,.6)';
-        g.lineWidth = 2;
-        g.strokeRect(x, y, 128, 128);
+  function makeWoodTexture(shades){
+    return surface(1024,(g,r)=>{
+      g.fillStyle='#68422e';g.fillRect(0,0,1024,1024);
+      for(let i=0;i<12;i++){
+        const y=i*1024/12,h=1024/12-2.2;
+        for(let j=-1;j<2;j++){
+          const x=512*j+(i*161)%512;
+          g.fillStyle=shades[Math.floor(r()*shades.length)];
+          g.fillRect(x+2,y,510,h);
+          for(let k=0;k<52;k++){
+            const b=y+5+r()*(h-10);
+            g.lineWidth=.6+r()*2;
+            g.strokeStyle=k%3?'rgba(80,33,5,.093)':'rgba(255,228,173,.29)';
+            g.beginPath();g.moveTo(x+2,b);
+            g.bezierCurveTo(x+160,b-12*r(),x+205,b+12*r(),x+511,b+r()*3);
+            g.stroke();
+          }
+          g.fillStyle='#fff8d777';g.fillRect(x+2,y+1,510,1.6);
+        }
       }
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
-    return t;
+    });
   }
-  const STONE_TEX = makeStoneTexture();
-
-  function makeWallTexture(len) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const g = c.getContext('2d');
-    g.fillStyle = '#18181b';
-    g.fillRect(0, 0, 256, 256);
-    for (let x = 0; x < 256; x += 64) {
-      g.fillStyle = 'rgba(8,7,6,.6)';
-      g.fillRect(x, 0, 4, 256);
-      g.fillStyle = 'rgba(255,200,140,.05)';
-      g.fillRect(x + 4, 0, 1, 256);
+  const WOOD_TEX=makeWoodTexture(['#e9b17e','#dd9f6c','#eac195','#db9763','#f2c79e']);
+  const WOOD_DARK_TEX=makeWoodTexture(['#905741','#8a5845','#a5654c','#a0745d']);
+  const STONE_TEX=surface(512,(g,r)=>{
+    g.fillStyle='#918776';g.fillRect(0,0,512,512);
+    for(let i=0;i<4;i++){
+      g.fillStyle=i===1?'#d4dbcf':'#ede3cd';g.fillRect(i%2*256,Math.floor(i/2)*256,252,252);
     }
-    for (let i = 0; i < 50; i++) {
-      g.strokeStyle = 'rgba(255,215,170,.025)';
-      g.beginPath();
-      g.moveTo(0, i * 5.2);
-      g.lineTo(256, i * 5.2);
+    for(let j=0;j<2600;j++){
+      g.fillStyle=['#81786a30','#ffffff70','#986e5040','#66809151'][j%4];
+      g.beginPath();g.ellipse(r()*512,r()*512,r()*5,r()*3,r()*3,0,6.284);g.fill();
+    }
+  });
+  const plaster=surface(512,(g,r)=>{
+    const wash=g.createLinearGradient(0,0,0,512);
+    wash.addColorStop(0,'#ffe9d8');wash.addColorStop(.61,'#f9decd');
+    wash.addColorStop(.62,'#947461');wash.addColorStop(.63,'#f1d7b0');wash.addColorStop(.65,'#99bcb6');wash.addColorStop(1,'#517f80');
+    g.fillStyle=wash;g.fillRect(0,0,512,512);
+    for(let i=0;i<512;i+=128){
+      g.strokeStyle='#35565990';g.lineWidth=4;g.strokeRect(i+8,346,112,137);
+      g.strokeStyle='#e7f9e99c';g.strokeRect(i+12,350,104,129);
+    }
+    for(let j=0;j<9500;j++){
+      g.fillStyle=j%2?'#59341918':'#fffffc42';
+      g.fillRect(r()*512,r()*512,1+r()*2,1+r()*1.4);
+    }
+  });
+  function makeWallTexture(len){
+    const t=plaster.clone();t.repeat.set(Math.max(1,Math.round(len/2.3)),1);t.needsUpdate=true;return t;
+  }
+  const timber=surface(512,(g,r)=>{
+    g.fillStyle='#c79870';g.fillRect(0,0,512,512);
+    for(let j=0;j<820;j++){
+      const y=r()*512;
+      g.beginPath();g.lineWidth=.35+r()*1.1;
+      g.strokeStyle=j%4?'#59301b1a':'#ffebbf4a';
+      for(let x=0;x<=512;x+=4)g.lineTo(x,y+Math.sin(x*Math.PI/128+y*.09)*1.2+Math.sin(x*Math.PI/256+y*.042)*4);
       g.stroke();
     }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(Math.max(1, len / 1.3), 1);
-    t.anisotropy = 8;
-    return t;
-  }
-
-  function makeRugTexture() {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const g = c.getContext('2d');
-    g.fillStyle = '#16232f';
-    g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = 'rgba(103,232,249,.45)';
-    g.lineWidth = 4;
-    g.strokeRect(6, 6, 244, 244);
-    g.strokeStyle = 'rgba(103,232,249,.16)';
-    g.lineWidth = 2;
-    g.strokeRect(20, 20, 216, 216);
-    g.strokeStyle = 'rgba(103,232,249,.10)';
-    for (let i = 0; i < 4; i++) {
-      g.beginPath();
-      g.moveTo(34, 64 + i * 40);
-      g.lineTo(222, 64 + i * 40);
-      g.stroke();
+  });
+  const stoneTop=surface(512,(g,r)=>{
+    g.fillStyle='#deceba';g.fillRect(0,0,512,512);
+    for(let i=0;i<12000;i++){
+      g.fillStyle=['#9e7d653d','#faf2de94','#56423a24','#cfaf8d51'][i%4];
+      g.fillRect(512*r(),512*r(),.4+r()*2,.4+r()*1.6);
     }
-    return new THREE.CanvasTexture(c);
+  });
+  const weave=surface(256,(g,r)=>{
+    g.fillStyle='#f0f1ed';g.fillRect(0,0,256,256);
+    for(let i=0;i<256;i+=3){
+      g.fillStyle=i%2?'#96847848':'#72585537';
+      g.fillRect(i,0,1,256);g.fillRect(0,i,256,1);
+    }
+  });
+  weave.repeat.set(3,2);
+  function makeRugTexture(pattern){
+    return surface(512,(g,r)=>{
+      if(pattern!=='living'){
+        const bedroom=pattern==='bed';
+        g.fillStyle=bedroom?'#e3c1a1':'#7b9d90';g.fillRect(0,0,512,512);
+        const colors=bedroom?['#fff2da','#c1876f','#f6d3ac']:['#abc2a8','#e5cd97','#456f6d'];
+        for(let i=0;i<7;i++){
+          g.beginPath();g.strokeStyle=colors[i%3];g.lineWidth=i===3?13:4;
+          if(bedroom)g.arc(311,544,170+i*32,Math.PI,Math.PI*2);
+          else g.strokeRect(18+i*9,18+i*9,476-i*18,476-i*18);
+          g.stroke();
+        }
+        if(bedroom){
+          g.fillStyle='#ca886a';g.beginPath();g.ellipse(144,141,28,69,0,0,Math.PI*2);g.fill();
+          g.fillStyle='#fff2d8';g.fillRect(0,222,512,6);
+        }else for(let j=0;j<5;j++)for(let i=0;i<5;i++){
+          g.save();g.translate(98+i*79,98+j*79);g.rotate(Math.PI/4);g.strokeStyle=colors[2];g.lineWidth=2;g.strokeRect(-25,-25,50,50);g.restore();
+        }
+        return;
+      }
+      // Faded indigo kilim. Pattern and woven flecks are baked only once.
+      g.fillStyle='#486574';g.fillRect(0,0,512,512);
+      const diamond=(x,y,a,b,c)=>{
+        g.fillStyle=c;g.beginPath();g.moveTo(x-a,y);g.lineTo(x,y-b);g.lineTo(x+a,y);g.lineTo(x,y+b);g.fill();
+      };
+      for(const [d,col,l] of [[3,'#bba38a',5],[11,'#a19c88',2],[28,'#cfb599',3],[34,'#af9172',1],[48,'#92a8a3',2]]){
+        g.lineWidth=l;g.strokeStyle=col;g.strokeRect(d,d,512-2*d,512-2*d);
+      }
+      for(let side=0;side<4;side++){
+        for(let i=0;i<25;i++){
+          diamond(28+i*19,19,7,4,i%2?'#c28c72':'#e7ccaa');
+          diamond(40+i*18,40,3,2,'#c1b399');
+        }
+        g.translate(512,0);g.rotate(Math.PI/2);
+      }
+      for(let j=-5;j<=5;j++)for(let i=-4;i<=4;i++){
+        const x=256+i*44,y=256+j*36;
+        if(Math.abs(j)*.8+Math.abs(i)<4)continue;
+        diamond(x,y,9,8,'#829a9a');diamond(x,y,5,4,'#496576');
+      }
+      for(const [size,color] of [[158,'#9fb1aa'],[153,'#314e62'],[142,'#cfaa8a'],[138,'#b97e68'],[119,'#b98a72'],[105,'#d7b892'],[100,'#546f76'],[75,'#415f6c'],[64,'#e0b994'],[51,'#a8705d'],[21,'#d6b898']])
+        diamond(256,256,size,size*1.13,color);
+      for(let i=0;i<512;i+=2){
+        g.fillStyle='rgba(255,232,200,'+(.025+r()*.1)+')';g.fillRect(0,i,512,1);
+        g.fillStyle='#33211218';g.fillRect(i,0,1,512);
+      }
+      for(let i=0;i<22000;i++){g.fillStyle=i%2?'#fcdfbe28':'#24192320';g.fillRect(r()*512,r()*512,1+3*r(),1)}
+    });
   }
 
   function makeArtTexture(seed) {
@@ -653,16 +678,165 @@
     balcony: 0x708898,
   };
 
+  let garden,visiting=false,trip=null,cameraMove=null,homeView=null;
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let chore=null;
+  let inspecting=false;
+  function inspectRoom(room){
+    hideInvite();bubble.style.display='none';
+    if(room?.id==='laundry'){utility(true);return;}
+    tracking(false);inspecting=!!room;$('wide').hidden=!room;
+    if(room){
+      const [x,z,w,d]=room.rect;
+      panGoal.set(x+w/2,.53,z+d/2);
+      cameraMove={az:Math.PI*.36,el:room.id==='toilet'?1.29:1.075,dist:Math.min(32,Math.max(8.4,d*1.93,w*1.76/camera.aspect))};
+    }else{
+      panGoal.set(8.4,0,5.71);cameraMove={az:Math.PI/4,el:Math.PI/4,dist:28.1};
+    }
+    if(reducedMotion.matches)panSmooth.copy(panGoal);
+  }
+  function utility(show){
+    hideInvite();
+    if(inspecting)inspectRoom(null);
+    tracking(false);
+    if(visiting)visitGarden(false);
+    $('chores').hidden=!show;
+    document.body.classList.toggle('in-utility',show);
+    if(!show)chore=null;
+    if(show){
+      const [x,z]=interior.center;
+      panGoal.set(x,.72,z);
+      cameraMove={az:Math.PI*.36,el:1.04,dist:Math.max(7.92,6.96/camera.aspect)};
+    }else{
+      panGoal.set(8.4,0,5.71);cameraMove={az:Math.PI/4,el:Math.PI/4,dist:28.1};
+    }
+    if(reducedMotion.matches)panSmooth.copy(panGoal);
+  }
+  async function doChore(id){
+    holdRoutine();parent.tideTone?.('tap');
+    const phase=interior.stage();
+    if(id==='wash'&&(phase===1||phase===3)){
+      if(state?.her.inHouse&&!state.her.asleep)say(interior.apply(id));return;
+    }
+    if(await walkTo(...interior.point(id),null)){
+      chore={id,end:state.her.end};
+      if(now()+1<chore.end&&Math.random()<.48)say(quip('来咯～','给我留个位置呀','你等我一下下'),1600);
+    }
+  }
+  $('utility').onclick=()=>utility($('chores').hidden);
+  $('away').onclick=()=>utility(false);
+  $('wash').onclick=()=>doChore('wash');
+  $('tend').onclick=()=>doChore('tend');
+  function visitGarden(value){
+    hideInvite();
+    if(value&&!$('chores').hidden)utility(false);
+    if(inspecting)inspectRoom(null);
+    tracking(false);
+    if(value&&!visiting)homeView={az:view.az,el:view.el,dist:view.dist,center:panGoal.clone()};
+    visiting=value;
+    roomLabels.forEach(s=>{s.visible=!value;});
+    $('wide').hidden=true;
+    document.body.classList.toggle('in-garden',value);
+    $('visit').textContent=value?'回家':'花园';
+    $('visit').setAttribute('aria-pressed',String(value));
+    $('garden-tools').hidden=!value;
+    cameraMove=value?{az:-Math.PI/2,el:.81,dist:Math.min(38,Math.max(14.8,29.1/camera.aspect))}:homeView;
+    if(value)panGoal.set(6.83,0,-3.7);
+    else if(homeView)panGoal.copy(homeView.center);
+    if(reducedMotion.matches)panSmooth.copy(panGoal);
+  }
+  async function walkTo(x,z,id){
+    hideInvite();invitation=null;
+    const d=await postHouse('/api/house/move',{x,z});
+    if(!d?.house){say(d?.msg||'暂时走不过去');return;}
+    state=d.house;
+    trip=id?{id,end:state.her.end,arrived:false}:null;
+    updateHud();
+    return true;
+  }
+  async function useGarden(id){
+    parent.tideTone?.('tap');
+    holdRoutine();
+    if(!visiting)visitGarden(true);
+    if(id==='lamp'){
+      const reply=garden.act(id);
+      if(state?.her.inHouse&&!state.her.asleep&&herPos(now())[1]<0){
+        if(Math.random()<.57)say(reply);
+        parent.Tide?.rememberDay('lamp');
+      }
+      return;
+    }
+    const spot=garden.spots[id];
+    if(trip?.id===id&&trip.arrived){
+      trip.auto=false;focusSpot(id);say(garden.act(id));
+      roomPet.react(id==='water'?'flowers':id);return;
+    }
+    if(trip?.id===id){say(quip('催什么嘛，我腿又没你长。','这就到啦','跑着呢跑着呢…'));return;}
+    if(await walkTo(...spot.at,id)){
+      if(now()<trip.end-.8&&Math.random()<.64)say(({tree:'等我站好你再摇哦',swing:'嘿嘿，今天归你推。',water:'等下，水壶给我～'})[id],1900);
+    }
+  }
+  function focusSpot(id){
+    const spot=garden.spots[id];
+    tracking(false);
+    panGoal.set(spot.anchor[0],1.02,spot.anchor[2]);
+    cameraMove={az:-Math.PI/2+(id==='swing'?-.27:.23),el:.49,dist:Math.min(17,Math.max(9.15,7/camera.aspect))};
+    $('wide').hidden=false;
+    if(reducedMotion.matches)panSmooth.copy(panGoal);
+  }
+  function setupGarden(){
+    $('wide').onclick=()=>visiting?visitGarden(true):inspectRoom(null);
+    $('visit').onclick=()=>{
+      parent.tideTone?.('tap');visitGarden(!visiting);
+      if(!visiting&&state?.her.room==='garden')walkTo(6.22,1.03);
+    };
+    for(const [id,spot] of Object.entries(garden.spots)){
+      const btn=document.createElement('button');
+      btn.textContent=spot.label;btn.dataset.spot=id;
+      btn.onclick=()=>useGarden(id);$('garden-tools').append(btn);spot.btn=btn;
+    }
+  }
+  function updateGarden(ts,h){
+    if(invitation&&(!state?.her.inHouse||state.her.asleep||state.her.end!==invitation.end))invitation=null;
+    if(invitation&&now()>=invitation.end){
+      const {action,lines,item}=invitation;
+      invitation=null;
+      if(!item.on&&['coffee','table','shelf','tv'].includes(item.kind))interact(item,true);
+      roomPet.react(action);
+      say(quip(...lines),4100);
+    }
+    if(chore&&(!state?.her.inHouse||state.her.end!==chore.end||state.her.asleep))chore=null;
+    if(chore&&now()>=chore.end){
+      const {id}=chore;chore=null;
+      roomPet.react(id==='wash'?'greet':'flowers');
+      say(interior.apply(id));parent.tideTone?.('tap');
+    }
+    if(trip&&(!state?.her.inHouse||state.her.end!==trip.end||state.her.asleep))trip=null;
+    if(trip&&!trip.arrived&&now()>=trip.end){
+      trip.arrived=true;
+      roomPet.react(trip.id==='water'?'flowers':trip.id);
+      const line=garden.act(trip.id);
+      if(!trip.auto){
+        if(visiting)focusSpot(trip.id);
+        say(line);parent.Tide?.rememberDay(trip.id);
+      }
+    }
+    garden.tick(ts/1000,h);
+    if(!visiting||fp.on)return;
+    for(const [id,spot] of Object.entries(garden.spots)){
+      const p=project3(...spot.anchor),btn=spot.btn;
+      btn.hidden=!p.visible||p.x<24||p.x>innerWidth-24||p.y<26||p.y>innerHeight-35;
+      if(id!=='lamp'&&btn.textContent!==garden.label(id))btn.textContent=garden.label(id);
+      const transform='translate3d('+Math.round(p.x)+'px,'+Math.round(p.y)+'px,0) translate(-50%,-100%)';
+      if(btn.style.transform!==transform)btn.style.transform=transform;
+      if(id==='lamp'&&btn.getAttribute('aria-pressed')!==String(garden.lit)){
+        btn.setAttribute('aria-pressed',String(garden.lit));btn.textContent=garden.lit?'关庭院灯':'开庭院灯';
+      }
+    }
+  }
   function buildFloors() {
     const [sx, sy, sw, sh] = plan.slab;
-    const groundTex = FLOOR_TEX.clone();
-    groundTex.repeat.set(26, 26);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(70, 70),
-      new THREE.MeshStandardMaterial({ map: (STONE_TEX.clone()), color: 0x1a1714, metalness: 0.2, roughness: 0.9 }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(6.3, -0.2, 4.45);
-    ground.receiveShadow = true;
-    scene.add(ground);
+    garden=makeGarden(scene,THREE,plan.expansion,quip);setupGarden();
     const base = box(sw, 0.16, sh, mat(0x0b131c, { metal: 0.5, rough: 0.6 }), sx + sw / 2, -0.11, sy + sh / 2);
     scene.add(base);
     for (const room of plan.rooms) {
@@ -672,25 +846,42 @@
       const src = isWood ? WOOD_TEX : (room.id === 'balcony' ? WOOD_DARK_TEX : STONE_TEX);
       const tex = src.clone();
       tex.needsUpdate = true;
-      const cell = isWood ? 1.2 : 0.64;
+      const cell = isWood ? 3.1 : 1.22;
       tex.repeat.set(Math.max(1, w / cell), Math.max(1, h / cell));
       const m = new THREE.MeshStandardMaterial({
         map: tex,
-        color: 0x9a7a5a,
+        color: isWood?0xfff2dd:0xc6e1f5,
+        bumpMap:tex,bumpScale:isWood?.017:.009,
         metalness: 0.12,
         roughness: 0.78,
         transparent: true,
         envMapIntensity: 0.25,
       });
-      const floor = box(w, 0.08, h, m, x + w / 2, -0.02, y + h / 2);
-      scene.add(floor);
-      // 房间冷光边
-      const edgeMat = new THREE.MeshBasicMaterial({ color: neon, transparent: true, opacity: 0.35 });
-      const e1 = box(w, 0.015, 0.025, edgeMat, x + w / 2, 0.03, y + 0.02);
-      const e2 = box(0.025, 0.015, h, edgeMat, x + 0.02, 0.03, y + h / 2);
-      scene.add(e1, e2);
-      if (room.id !== 'balcony') {        const lamp = new THREE.PointLight(0xffd7a8, 0, 7, 1.7);
-        lamp.position.set(x + w / 2, 2.32, y + h / 2);
+      // Bake edge and footprint occlusion in metres. No additional frame passes.
+      const geo=new THREE.PlaneGeometry(w,h,Math.ceil(w*13),Math.ceil(h*13));
+      geo.rotateX(-Math.PI/2);
+      const points=geo.attributes.position,shading=[];
+      const solids=plan.furniture.filter(o=>o.t!=='rug'&&Array.isArray(o.r)&&
+        o.r[0]<x+w&&o.r[0]+o.r[2]>x&&o.r[1]<y+h&&o.r[1]+o.r[3]>y);
+      for(let i=0;i<points.count;i++){
+        const px=points.getX(i),pz=points.getZ(i);
+        const edge=Math.min(w/2-Math.abs(px),h/2-Math.abs(pz));
+        let shade=(1-.54*Math.exp(-edge*6.4))*(1-.19*Math.exp(-edge*1.4));
+        for(const {r:[u,v,c,d]} of solids){
+          const dx=Math.max(0,Math.abs(x+w/2+px-u-c/2)-c/2);
+          const dz=Math.max(0,Math.abs(y+h/2+pz-v-d/2)-d/2);
+          shade*=1-.44*Math.exp(-6.4*Math.hypot(dx,dz));
+        }
+        shading.push(shade,shade*.98,shade*.96);
+      }
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(shading,3));
+      m.vertexColors=true;m.transparent=false;
+      const floor=new THREE.Mesh(geo,m);
+      floor.receiveShadow=true;floor.position.set(x+w/2,.02,y+h/2);scene.add(floor);
+      if (room.id !== 'balcony'){
+        const lamp=new THREE.PointLight(0xffd7a8,0,Math.min(6.4,Math.max(w,h)*.82),1.75);
+        lamp.userData.zone=room.id;
+        lamp.position.set(x+w*.49,2.17,y+h*.49);
         scene.add(lamp);
         roomLights.push(lamp);
       }
@@ -705,8 +896,16 @@
     const len = Math.hypot(x2 - x1, z2 - z1);
     if (len < 0.02) return;
     const vertical = Math.abs(z2 - z1) > Math.abs(x2 - x1);
-    const m = mat(0xffffff, { metal: 0.55, rough: 0.45 });
-    m.map = makeWallTexture(len);
+    const m=mat(0xffffff,{metal:.01,rough:.87});
+    m.map=makeWallTexture(len);
+    // Keep wainscot and crown heights continuous across the cuts at windows.
+    m.map.repeat.y=h/WALL_H;m.map.offset.y=yBase/WALL_H;
+    m.bumpMap=m.map;m.bumpScale=.012;
+    if(h>.81&&!yBase){
+      const frame=new THREE.Group();frame.position.set((x1+x2)/2,0,(z1+z2)/2);
+      if(vertical)frame.rotation.y=Math.PI/2;
+      finishFurniture(frame,'wall',len,h);scene.add(frame);
+    }
     const mesh = box(len, h, 0.1, m,
       (x1 + x2) / 2, yBase + h / 2, (z1 + z2) / 2);
     if (vertical) mesh.rotation.y = Math.PI / 2;
@@ -715,24 +914,60 @@
     occluderMeshes.push(mesh);
     // 踢脚线（只在地面层）
     if (yBase < 0.1 && h > 0.5) {
-      const base = box(len, 0.1, 0.14, mat(0x070d14, { metal: 0.6, rough: 0.4 }),
+      const base = box(len, 0.1, 0.14, mat(0x573726, { metal: 0.05, rough: 0.69 }),
         (x1 + x2) / 2, yBase + 0.05, (z1 + z2) / 2);
       if (vertical) base.rotation.y = Math.PI / 2;
       scene.add(base);
     }
-    if (h > 0.8) {
-      const mid = box(len, 0.012, 0.02, new THREE.MeshBasicMaterial({ color: neon, transparent: true, opacity: 0.28 }),
-        (x1 + x2) / 2, yBase + h * 0.6, (z1 + z2) / 2);
+    if (h > 1) {
+      const mid = box(len,.055,.142,mat(0xb38a59,{metal:.19,rough:.61}),
+        (x1 + x2) / 2, yBase + h * .37, (z1 + z2) / 2);
       if (vertical) mid.rotation.y = Math.PI / 2;
       scene.add(mid);
     }
-    // 墙顶冷光
-    const top = box(len, 0.012, 0.12, new THREE.MeshBasicMaterial({ color: neon, transparent: true, opacity: 0.35 }),
+    // Maple cap
+    const top = box(len,.045,.147,mat(0xefbc85,{rough:.61,metal:.03}),
       (x1 + x2) / 2, yBase + h + 0.006, (z1 + z2) / 2);
     if (vertical) top.rotation.y = Math.PI / 2;
     scene.add(top);
   }
 
+  // Close the cutaway only for eye-level cameras. Solid panels fill the
+  // same split wall spans that the overhead view reduces to a low curb.
+  const enclosure=new THREE.Group();
+  enclosure.visible=false;scene.add(enclosure);
+  const ceilingLights=[],hands=[];
+  function buildCeilings(){
+    const finish=surface(512,(g,r)=>{
+      g.fillStyle='#fff4e0';g.fillRect(0,0,512,512);
+      for(const k of [13,19,22]){
+        g.strokeStyle=k===19?'#ffe8b9':'#d4ba98';g.lineWidth=k===19?4:1.3;
+        g.strokeRect(k,k,512-2*k,512-2*k);
+      }
+      for(let i=0;i<12000;i++){g.fillStyle=i%2?'#9e76521a':'#ffffff61';g.fillRect(r()*512,r()*512,1,1);}
+    });
+    const ceiling=new THREE.MeshStandardMaterial({map:finish,bumpMap:finish,bumpScale:.008,roughness:.92});
+    const trim=new THREE.MeshStandardMaterial({color:0xe8b887,roughness:.74});
+    for(const room of plan.rooms){
+      if(room.id==='hall')continue;
+      const [x,z,w,d]=room.rect,cx=x+w/2,cz=z+d/2;
+      const panel=box(w+.056,.14,d+.056,ceiling,cx,WALL_H+.067,cz);
+      enclosure.add(panel);
+      for(const side of [-1,1]){
+        enclosure.add(box(w,.085,.115,trim,cx,WALL_H-.042,cz+side*(d/2-.076)));
+        enclosure.add(box(.115,.085,d,trim,cx+side*(w/2-.076),WALL_H-.042,cz));
+      }
+      const shade=new THREE.MeshStandardMaterial({color:0xffeedc,emissive:0xffcc85});
+      ceilingLights.push(shade);
+      const rings=mat(0xb56f32,{metal:.69,rough:.23});
+      for(const radius of [.37,.51,.54]){
+        const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,.009,6,56),rings);
+        ring.rotation.x=Math.PI/2;ring.position.set(cx,radius===.37?2.47:2.537,cz);enclosure.add(ring);
+      }
+      enclosure.add(cyl(.37,.37,.073,trim,cx,2.50,cz,36));
+      enclosure.add(cyl(.338,.315,.087,shade,cx,2.44,cz,36));
+    }
+  }
   function buildWalls() {
     const lines = new Map();
     function edge(axis, at, start, end, height) {
@@ -767,6 +1002,14 @@
       ])].sort((a,b) => a-b);
       const overlaps = (start,end) => ([a,b]) => a < end-0.001 && b > start+0.001;
       const segment = (a,b,height,base=0) => {
+        if(!base&&height===CURB_H){
+          const m=new THREE.MeshStandardMaterial({map:makeWallTexture(b-a),roughness:.88});
+          const panel=box(b-a+.004,WALL_H+.012,.1,m,horizontal?(a+b)/2:at,WALL_H/2,horizontal?at:(a+b)/2);
+          if(!horizontal)panel.rotation.y=Math.PI/2;
+          enclosure.add(panel);
+          const molding=new THREE.Group();molding.position.set(panel.position.x,0,panel.position.z);
+          molding.rotation.y=panel.rotation.y;finishFurniture(molding,'wall',b-a,WALL_H);enclosure.add(molding);
+        }
         if (horizontal) wallSeg(a,at,b,at,height,base);
         else wallSeg(at,a,at,b,height,base);
       };
@@ -805,7 +1048,10 @@
       glass.receiveShadow = false;
       scene.add(glass);
       // 框
-      const fm = mat(0x0c141c, { metal: 0.8, rough: 0.3 });
+      const trim=new THREE.Group();trim.position.set(cx,0,cz);
+      trim.rotation.y=horiz?(ay===0?0:Math.PI):(ax===0?Math.PI/2:-Math.PI/2);
+      finishFurniture(trim,'sash',len,0);scene.add(trim);
+      const fm = mat(0xb68b6d, { metal: 0.12, rough: 0.41 });
       const f1 = box(horiz ? len : 0.1, 0.06, horiz ? 0.1 : len, fm, cx, 0.88, cz);
       const f2 = box(horiz ? len : 0.1, 0.06, horiz ? 0.1 : len, fm, cx, 2.22, cz);
       scene.add(f1, f2);
@@ -819,7 +1065,7 @@
       scene.add(box(horiz ? len + 0.2 : 0.26, 0.06, horiz ? 0.26 : len + 0.2,
         mat(0x2a2622, { metal: 0.2, rough: 0.6 }), cx, 0.9, cz));
       // 竖向窗棂
-      const n = Math.max(1, Math.round(len / 0.9));
+      const n = 2;
       for (let i = 1; i < n; i++) {
         const k = i / n;
         const px = ax + (bx - ax) * k;
@@ -827,33 +1073,19 @@
         const bar = box(0.05, 1.35, 0.05, fm, px, 1.55, pz);
         scene.add(bar);
       }
-      // 窗帘（软装）
-      const inward = horiz ? (ay < 4 ? 1 : -1) : (ax > 6 ? -1 : 1);
-      const curtainMat = mat(0x3a2e26, { metal: 0.05, rough: 0.95 });
-      for (const k of [0.04, 0.96]) {
-        const px = ax + (bx - ax) * k;
-        const pz = ay + (by - ay) * k;
-        const curt = horiz
-          ? box(0.32, 2.15, 0.1, curtainMat, px, 1.15, pz + inward * 0.22)
-          : box(0.1, 2.15, 0.32, curtainMat, px + inward * 0.22, 1.15, pz);
-        scene.add(curt);
-      }
-      const rod = horiz
-        ? box(len + 0.4, 0.04, 0.04, mat(0x0c141c, { metal: 0.8, rough: 0.3 }), cx, 2.28, cz + inward * 0.22)
-        : box(0.04, 0.04, len + 0.4, mat(0x0c141c, { metal: 0.8, rough: 0.3 }), cx + inward * 0.22, 2.28, cz);
-      scene.add(rod);
+
     }
   }
 
   function buildDoors() {
     for (const d of plan.doors) {
-      const fm = mat(0x141210, { metal: 0.7, rough: 0.35 });
+      const fm=mat(0x855436,{metal:.06,rough:.55});
       const wood = mat(0x2a1c12, { metal: 0.25, rough: 0.7 });
       const brass = mat(0xc8b090, { metal: 0.85, rough: 0.2 });
       const glass = new THREE.MeshStandardMaterial({
         color: 0x9fb8c8, transparent: true, opacity: 0.16, metalness: 0.2, roughness: 0.08,
       });
-      const head = mat(0x1f242b, { metal: 0.4, rough: 0.65 });
+      const head=mat(0xf3d4ae,{metal:0,rough:.81});
       const v = d.dir === 'v';
       const fx = v ? d.x : d.x + d.w / 2;
       const fz = v ? d.y + d.w / 2 : d.y;
@@ -862,6 +1094,9 @@
       scene.add(box(v ? 0.12 : d.w, WALL_H - 2.2, v ? d.w : 0.12,
         head, fx, 2.2 + (WALL_H - 2.2) / 2, fz));
 
+      const jamb=new THREE.Group();jamb.position.set(fx,0,fz);
+      if(v)jamb.rotation.y=Math.PI/2;
+      finishFurniture(jamb,'portal',d.w,0);scene.add(jamb);
       // 门框 + 门槛
       if (v) {
         scene.add(box(0.2, 2.2, 0.08, fm, fx, 1.1, d.y));
@@ -908,20 +1143,18 @@
     const c = document.createElement('canvas');
     c.width = 512; c.height = 128;
     const g = c.getContext('2d');
-    g.fillStyle = 'rgba(4,10,16,.78)';
-    g.fillRect(0, 0, 512, 128);
-    g.strokeStyle = 'rgba(103,232,249,.5)';
-    g.lineWidth = 3;
-    g.strokeRect(2, 2, 508, 124);
-    g.font = '600 54px "Microsoft YaHei", sans-serif';
-    g.fillStyle = '#9fe8ff';
+    g.fillStyle = 'rgba(36,34,52,.88)';
+    g.beginPath();g.roundRect(72,6,368,116,18);g.fill();
+    g.font='bold 62px "Microsoft YaHei",sans-serif';
+    g.fillStyle='#ffe5c3';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(text, 256, 68);
     const tex = new THREE.CanvasTexture(c);
-    const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    tex.encoding=THREE.sRGBEncoding;
+    const m=new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false});
     const s = new THREE.Sprite(m);
-    s.scale.set(1.5, 0.38, 1);
+    s.scale.set(1.68,.42,1);
     return s;
   }
 
@@ -932,13 +1165,55 @@
       const s = makeLabel(room.name);
       s.position.set(lx, room.id === 'hall' ? 2.02 : 2.62, lz);
       scene.add(s);
-      roomLabels.push(s);
+      s.userData.room=room;roomLabels.push(s);
     }
   }
 
+  const brushed=mat(0xba8058,{rough:.26,metal:.88});
+  // Merge only rigid, untextured direct children. Retain the parent pivot,
+  // original hit target, material response and independent moving parts.
+  function packRigid(group){
+    const sets=new Map(),v=new THREE.Vector3(),n=new THREE.Matrix3();
+    for(const obj of group.children){
+      const m=obj.material;
+      if(!obj.isMesh||obj.children.length||!obj.visible||obj.userData.moving||
+         !m?.isMeshStandardMaterial||m.transparent||m.vertexColors||m.map||m.bumpMap||
+         m.emissive.getHex()||m.side!==THREE.FrontSide)continue;
+      const key=[m.roughness,m.metalness,obj.castShadow,obj.receiveShadow].join('/');
+      if(!sets.has(key))sets.set(key,[]);
+      sets.get(key).push(obj);
+    }
+    for(const objects of sets.values()){
+      if(objects.length<2)continue;
+      const positions=[],normals=[],rgb=[],indices=[];
+      for(const obj of objects){
+        obj.updateMatrix();n.getNormalMatrix(obj.matrix);
+        const {position,normal}=obj.geometry.attributes,offset=positions.length/3,c=obj.material.color;
+        for(let i=0;i<position.count;i++){
+          v.fromBufferAttribute(position,i).applyMatrix4(obj.matrix);positions.push(v.x,v.y,v.z);
+          v.fromBufferAttribute(normal,i).applyMatrix3(n).normalize();normals.push(v.x,v.y,v.z);
+          rgb.push(c.r,c.g,c.b);
+        }
+        if(obj.geometry.index)for(const j of obj.geometry.index.array)indices.push(j+offset);
+        else for(let i=0;i<position.count;i++)indices.push(i+offset);
+        group.remove(obj);
+      }
+      const first=objects[0],geo=new THREE.BufferGeometry(),m=first.material.clone();
+      for(const [name,data] of [['position',positions],['normal',normals],['color',rgb]])
+        geo.setAttribute(name,new THREE.Float32BufferAttribute(data,3));
+      geo.setIndex(indices);m.color.setHex(0xffffff);m.vertexColors=true;
+      const packed=new THREE.Mesh(geo,m);
+      packed.castShadow=first.castShadow;packed.receiveShadow=first.receiveShadow;
+      group.add(packed);
+    }
+  }
+  const finishFurniture=furnitureCraft(THREE,{mat,rbox,weave});
+  const plumbing=makePlumbing(THREE,{mat,cyl,rbox,reducedMotion,night:indoorNight});
   function buildFurniture() {
+
     for (const f of plan.furniture) {
       const g = new THREE.Group();
+      if(['washer','linen','dryer','flowers'].includes(f.t))continue;
       const r = f.r;
       let cx, cz, w, d;
       if (Array.isArray(r) && r.length === 4) {
@@ -949,69 +1224,36 @@
         cx = f.x; cz = f.y; w = d = 0.3;
       }
       g.position.set(cx, 0, cz);
-      if (f.rot) g.rotation.y = f.rot;
+      if(f.rot)g.rotation.y=f.rot;
+      if(Math.abs(Math.sin(f.rot||0))>.99)[w,d]=[d,w];
       const kind = f.t;
       if (kind === 'bed') {
         const base = rbox(w, 0.35, d, 0.05, mat(0x2a2623, { metal: 0.5, rough: 0.5 }), 0, 0.2, 0);
         const mattress = rbox(w - 0.08, 0.22, d - 0.08, 0.06,
           mat(0xe2dacb, { metal: 0.05, rough: 0.9 }), 0, 0.47, 0);
-        const duvet = rbox(w - 0.12, 0.14, d * 0.66, 0.06,
-          mat(0x3b3b43, { metal: 0.15, rough: 0.88 }), 0, 0.61, d * 0.15);
-        g.add(base, mattress, duvet);
-        // 床头软包竖条
-        for (let i = 0; i < 5; i++) {
-          const cw = (w - 0.1) / 5;
-          g.add(rbox(cw - 0.03, 0.8, 0.1, 0.03,
-            mat(i % 2 ? 0x2e2822 : 0x3a322a, { metal: 0.2, rough: 0.85 }),
-            -w / 2 + 0.05 + cw * (i + 0.5), 0.52, -d / 2 + 0.08));
-        }
-        // 床脚
-        for (const [lx, lz] of [[-w / 2 + 0.12, -d / 2 + 0.12], [w / 2 - 0.12, -d / 2 + 0.12],
-          [-w / 2 + 0.12, d / 2 - 0.12], [w / 2 - 0.12, d / 2 - 0.12]]) {
-          g.add(box(0.07, 0.13, 0.07, mat(0x15110d, { metal: 0.5, rough: 0.4 }), lx, 0.065, lz));
-        }
-        // 被子上沿翻边 + 床尾毯
-        g.add(rbox(w - 0.18, 0.05, 0.28, 0.03,
-          mat(0xd8cfbf, { metal: 0.05, rough: 0.92 }), 0, 0.67, -d * 0.12));
-        g.add(rbox(w - 0.22, 0.06, 0.5, 0.03,
-          mat(0xb08a5a, { metal: 0.05, rough: 0.95 }), 0, 0.68, d * 0.32));
-        // 枕头
-        for (const sx of [-w * 0.2, w * 0.2]) {
-          g.add(rbox(w * 0.34, 0.16, 0.4, 0.06,
-            mat(0xe6ddd0, { metal: 0.05, rough: 0.9 }), sx, 0.67, -d / 2 + 0.36));
-        }
-        // 床底灯带
-        g.add(box(w - 0.16, 0.012, 0.03,
-          new THREE.MeshBasicMaterial({ color: neon, transparent: true, opacity: 0.35 }),
-          0, 0.12, d / 2 - 0.1));
+        g.add(base,mattress);
       } else if (kind === 'sofa') {
         const base = rbox(w, 0.28, d * 0.8, 0.05,
-          mat(0x26262b, { metal: 0.15, rough: 0.9 }), 0, 0.14, d * 0.05);
+          mat(0x34535e, { metal: 0.15, rough: 0.9 }), 0, 0.14, d * 0.05);
         const back = rbox(w, 0.78, 0.18, 0.06,
-          mat(0x36363d, { metal: 0.15, rough: 0.88 }), 0, 0.42, -d / 2 + 0.09);
+          mat(0x456d7a, { metal: 0.15, rough: 0.88 }), 0, 0.42, -d / 2 + 0.09);
         const armL = rbox(0.16, 0.58, d * 0.8, 0.06,
-          mat(0x36363d, { metal: 0.15, rough: 0.88 }), -w / 2 + 0.08, 0.29, d * 0.05);
+          mat(0x456d7a, { metal: 0.15, rough: 0.88 }), -w / 2 + 0.08, 0.29, d * 0.05);
         const armR = armL.clone(); armR.position.x = w / 2 - 0.08;
         g.add(base, back, armL, armR);
-        // 两块独立座垫
-        for (const sx of [-w * 0.235, w * 0.235]) {
-          g.add(rbox(w * 0.44, 0.18, d * 0.7, 0.06,
-            mat(0x3e3e46, { metal: 0.1, rough: 0.92 }), sx, 0.4, d * 0.05));
-        }
-        // 三块靠背垫
-        for (let i = 0; i < 3; i++) {
-          g.add(rbox(0.36, 0.34, 0.18, 0.06,
-            mat(0x44444c, { metal: 0.1, rough: 0.9 }),
-            -w * 0.28 + i * w * 0.28, 0.55, -d / 2 + 0.2));
-        }
+        // The cushions and piping share a curved profile in craft.js.
         // 滚边
         g.add(box(w - 0.24, 0.02, 0.03,
           mat(0x5a5a62, { metal: 0.3, rough: 0.6 }), 0, 0.5, d * 0.05 + d * 0.36));
-        // 搭毯 + 抱枕
-        g.add(rbox(0.3, 0.42, 0.5, 0.04,
-          mat(0xb08a5a, { metal: 0.05, rough: 0.95 }), w / 2 - 0.2, 0.45, d / 2 - 0.28));
-        g.add(rbox(0.32, 0.28, 0.12, 0.06,
-          mat(0x6a6a72, { metal: 0.1, rough: 0.9 }), -w * 0.22, 0.55, -d / 2 + 0.26));
+        const pillows=[];
+        for(const side of [-1,1]){
+          const cushion=rbox(.45,.455,.21,.105,mat(side>0?0xec8c84:0xffd575,{rough:.93}),side*w*.32,.705,-d*.114);
+          cushion.rotation.set(-.23,side*-.38,side*-.19);g.add(cushion);pillows.push(cushion);
+        }
+        g.userData.fx=(u,t)=>pillows.forEach((p,i)=>{
+          const bounce=u*Math.abs(Math.sin(t*8+i*.65))*Math.exp(-t*2.35);
+          p.position.y=.705+.238*bounce;p.rotation.z=(i?-.19:.19)+.43*bounce;
+        });
         // 沙发脚
         for (const lx of [-w / 2 + 0.12, w / 2 - 0.12]) {
           for (const lz of [-d / 2 + 0.12, d / 2 - 0.12]) {
@@ -1020,50 +1262,87 @@
           }
         }
       } else if (kind === 'desk' || kind === 'table') {
-        const top = rbox(w, 0.06, d, 0.025, mat(0x4a3322, { metal: 0.5, rough: 0.35 }), 0, 0.74, 0);
-        g.add(top);
+        const top = rbox(w, 0.06, d, 0.025, mat(0xffeccc, { metal: 0.5, rough: 0.35 }), 0, 0.74, 0);
+        g.add(top);top.material.map=timber;top.material.metalness=.01;top.material.roughness=.47;
+        if(kind==='desk'){
+          g.add(rbox(.81,.49,.051,.02,mat(0x344368),0,1.14,-.21));
+          const monitor=mat(0x071123,{emissive:0x478abb,ei:0});
+          g.add(box(.76,.438,.01,monitor,0,1.14,-.177));
+          const stars=new THREE.Group();g.add(stars);
+          for(let j=0;j<8;j++)stars.add(box(.052,.016+j*.019,.008,mat(j%2?0xfcbe75:0x71c1ba),-.262+j*.075,1.06+j*.0095,-.168));
+          stars.visible=false;
+          g.userData.fx=u=>{monitor.emissiveIntensity=u;stars.visible=u>.38;};
+          g.add(cyl(.035,.046,.24,mat(0x5f6170),0,.87,-.21));
+          g.add(rbox(.48,.031,.154,.014,mat(0xeee1cc),.05,.79,.2));
+        }else{
+          g.add(cyl(.079,.101,.2,mat(0x3564a5),.53,.864,.02));
+          for(let i=0;i<6;i++){
+            const a=i*2.4;
+            const bud=new THREE.Mesh(new THREE.SphereGeometry(.072,9,7),mat(i%2?0xff93ae:0xffbe53));
+            bud.position.set(.53+.089*Math.cos(a),1+i*.018,.02+.08*Math.sin(a));g.add(bud);
+          }
+        }
         g.add(box(0.2, 0.03, 0.14, mat(0x8a6a3a, { metal: 0.05, rough: 0.9 }), 0.08, 0.785, 0.02));
         g.add(cyl(0.045, 0.035, 0.07, mat(0xc6d3dd, { metal: 0.1, rough: 0.4 }), -0.1, 0.8, 0.04, 10));
         for (const [lx, lz] of [[-w / 2 + 0.08, -d / 2 + 0.08], [w / 2 - 0.08, -d / 2 + 0.08],
           [-w / 2 + 0.08, d / 2 - 0.08], [w / 2 - 0.08, d / 2 - 0.08]]) {
-          g.add(box(0.05, 0.74, 0.05, mat(0x1a1816, { metal: 0.7, rough: 0.4 }), lx, 0.37, lz));
+          g.add(cyl(.046,.025,.736,mat(0x905b39,{rough:.4}),lx,.379,lz),cyl(.026,.026,.05,brushed,lx,.039,lz));
         }
       } else if (kind === 'chair') {
-        const seat = box(w * 0.8, 0.08, d * 0.8, mat(0x3a2a1d, { metal: 0.3, rough: 0.7 }), 0, 0.46, 0);
-        const back = box(w * 0.8, 0.55, 0.07, mat(0x2e2e33, { metal: 0.3, rough: 0.7 }), 0, 0.72, -d * 0.35);
-        const leg = box(0.05, 0.46, 0.05, mat(0x121a24, { metal: 0.7, rough: 0.4 }), 0, 0.23, 0);
-        g.add(seat, back, leg);
+        const oak=mat(0x84502e,{metal:.04,rough:.65}),fabric=mat(0x64aca5,{rough:.97});
+        fabric.map=weave;
+        for(const side of [-1,1])for(const end of [-1,1]){
+          const leg=cyl(.033,.024,.44,oak,w*.327*side,.231,d*.314*end,14);
+          leg.rotation.set(-end*.094,0,side*.093);g.add(leg);
+          if(end<0)g.add(cyl(.031,.033,.49,oak,w*.33*side,.678,-d*.335));
+        }
+        g.add(rbox(w*.87,.071,d*.88,.034,oak,0,.443,0));
+        g.add(rbox(w*.84,.089,d*.82,.044,fabric,0,.51,0));
+        const back=rbox(w*.834,.256,.092,.045,fabric,0,.821,-d*.353);
+        back.rotation.x=-.13;g.add(back);
       } else if (kind === 'shelf' || kind === 'wardrobe' || kind === 'rack') {
         const hh = kind === 'rack' ? 1.7 : 2.0;
-        const body = box(w, hh, d, mat(0x1e2a38, { metal: 0.45, rough: 0.5 }), 0, hh / 2, 0);
+        const body = box(w, hh, .045, mat(0x7d513c), 0, hh / 2, -d*.5+.03);
+        for(const x of [-1,1])g.add(box(.055,hh,d,mat(0xbd8157),x*(w/2-.028),hh/2,0));
+        for(let i=0;i<=4;i++)g.add(box(w,.056,d,mat(0xd8a379),0,.05+i*.485,0));
         g.add(body);
         if (kind === 'shelf') {
           const colors = [0x2f6f7a, 0x4a5f8a, 0x6b4a7a, 0x8a6a3a, 0x35607a];
-          for (let i = 0; i < 12; i++) {
-            const bh = 0.18 + (i % 3) * 0.04;
+          for (let i = 0; i < 32; i++) {
+            const bh = 0.265 + (i % 3) * 0.04;
             g.add(box(0.06, bh, 0.22, mat(colors[i % colors.length], { metal: 0.1, rough: 0.8 }),
-              -w / 2 + 0.12 + (i % 6) * 0.13, 0.5 + Math.floor(i / 6) * 0.7, 0));
+              -w/2+.145+(i%8)*.096+Math.floor(i/8)%2*.87, .083+bh/2+Math.floor(i/8)*.485, .07));
           }
         }
       } else if (kind === 'cabinet') {
-        g.add(rbox(w, 0.9, d, 0.03, mat(0x22303f, { metal: 0.45, rough: 0.5 }), 0, 0.45, 0));
+        g.add(rbox(w, 0.9, d, 0.03, mat(0x578181, { metal: 0.45, rough: 0.5 }), 0, 0.45, 0));
         for (const sx of [-w * 0.25, w * 0.25]) {
-          g.add(box(w * 0.46, 0.8, 0.02,
-            mat(0x2e3c4a, { metal: 0.4, rough: 0.55 }), sx, 0.45, d / 2 + 0.01));
+          g.add(rbox(w * 0.46, 0.8, 0.02,.009,
+            mat(0x9dc1b0, { metal: 0.4, rough: 0.55 }), sx, 0.45, d / 2 + 0.01));
           g.add(box(0.03, 0.2, 0.03,
-            mat(0xc8b090, { metal: 0.85, rough: 0.2 }), sx + w * 0.18, 0.45, d / 2 + 0.04));
+            mat(0xc8b090, { metal: 0.85, rough: 0.2 }), sx - Math.sign(sx)*w*.18, 0.45, d / 2 + 0.04));
         }
       } else if (kind === 'counter') {
-        g.add(rbox(w, 0.88, d, 0.03, mat(0x2b3642, { metal: 0.55, rough: 0.4 }), 0, 0.44, 0));
-        g.add(rbox(w + 0.04, 0.05, d + 0.04, 0.02, mat(0x3a4856, { metal: 0.7, rough: 0.3 }), 0, 0.9, 0));
+        g.add(rbox(w, 0.88, d, 0.03, mat(0x447888, { metal: 0.55, rough: 0.4 }), 0, 0.44, 0));
+        g.add(rbox(w + 0.04, 0.05, d + 0.04, 0.02, Object.assign(mat(0xfff4e5,{rough:.37,metal:.02}),{map:stoneTop}), 0, 0.9, 0));
       } else if (kind === 'fridge') {
-        g.add(box(w, 1.9, d, mat(0x4a5a6b, { metal: 0.75, rough: 0.3 }), 0, 0.95, 0));
-        g.add(box(w + 0.01, 0.02, d + 0.01, new THREE.MeshBasicMaterial({ color: neon, transparent: true, opacity: 0.3 }), 0, 1.2, 0));
-        // 冰箱门朝南（+Z），门缝和把手做得清楚一点
-        g.add(box(0.012, 1.78, 0.015, mat(0x26313c, { metal: 0.5, rough: 0.45 }),
-          0, 0.95, d / 2 + 0.009));
-        g.add(box(0.04, 0.42, 0.03, mat(0xc8d8e0, { metal: 0.9, rough: 0.15 }),
-          w * 0.30, 1.2, d / 2 + 0.025));
+        const enamel=mat(0xb3d1d4,{rough:.32}),white=mat(0xffefdb,{rough:.42});
+        const inside=mat(0x91b8c1,{emissive:0xffdfbd,ei:0});
+        g.add(rbox(w,1.89,d-.164,.067,enamel,0,.963,-.077));
+        g.add(box(w-.082,1.68,.018,inside,0,.96,d/2-.157));
+        const door=new THREE.Group();door.position.set(-w*.5,0,d/2-.013);g.add(door);
+        door.add(rbox(w,.592,.09,.044,white,w/2,.347,0),rbox(w,1.21,.09,.044,white,w/2,1.27,0));
+        for(const y of [.39,1.024])door.add(rbox(.038,.30,.051,.014,brushed,w-.089,y,.061));
+        for(let i=0;i<3;i++){
+          door.add(box(.137,.18,.008,mat([0xffaa91,0xf1d698,0x8fdad0][i]),.20+i*.177,1.5-.11*(i%2),.051));
+          door.add(cyl(.019,.015,.038,brushed,.20+i*.177,1.587-.11*(i%2),.073));
+        }
+        for(let i=0;i<4;i++){
+          const y=.25+i*.38;
+          g.add(box(w*.9,.02,.124,white,0,y,d/2-.087));
+          for(let j=0;j<3;j++)g.add(cyl(.039,.048,.18,mat([0xffb65a,0x84cd8b,0xf09279][j]),j*.133-.18,y+.10,d/2-.082));
+        }
+        g.userData.fx=(u)=>{door.rotation.y=-1.19*u;inside.emissiveIntensity=1.25*u;};
       } else if (kind === 'microwave') {
         // 放在可够到的柜子上（柜面 0.9m），门朝南（+Z）
         const by = 1.12;
@@ -1096,35 +1375,13 @@
           0, 0.98, d / 2 + 0.03, 10));
         g.add(box(0.14, 0.018, 0.1, mat(0x9fd3ff, { metal: 0.2, rough: 0.2 }),
           0, 0.99, d / 2 + 0.08));
-      } else if (kind === 'toilet') {
-        g.add(box(w * 0.6, 0.75, d * 0.35, mat(0xc6d3dd, { metal: 0.05, rough: 0.6 }), 0, 0.38, -d * 0.28));
-        const bowl = cyl(w * 0.42, w * 0.34, 0.4, mat(0xe2ecf2, { metal: 0.05, rough: 0.5 }), 0, 0.2, d * 0.08, 24);
-        bowl.scale.z = 0.8;
-        g.add(bowl);
-        g.add(rbox(w * 0.5, 0.06, d * 0.4, 0.03,
-          mat(0xf0f6fa, { metal: 0.05, rough: 0.35 }), 0, 0.43, d * 0.04));
-      } else if (kind === 'vanity') {
-        g.add(box(w, 0.8, d, mat(0x22303f, { metal: 0.45, rough: 0.5 }), 0, 0.4, 0));
-        g.add(box(w * 0.7, 0.04, d * 0.6, mat(0x8ea4b4, { metal: 0.6, rough: 0.25 }), 0, 0.83, 0));
-        g.add(rbox(w * 0.46, 0.1, d * 0.38, 0.03,
-          mat(0xe2ecf2, { metal: 0.05, rough: 0.35 }), 0, 0.88, 0));
-        g.add(box(w * 0.38, 0.02, d * 0.3,
-          mat(0x7f96a6, { metal: 0.4, rough: 0.3 }), 0, 0.9, 0));
-        g.add(cyl(0.02, 0.02, 0.24,
-          mat(0xc8d8e0, { metal: 0.9, rough: 0.2 }), 0, 1.02, -d * 0.2, 10));
-        g.add(box(0.16, 0.02, 0.02,
-          mat(0xc8d8e0, { metal: 0.9, rough: 0.2 }), 0.07, 1.13, -d * 0.2));
-      } else if (kind === 'tub') {
-        const chrome = mat(0xc8d8e0, { metal: 0.9, rough: 0.2 });
-        g.add(box(w, 0.55, d, mat(0xc6d3dd, { metal: 0.05, rough: 0.5 }), 0, 0.28, 0));
-        g.add(box(w - 0.2, 0.06, d - 0.2, mat(0x7f96a6, { metal: 0.1, rough: 0.5 }), 0, 0.56, 0));
-        g.add(cyl(0.018, 0.018, 0.32, chrome, w / 2 - 0.12, 0.72, -d * 0.3, 8));
-        g.add(box(0.16, 0.03, 0.03, chrome, w / 2 - 0.2, 0.88, -d * 0.3));
+      } else if (['toilet','vanity','tub','sink'].includes(kind)) {
+        plumbing.build(g,kind,w,d);
       } else if (kind === 'monitor') {
         // 书桌上的电脑：屏幕落在桌面附近，键盘/鼠标/主机都在
         g.add(box(0.30, 0.02, 0.18, mat(0x0b1016, { metal: 0.4, rough: 0.4 }), 0, 0.74, 0));
-        g.add(box(0.035, 0.24, 0.035, mat(0x1a1816, { metal: 0.7, rough: 0.4 }), 0, 0.86, 0));
-        g.add(box(0.26, 0.02, 0.14, mat(0x1a1816, { metal: 0.6, rough: 0.4 }), 0, 0.77, 0.06));
+        g.add(box(0.035, 0.24, 0.035, mat(0x80543e, { metal: 0.7, rough: 0.4 }), 0, 0.86, 0));
+        g.add(box(0.26, 0.02, 0.14, mat(0x80543e, { metal: 0.6, rough: 0.4 }), 0, 0.77, 0.06));
         const screen = box(0.58, 0.34, 0.04,
           mat(0x071019, { metal: 0.25, rough: 0.22, emissive: 0x0b4a5e, ei: 0.9 }),
           0, 1.02, 0);
@@ -1141,14 +1398,18 @@
         g.add(glow);
       } else if (kind === 'tv') {
         // 电视靠西墙：薄屏朝东，下面有矮柜和回音壁
-        g.add(box(0.34, 0.32, 1.18, mat(0x1b211f, { metal: 0.35, rough: 0.55 }), 0, 0.18, 0));
-        g.add(box(0.48, 0.05, 1.34, mat(0x2a2118, { metal: 0.5, rough: 0.35 }), 0, 0.36, 0));
+        g.add(rbox(0.34, 0.32, 1.18,.038, mat(0x1b211f, { metal: 0.35, rough: 0.55 }), 0, 0.18, 0));
+        g.add(rbox(0.48, 0.05, 1.34,.024, mat(0x2a2118, { metal: 0.5, rough: 0.35 }), 0, 0.36, 0));
         g.add(box(0.06, 0.72, 1.14,
-          mat(0x03070b, { metal: 0.15, rough: 0.18, emissive: 0x072a3a, ei: 0.7 }),
+          mat(0x03070b, { metal: 0.15, rough: 0.18, emissive: 0x0a131f, ei: .13 }),
           0.02, 1.12, 0));
         g.add(box(0.08, 0.80, 1.22, mat(0x0a0f14, { metal: 0.55, rough: 0.3 }), 0, 1.12, 0));
-        g.add(box(0.06, 0.045, 1.02, new THREE.MeshBasicMaterial({ color: 0x67e8f9 }), 0.065, 0.76, 0));
-        const tvGlow = new THREE.PointLight(0x67e8f9, 0.5, 2.4);
+        g.add(rbox(.083,.056,.935,.027,mat(0x243140),.119,.425,0));
+        const tvGlow=new THREE.PointLight(0x67e8f9,0,2.4);
+        const screen=new THREE.MeshBasicMaterial({map:makeArtTexture(20)});
+        const picture=box(.006,.702,1.125,screen,.054,1.12,0);
+        picture.visible=false;g.add(picture);
+        g.userData.fx=u=>{picture.visible=u>.25;tvGlow.intensity=u*.91;};
         tvGlow.position.set(0.45, 1.12, 0);
         g.add(tvGlow);
       } else if (kind === 'lamp') {
@@ -1157,7 +1418,10 @@
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.09, rad * 1.0), 16, 12),
           new THREE.MeshBasicMaterial({ color: 0x8fe0f5 }));
         bulb.position.set(0, 1.55, 0);
-        g.add(pole, bulb);
+        g.add(pole,bulb);
+        g.add(cyl(.154,.179,.051,brushed,0,.048,0));
+        const shade=mat(0xfac680,{emissive:0xffbe6d,ei:.23,rough:.83});shade.map=weave;
+        g.add(cyl(.124,.231,.281,shade,0,1.56,0,28));
         if (GLOW_TEX) {
           const halo = new THREE.Sprite(new THREE.SpriteMaterial({
             map: GLOW_TEX, color: 0xffc880, transparent: true, opacity: 0.55,
@@ -1167,38 +1431,17 @@
           halo.position.set(0, 1.55, 0);
           g.add(halo);
         }
-        const light = new THREE.PointLight(0x9fe8ff, 0, 6.5);
+        const light = new THREE.PointLight(0xffc58b, 0, 5.6);
         light.position.set(0, 1.55, 0);
         g.add(light);
         lamps.push(light);
-      } else if (kind === 'plant') {
-        const rad = typeof f.r === 'number' ? f.r : 0.2;
-        const pot = cyl(rad * 0.5, rad * 0.4, 0.3, mat(0x16302c, { metal: 0.1, rough: 0.8 }), 0, 0.15, 0, 14);
-        g.add(pot);
-        for (let i = 0; i < 3; i++) {
-          const leaf = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.55, 12, 10),
-            mat(0x2e6b5e, { metal: 0.05, rough: 0.9 }));
-          leaf.position.set((i - 1) * rad * 0.3, 0.55 + i * 0.12, (i % 2) * rad * 0.2);
-          leaf.scale.set(1, 1.25, 1);
-          g.add(leaf);
-        }
+        g.userData.fx=u=>{light.userData.off=u>.5;shade.emissiveIntensity=.58*(1-u);};
       } else if (kind === 'rug') {
         const rugMat = new THREE.MeshStandardMaterial({
-          map: makeRugTexture(), color: 0xffffff, metalness: 0.1, roughness: 0.92, transparent: true, envMapIntensity: 0.25,
+          map: makeRugTexture(cx<6?'bed':cz>5?'study':'living'), bumpMap:weave, bumpScale:.017, color: 0xffffff, metalness: 0.1, roughness: 0.92, transparent: false, envMapIntensity: 0.25,
         });
-        const rug = box(w, 0.02, d, rugMat, 0, 0.035, 0);
+        const rug = rbox(w,.024,d,.011,rugMat,0,.023,0);
         g.add(rug);
-        const rim = box(w, 0.005, 0.03, new THREE.MeshBasicMaterial({ color: neon, transparent: true, opacity: 0.25 }), 0, 0.05, d / 2 - 0.04);
-        g.add(rim);
-      } else if (kind === 'sink') {
-        g.add(rbox(0.46, 0.06, 0.34, 0.02,
-          mat(0x9fb0bc, { metal: 0.7, rough: 0.3 }), 0, 0.93, 0));
-        g.add(box(0.34, 0.02, 0.24,
-          mat(0x0b1218, { metal: 0.4, rough: 0.3 }), 0, 0.96, 0));
-        g.add(cyl(0.025, 0.03, 0.28,
-          mat(0xc8d8e0, { metal: 0.9, rough: 0.2 }), 0, 1.08, -0.15, 10));
-        g.add(box(0.2, 0.025, 0.025,
-          mat(0xc8d8e0, { metal: 0.9, rough: 0.2 }), 0.1, 1.21, -0.15));
       } else if (kind === 'stove') {
         g.add(rbox(w, 0.89, d, 0.025, mat(0x202c39, { metal: 0.25, rough: 0.55 }), 0, 0.46, 0));
         g.add(rbox(w+0.03, 0.05, d+0.03, 0.02,
@@ -1213,8 +1456,12 @@
             mat(0x0a0f14, { metal: 0.3, rough: 0.5 }), bx, 0.965, bz, 16));
         }
       } else if (kind === 'coffee') {
-        g.add(box(w, 0.05, d, mat(0x1e3244, { metal: 0.4, rough: 0.3 }), 0, 0.42, 0));
-        g.add(box(w * 0.9, 0.38, d * 0.9, mat(0x2e2e33, { metal: 0.4, rough: 0.6 }), 0, 0.2, 0));
+        const top=rbox(w,.066,d,.031,mat(0xf9d7ac,{rough:.48}),0,.42,0);top.material.map=timber;top.material.metalness=.01;top.material.roughness=.47;g.add(top);
+        g.add(rbox(w*.83,.045,d*.78,.02,mat(0x8d5735),0,.168,0));
+        for(const j of [-1,1])for(const k of [-1,1]){
+          g.add(cyl(.036,.024,.4,brushed,j*w*.365,.22,k*d*.34,12));
+        }
+        g.add(box(.21,.039,.28,mat(0x6d9cac),0,.211,.03));
       } else if (kind === 'rail') {
         if (f.a && f.a[1] > 8.5) continue;
         if (f.a && f.b) {
@@ -1243,28 +1490,73 @@
         g.add(box(w, 0.5, d, mat(0x3a4a58, { metal: 0.1, rough: 0.9 }), 0, 0.9, 0));
       }
 
+      if(kind==='chair')g.userData.fx=u=>{g.rotation.y=(f.rot||0)+.24*u;};
+      if(kind==='coffee'||kind==='table'){
+        const china=mat(0xffe1b9,{rough:.23});
+        const y=kind==='coffee'?.457:.776;
+        g.add(cyl(.093,.074,.012,china,-.273,y,0,24));
+        g.add(cyl(.059,.037,.095,china,-.273,y+.053,0,22));
+        g.add(cyl(.05,.05,.004,mat(0x6c361f),-.273,y+.101,0,18));
+        const vapour=new THREE.Group();g.add(vapour);
+        const haze=new THREE.SpriteMaterial({map:GLOW_TEX,opacity:.5,transparent:true,depthWrite:false});
+        for(let i=0;i<6;i++)vapour.add(new THREE.Sprite(haze));
+        vapour.visible=false;
+        g.userData.fx=(u,t)=>{
+          vapour.visible=u>.05;haze.opacity=.5*u;
+          vapour.children.forEach((o,i)=>{const p=(t*.52+i/6)%1;o.position.set(-.273+.04*Math.sin(6*p+i),y+.126+.43*p,0);o.scale.setScalar(.17*(1-p));});
+        };
+      }
+      if(kind==='stove'){
+        const lid=cyl(.138,.162,.047,brushed,.14,1.125,-.119,32);
+        g.add(cyl(.161,.13,.16,mat(0xbf5a46),.14,1.048,-.119,32),lid);
+        const knob=cyl(.035,.025,.039,brushed,.14,1.163,-.119);g.add(knob);lid.userData.moving=knob.userData.moving=true;
+        g.userData.fx=u=>{lid.position.y=1.125+.12*u;knob.position.y=1.163+.12*u;};
+      }
+      if(kind==='counter'||kind==='cabinet'){
+        const drawer=rbox(.38,.19,.316,.017,mat(0x99b9ad),0,.654,0);g.add(drawer);
+        const pull=box(.16,.021,.048,brushed,0,.65,0);g.add(pull);drawer.userData.moving=pull.userData.moving=true;
+        if(kind==='counter'){drawer.rotation.y=pull.rotation.y=Math.PI/2;drawer.position.z=pull.position.z=d*.375;}
+        g.userData.fx=u=>{
+          if(kind==='counter'){drawer.position.x=w/2-.114+.145*u;pull.position.x=drawer.position.x+.173;}
+          else{drawer.position.z=d/2-.117+.146*u;pull.position.z=drawer.position.z+.17;}
+        };
+        g.userData.fx(0);
+      }
+      if(kind==='shelf'){
+        const book=g.children.at(-1);book.userData.moving=true;
+        g.userData.fx=u=>{book.position.z=.07+.148*u;book.rotation.x=-.24*u;};
+      }
+      finishFurniture(g,kind,w,d);
       if (g.children.length === 0) continue;
-      // 顶面/底边冷光
-      if (kind !== 'rug' && kind !== 'rail') {
-        const edge = new THREE.Box3().setFromObject(g);
-        const sx2 = edge.max.x - edge.min.x;
-        const sz2 = edge.max.z - edge.min.z;
-        const topY = edge.max.y;
-        if (topY > 0.1 && sx2 > 0.05 && sz2 > 0.05) {
-          const rim = box(sx2 * 0.92, 0.015, 0.02,
-            new THREE.MeshBasicMaterial({ color: neon, transparent: true, opacity: 0.35 }),
-            0, topY + 0.01, sz2 / 2 - 0.03);
-          g.add(rim);
-        }
+      if(kind==='coffee'||kind==='sofa'){
+        const ao=new THREE.Mesh(new THREE.PlaneGeometry(w*1.47,d*1.46),SOFT_SHADOW_MAT);
+        ao.rotation.x=-Math.PI/2;ao.position.y=.038;ao.renderOrder=1;ao.raycast=()=>{};g.add(ao);
       }
       if (Array.isArray(f.r) && f.r.length === 4 &&
           ['bed', 'sofa', 'desk', 'table', 'counter', 'cabinet', 'fridge',
             'wardrobe', 'shelf', 'tub', 'toilet', 'vanity', 'coffee'].indexOf(kind) >= 0) {
-        addContact(cx, cz, w + 0.4, d + 0.4);
-        addSoftShadow(cx, cz, w + 0.7, d + 0.7);
+        addContact(cx,cz,f.r[2]+.42,f.r[3]+.42);
+        addSoftShadow(cx,cz,f.r[2]+.72,f.r[3]+.72);
+      }
+      if(kind==='sofa'||kind==='bed'){
+        g.traverse(o=>{
+          const m=o.material;
+          if(m?.roughness>.81){m.map=weave;m.bumpMap=weave;m.bumpScale=.017;m.metalness=.012;}
+        });
+      }
+      if(kind==='counter'){
+        for(let j=0;j<4;j++){
+          const z=(j-1.5)*d/4;
+          g.add(rbox(.026,.71,d*.24,.01,mat(0x648981,{rough:.67}),w/2,.443,z));
+          const inset=mat(0x8ba89a,{rough:.66});
+          g.add(rbox(.015,.551,d*.24-.076,.007,inset,w/2+.014,.415,z));
+          g.add(box(.061,.026,.18,mat(0xbd7542,{metal:.93}),w/2+.02,.707,z));
+        }
       }
       scene.add(g);
+      if(['shelf','counter','cabinet','desk','table','coffee','fridge','chair','tv','stove'].includes(kind))packRigid(g);
       f._proc = g;
+      if(g.userData.fx)bindObject(g,kind);
       registerFade(g);
       g.traverse(o => { if (o.isMesh) occluderMeshes.push(o); });
     }
@@ -1294,7 +1586,7 @@
       for (const m of mats) {
         if (!m) continue;
         m.envMapIntensity = 0.6;
-        applyHole(m);
+        shadeInterior(m);
       }
       occluderMeshes.push(o);
     });
@@ -1384,16 +1676,22 @@
     for (const f of plan.furniture) {
       if (f.t !== 'bed' || !Array.isArray(f.r)) continue;
       const [bx, by, bw, bd] = f.r;
-      let nx = bx + bw + 0.25;
+      let nx = bx + bw + .25*plan.expansion;
       if (nx > plan.slab[0] + plan.slab[2] - 0.2) nx = bx - 0.3;
-      const nz = by + 0.35;
-      const ns = box(0.42, 0.42, 0.42, mat(0x1a2532, { metal: 0.4, rough: 0.5 }), nx, 0.21, nz);
+      const nz = by + .35*plan.expansion;
+      const ns = rbox(0.42, 0.42, 0.42, .035, mat(0xb68768, { metal: 0.4, rough: 0.5 }), nx, 0.21, nz);
       scene.add(ns);
+      scene.add(rbox(.456,.032,.453,.015,mat(0xe8bc86),nx,.422,nz));
+      for(const y of [.122,.312]){
+        scene.add(rbox(.369,.158,.031,.014,mat(0xe7c6a2),nx,y,nz+.216));
+        scene.add(rbox(.081,.018,.042,.008,brushed,nx,y+.022,nz+.246));
+      }
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8),
         new THREE.MeshBasicMaterial({ color: 0xffe0b0 }));
       bulb.position.set(nx, 0.56, nz);
       scene.add(cyl(0.025, 0.035, 0.16, mat(0x2a2622, { metal: 0.6, rough: 0.4 }), nx, 0.5, nz, 8));
       scene.add(bulb);
+      scene.add(cyl(.095,.164,.174,mat(0xffd49a,{emissive:0xffb77d,ei:.29}),nx,.627,nz,20));
       const pl = new THREE.PointLight(0xffd8a8, 0.5, 2.2, 1.5);
       pl.position.set(nx, 0.6, nz);
       scene.add(pl);
@@ -1407,26 +1705,20 @@
       const [x, y, w, d] = f.r;
       const cx = x + w / 2;
       const cz = y + d / 2;
-      if (f.t === 'counter') {
-        scene.add(box(w, 0.9, 0.03, mat(0x2a2622, { metal: 0.2, rough: 0.6 }), cx, 1.35, y - 0.02));
-        scene.add(box(w, 0.55, 0.32, mat(0x3a2e24, { metal: 0.3, rough: 0.5 }), cx, 1.95, y + 0.16));
-        scene.add(box(w * 0.9, 0.012, 0.02, new THREE.MeshBasicMaterial({ color: neon, transparent: true, opacity: 0.25 }), cx, 1.72, y + 0.33));
-        scene.add(cyl(0.02, 0.02, 0.35, mat(0x9fb8c8, { metal: 0.9, rough: 0.2 }), cx - 0.2, 1.07, cz, 10));
-      }
-      if (f.t === 'vanity') {
-        scene.add(box(w * 0.9, 0.75, 0.04, mat(0x1a1816, { metal: 0.5, rough: 0.4 }), cx, 1.5, y - 0.05));
-        scene.add(box(w * 0.82, 0.65, 0.03, mat(0x9fb8c8, { metal: 0.8, rough: 0.15 }), cx, 1.5, y - 0.02));
-        const cols = [0x8a6a4a, 0x5a6a7a, 0x9a8a6a];
-        for (let i = 0; i < 3; i++) {
-          scene.add(cyl(0.03, 0.035, 0.12 + i * 0.03, mat(cols[i], { metal: 0.2, rough: 0.4 }), x + 0.1 + i * 0.08, 0.86, cz + 0.05, 8));
+      if(f.t==='counter'){
+        // Upper cupboards face the same way as the worktop drawers.
+        const trim=mat(0xb7814b,{metal:.9}),enamel=mat(0xffebc8,{rough:.46});
+        scene.add(rbox(.48,.65,d,.025,mat(0x53827b),x+.146,1.955,cz));
+        for(let j=0;j<4;j++){
+          const at=y+d*(j+.5)/4;
+          scene.add(rbox(.033,.60,d*.239,.015,enamel,x+.398,1.95,at));
+          scene.add(box(.053,.021,.208,trim,x+.43,1.738,at));
         }
+        const led=mat(0xffdea5,{emissive:0xffbe65,ei:.9});
+        ceilingLights.push(led);
+        scene.add(box(.029,.017,d*.96,led,x+.36,1.624,cz));
       }
-      if (f.t === 'table' || f.t === 'coffee' || f.t === 'desk') {
-        // 模型实际高度不同：餐桌约 0.75m，茶几约 0.43m，书桌约 0.74m。
-        const topY = f.t === 'coffee' ? 0.43 : (f.t === 'desk' ? 0.74 : 0.75);
-        scene.add(box(0.24, 0.03, 0.17, mat(0x7a5a3a, { metal: 0.05, rough: 0.9 }), cx + 0.15, topY, cz + 0.1));
-        scene.add(cyl(0.04, 0.035, 0.07, mat(0xd8d0c2, { metal: 0.1, rough: 0.4 }), cx - 0.12, topY + 0.01, cz + 0.06, 10));
-      }
+
     }
   }
   // 楼外：地面 + 街道 + 3D 楼群 + 路灯 + 夜空
@@ -1535,87 +1827,64 @@
         new THREE.MeshBasicMaterial({ color: 0xffd8a0 }));
       bulb.position.set(x, 3.45, z);
       scene.add(bulb);
+      scene.add(cyl(.095,.164,.174,mat(0xffd49a,{emissive:0xffb77d,ei:.29}),nx,.627,nz,20));
       const pl = new THREE.PointLight(0xffc880, 0.5, 6, 1.4);
       pl.position.set(x, 3.3, z);
       scene.add(pl);
     }
   }
-  // 窗外景：贴合窗洞的城市画面（3D 城市在 45° 机位下会浮在屋顶上，故回退）
-  function buildWindowLights() {
-    for (const win of plan.windows) {
-      if (win.kind !== 'city') continue;
-      const [ax, ay] = win.a;
-      const [bx, by] = win.b;
-      if (Math.abs(ay - by) > 0.02) continue;
-      const cx = (ax + bx) / 2;
-      const spot = new THREE.SpotLight(0xb0d8ff, 2.5, 16, 0.5, 0.55, 1.2);
-      spot.position.set(cx, 2.4, ay - 2.2);
-      spot.target.position.set(cx, 0, ay + 2.8);
-      spot.castShadow = true;
-      spot.shadow.mapSize.set(512, 512);
-      spot.shadow.camera.near = 0.5;
-      spot.shadow.camera.far = 12;
-      spot.shadow.bias = -0.0005;
-      spot.shadow.normalBias = 0.02;
-      spot.shadow.radius = 3;
-      scene.add(spot, spot.target);
-      windowSpots.push(spot);
-    }
-  }
   function buildFineDetails() {
+    // A wall clock above the writing desk and a pair of brass reading sconces.
+    const oak=mat(0x956040,{rough:.58}),brass=mat(0xc88b48,{metal:.75,rough:.28});
+    const desk=plan.furniture.find(o=>o.t==='desk');
+    if(desk){
+      const [x,z,w]=desk.r,cx=x+w/2;
+      const wall=plan.rooms.find(o=>o.id==='her_room').rect[1];
+      const face=cyl(.313,.313,.076,oak,cx,1.83,wall+.11,48);
+      face.rotation.x=Math.PI/2;scene.add(face);
+      const dial=cyl(.272,.272,.018,mat(0xfff5dc),cx,1.83,wall+.157,48);
+      dial.rotation.x=Math.PI/2;scene.add(dial);
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6;
+        const tick=box(.012,i%3?.029:.052,.012,oak,cx+Math.sin(a)*.235,1.83+Math.cos(a)*.235,wall+.171);
+        tick.rotation.z=-a;scene.add(tick);
+      }
+      for(const length of [.125,.196]){
+        const pivot=new THREE.Group();
+        pivot.position.set(cx,1.83,wall+.19);
+        pivot.add(box(.018,length,.01,oak,0,length/2,0));scene.add(pivot);hands.push(pivot);
+      }
+    }
+    const bed=plan.furniture.find(o=>o.t==='bed');
+    if(bed){
+      const [x,z,w]=bed.r;
+      for(const dx of [.18,w-.18]){
+        const mount=box(.145,.36,.073,oak,x+dx,1.63,z-.05);
+        const arm=box(.041,.041,.28,brass,x+dx,1.72,z+.053);
+        const shade=mat(0xffcf96,{emissive:0xffa84a,ei:.29,rough:.8});
+        ceilingLights.push(shade);
+        scene.add(mount,arm,cyl(.105,.174,.18,shade,x+dx,1.627,z+.18,18));
+        scene.add(box(.09,1.51,.09,oak,x+dx,.82,z-.05));
+      }
+    }
     for (const f of plan.furniture) {
       if (!Array.isArray(f.r)) continue;
       const [x, y, w, d] = f.r;
       const cx = x + w / 2;
       const cz = y + d / 2;
-      if (f.t === 'bed') {
-        // 被子横向褶皱
-        for (let i = 0; i < 6; i++) {
-          const zz = y + d * 0.4 + (i / 5) * d * 0.52;
-          scene.add(rbox(w - 0.3, 0.03, 0.07, 0.015,
-            mat(i % 2 ? 0x3c3c44 : 0x30303a, { metal: 0.1, rough: 0.92 }),
-            cx, 0.665, zz));
-        }
-        // 腰枕
-        scene.add(rbox(w * 0.36, 0.2, 0.2, 0.06,
-          mat(0xb08a5a, { metal: 0.05, rough: 0.9 }), cx, 0.68, y + 0.42));
-        // 床边地毯
-        scene.add(box(w * 0.85, 0.02, 0.55,
-          mat(0x4a3a2e, { metal: 0.05, rough: 0.98 }), cx, 0.015, y + d + 0.32));
-      }
-      if (f.t === 'counter') {
-        const cz2 = y + 0.16;
-        // 吊柜门 + 把手
-        for (const sx of [-w * 0.24, w * 0.24]) {
-          scene.add(box(w * 0.44, 0.5, 0.02,
-            mat(0x2a2018, { metal: 0.3, rough: 0.55 }), cx + sx, 1.95, cz2 + 0.17));
-          scene.add(box(0.26, 0.02, 0.02,
-            mat(0xc8b090, { metal: 0.85, rough: 0.2 }), cx + sx, 1.7, cz2 + 0.19));
-        }
-        // 抽油烟机
-        scene.add(box(w * 0.5, 0.08, 0.5,
-          mat(0x8a9098, { metal: 0.85, rough: 0.25 }), cx, 2.02, cz));
-        scene.add(box(w * 0.14, 0.5, 0.2,
-          mat(0x6a7078, { metal: 0.7, rough: 0.3 }), cx, 2.28, y + 0.12));
-        // 案板 + 水壶
-        scene.add(rbox(0.36, 0.03, 0.24, 0.01,
-          mat(0x8a6a4a, { metal: 0.05, rough: 0.85 }), cx - 0.32, 0.96, cz));
-        scene.add(cyl(0.07, 0.06, 0.16,
-          mat(0x2a2a2e, { metal: 0.6, rough: 0.35 }), cx + 0.3, 0.99, cz, 12));
-        scene.add(cyl(0.02, 0.02, 0.12,
-          mat(0x1a1a1a, { metal: 0.8, rough: 0.3 }), cx + 0.3, 1.08, cz, 8));
+      if(f.t==='counter'){
+        scene.add(rbox(.45,.042,.32,.019,oak,cx,.953,cz+.53));
+        scene.add(cyl(.095,.08,.17,mat(0xc97553,{rough:.46}),cx,.99,cz+.91,18));
       }
       if (f.t === 'vanity') {
-        // 毛巾杆 + 毛巾
-        const bar = cyl(0.018, 0.018, 0.7,
-          mat(0xc8d8e0, { metal: 0.9, rough: 0.2 }), x + w + 0.06, 1.15, cz, 8);
-        bar.rotation.z = Math.PI / 2;
-        scene.add(bar);
-        scene.add(rbox(0.3, 0.42, 0.03, 0.01,
-          mat(0xcfc8ba, { metal: 0.05, rough: 0.95 }), x + w + 0.08, 0.93, cz));
-        // 地垫
-        scene.add(box(w * 0.7, 0.02, 0.5,
-          mat(0x6a6f74, { metal: 0.05, rough: 0.98 }), cx, 0.012, y + d + 0.38));
+        const bx=x+w+.32, brass=mat(0xc88f4b,{metal:.58,rough:.32});
+        const bar=cyl(.013,.013,.4,brass,bx,1.28,.21,12);
+        bar.rotation.z=Math.PI/2;scene.add(bar);
+        for(const side of [-1,1])scene.add(rbox(.035,.044,.17,.009,brass,bx+side*.183,1.28,.137));
+        const cloth=mat(0x64b3b1,{rough:.95});cloth.map=weave;cloth.bumpMap=weave;cloth.bumpScale=.01;
+        scene.add(rbox(.282,.483,.055,.022,cloth,bx,1.06,.224));
+        for(const y of [.857,.88])scene.add(box(.28,.008,.006,mat(0xffefd9),bx,y,.252));
+        scene.add(rbox(.92,.024,.524,.011,cloth,cx,.016,y+d+.395));
       }
       if (f.t === 'wardrobe') {
         scene.add(box(0.025, 1.75, 0.03,
@@ -1638,7 +1907,7 @@
   herLight.position.set(6.3, 1.0, 4.4);
   scene.add(herLight);
 
-  const herShadow = addContact(6.3, 4.4, 1.7, 1.05);
+  const herShadow = addContact(6.3,4.4,1.16,.72);
   herShadow.material = CONTACT_MAT.clone();
   herShadow.material.opacity = 0.55;
 
@@ -1742,15 +2011,65 @@
     setExpression(name);
   }
 
+  // Use WebGL depth for both the walking clip and the poster. Keep the DOM
+  // button as the accessible hit target, without drawing over foreground props.
+  const actor=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,alphaTest:.17,toneMapped:false}));
+  actor.center.set(.5,.085);actor.renderOrder=-1;actor.visible=false;scene.add(actor);
+  // Preserve WebM alpha on WebView2 when uploading frames to the GPU.
+  const clipCanvas=document.createElement('canvas');
+  clipCanvas.width=640;clipCanvas.height=360;
+  const clipCtx=clipCanvas.getContext('2d'),map=new THREE.CanvasTexture(clipCanvas);
+  map.encoding=THREE.sRGBEncoding;map.generateMipmaps=false;map.minFilter=THREE.LinearFilter;
+  actor.material.map=map;
+  let lastFrame=-1,lastSource='';
+  function actorFrame(pin,enabled,x,y,z,seated){
+    const frame=enabled&&roomPet.frame();
+    actor.visible=!!frame;
+    pin.classList.toggle('depth-actor',!!frame);
+    if(!frame)return;
+    const current=frame.currentTime||0;
+    if(lastSource!==frame.src||lastFrame!==current){
+      clipCtx.clearRect(0,0,640,360);clipCtx.drawImage(frame,0,0,640,360);
+      map.needsUpdate=true;lastFrame=current;lastSource=frame.src;
+    }
+    const height=seated?1.56:1.86;
+    const mirror=pin.dataset.direction==='right';
+    map.repeat.x=mirror?-1:1;map.offset.x=mirror?1:0;
+    actor.scale.set(height*16/9,height,1);
+    actor.position.set(x,y+.018,z);
+  }
   function placeLive2D() {
     if (!liveModel) {
       const visible = Boolean(state?.her?.inHouse) && !(fp.on && fp.her);
-      herRing.visible = herGlow.visible = herShadow.visible = herLight.visible = visible;
+      herRing.visible=false;herShadow.visible=visible;herLight.intensity=visible?.19:0;
+      herGlow.visible=false;
+      const pin=$('location-pin');
+      const [gx,gz]=visible?herPos(now()):[0,0];
+      const seated=trip?.arrived&&trip.id==='swing';
+      const [ax,ay,az]=seated?garden.seat():[gx,gz<0?-.06:0,gz];
+      const point=project3(ax,ay,az);
+      const height=Math.round(clamp(canvas.clientHeight*(seated?1.46:1.65)/(2*Math.tan(camera.fov*Math.PI/360)*Math.max(.2,camera.position.distanceTo(new THREE.Vector3(ax,ay,az)))),38,320));
+      pin.hidden=!visible||fp.on||!point.visible;
+      const drawActor=visible&&point.visible&&(!fp.on||Math.hypot(ax-fp.pos.x,az-fp.pos.z)>.84);
+      roomPet.tick(state?.her,now(),drawActor);
+      if(!pin.hidden){
+        const dir=roomFacing(state.her,now(),(x,z)=>project3(x,0,z).x,pin.dataset.direction||'left');
+        if(pin.dataset.direction!==dir)pin.dataset.direction=dir;
+        if(pin.heightCache!==height){pin.heightCache=height;pin.style.height=height+'px';}
+        pin.style.transform='translate3d('+Math.round(point.x)+'px,'+Math.round(point.y)+'px,0) translate(-50%,-92%)';
+      }
+      actorFrame(pin,drawActor,ax,ay,az,seated);
+      if(seated)herRing.visible=herShadow.visible=false;
+      if(bubble.style.display==='block'){
+        const onscreen=!bubble.classList.contains("notice")&&visible&&point.visible&&point.x>0&&point.x<innerWidth&&point.y>0&&point.y<innerHeight;
+        bubble.style.left=Math.min(innerWidth*.72,Math.max(innerWidth*.28,onscreen?point.x:innerWidth/2))+'px';
+        bubble.style.top=Math.max(110,onscreen?point.y-height*.95:innerHeight*.32)+'px';
+      }
       if (visible) {
         const [x,z]=herPos(now());
         herRing.position.set(x,0.03,z);
         herGlow.position.set(x,0.95,z);
-        herShadow.position.set(x,0.018,z);
+        herShadow.position.set(x,z<0?-.05:.052,z);
         herLight.position.set(x,1,z);
       }
       return;
@@ -1859,6 +2178,63 @@
     camera.lookAt(t);
   }
 
+  let walker;
+  const moveKeys=new Set(),axis={x:0,z:0,vx:0,vz:0,phase:0,id:null};
+  const pad=document.createElement('div');
+  pad.id='walk-stick';pad.title='拖动行走 · WASD 或方向键';
+  const thumb=document.createElement('i');pad.appendChild(thumb);document.body.appendChild(pad);
+  function releaseStick(){
+    axis.x=axis.z=0;axis.id=null;thumb.style.transform='';
+  }
+  function stopWalk(){
+    moveKeys.clear();releaseStick();axis.vx=axis.vz=0;
+  }
+  function steer(e){
+    if(e.pointerId!==axis.id)return;
+    const r=pad.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dz=e.clientY-r.top-r.height/2;
+    const radius=r.width*.29,len=Math.hypot(dx,dz),m=Math.max(len,radius);
+    axis.x=len<5?0:dx/m;axis.z=len<5?0:dz/m;
+    thumb.style.transform='translate('+axis.x*30+'px,'+axis.z*30+'px)';
+  }
+  pad.onpointerdown=e=>{
+    if(!fp.on||axis.id!==null||e.button!==0)return;
+    e.preventDefault();axis.id=e.pointerId;
+    if(e.isTrusted)pad.setPointerCapture(e.pointerId);
+    steer(e);
+  };
+  pad.onpointermove=steer;
+  pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{if(e.pointerId===axis.id)releaseStick();};
+  const controls=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+  window.addEventListener('keydown',e=>{
+    if(!fp.on||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||!controls.includes(e.code)||
+       e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+    e.preventDefault();moveKeys.add(e.code);
+  });
+  window.addEventListener('keyup',e=>moveKeys.delete(e.code));
+  window.addEventListener('blur',stopWalk);
+  document.addEventListener('visibilitychange',stopWalk);
+  function walkFrame(dt){
+    if(!fp.on||fp.her)return;
+    const down=(key,alt)=>Number(moveKeys.has(key)||moveKeys.has(alt));
+    const x=axis.x+down('KeyD','ArrowRight')-down('KeyA','ArrowLeft');
+    const z=axis.z+down('KeyS','ArrowDown')-down('KeyW','ArrowUp');
+    const speed=1.62/Math.max(1,Math.hypot(x,z)),c=Math.cos(fp.yaw),sn=Math.sin(fp.yaw);
+    const response=1-Math.exp(-dt*(x||z?14:22));
+    axis.vx+=((x*c+z*sn)*speed-axis.vx)*response;
+    axis.vz+=((z*c-x*sn)*speed-axis.vz)*response;
+    if(Math.abs(axis.vx)+Math.abs(axis.vz)<.002){fp.pos.y=fp.eye;return;}
+    const px=fp.pos.x,pz=fp.pos.z;
+    const room=walker.step(fp.pos,axis.vx*dt,axis.vz*dt);
+    const travelled=Math.hypot(px-fp.pos.x,pz-fp.pos.z);
+    axis.phase+=travelled*9.45;
+    fp.pos.y=fp.eye+(reducedMotion.matches?0:.009*Math.sin(axis.phase)*Math.min(1,travelled/Math.max(dt,.001)));
+    if(room&&room.id!==fp.room){
+      fp.room=room.id;document.querySelector('#fpbar .tag').textContent='第一人称 · '+room.name;
+      updateFpButtons();
+    }
+    if(roomBenchmark)parent.__desktopSmoke.walk=[px,pz,fp.pos.x,fp.pos.z];
+  }
+
   function fpRoom(id) {
     if (!plan) return null;
     return plan.rooms.find(r => r.id === id) || plan.rooms[0];
@@ -1870,11 +2246,11 @@
     if (!room) return;
     const [rx, rz, rw, rh] = room.rect;
     const cx = rx + rw / 2, cz = rz + rh / 2;
-    const margin = 0.24;
+    const margin = .46;
     const spots = plan.spots?.[room.id] || {};
     const preferred = spots.mid || spots.stand || room.labelPos || [cx,cz];
     const target = useHer && state?.her.inHouse ? herPos(now()) : preferred;
-    const blockers = plan.furniture.filter(item => Array.isArray(item.r));
+    const blockers = plan.furniture.filter(item => Array.isArray(item.r)&&item.t!=='rug').concat(plan.obstacles);
     let x = clamp(target[0],rx+margin,rx+rw-margin);
     let z = clamp(target[1],rz+margin,rz+rh-margin);
     let score = Infinity;
@@ -1883,7 +2259,7 @@
         const sx = clamp(px,rx+margin,rx+rw-margin);
         const sz = clamp(pz,rz+margin,rz+rh-margin);
         if (blockers.some(({r:[fx,fz,fw,fd]}) =>
-          sx > fx-0.16 && sx < fx+fw+0.16 && sz > fz-0.16 && sz < fz+fd+0.16)) continue;
+          sx > fx-.31 && sx < fx+fw+.31 && sz > fz-.31 && sz < fz+fd+.31)) continue;
         const distance = Math.hypot(sx-target[0],sz-target[1]);
         if (distance < score) { x = sx; z = sz; score = distance; }
       }
@@ -1891,6 +2267,14 @@
     const eye = useHer && state?.her.asleep ? 0.78 : 1.52;
     const look = Math.hypot(cx-x,cz-z) >= 0.32 ? [cx,cz] : [rx+rw-margin,cz+0.12];
 
+    stopWalk();
+    if(!useHer&&!walker.at(x,z)){
+      let best=Infinity;
+      for(let i=rx+.25;i<rx+rw;i+=.12)for(let j=rz+.25;j<rz+rh;j+=.12){
+        const delta=Math.hypot(i-target[0],j-target[1]);
+        if(delta<best&&walker.at(i,j)){x=i;z=j;best=delta;}
+      }
+    }
     fp.pos.set(x, eye, z);
     fp.eye = eye;
     fp.room = room.id;
@@ -1900,8 +2284,8 @@
     const tag = document.querySelector('#fpbar .tag');
     if (tag) {
       tag.textContent = useHer
-        ? 'TA第一人称 · 她此刻'
-        : 'TA第一人称 · ' + (room.name || room.id);
+        ? '小鱼丸的视角'
+        : '第一人称 · ' + (room.name || room.id);
     }
     updateFpButtons();
     applyCamera();
@@ -1919,7 +2303,7 @@
     fp.yaw = Math.atan2(-(cfg.look[0] - cfg.pos[0]), -(cfg.look[1] - cfg.pos[1]));
     fp.pitch = 0;
     const tag = document.querySelector('#fpbar .tag');
-    if (tag) tag.textContent = 'TA第一人称 · 画廊·' + cfg.label;
+    if (tag) tag.textContent = '走进房间 · 画廊·' + cfg.label;
     updateFpButtons();
     applyCamera();
     syncFpAvatar();
@@ -1946,6 +2330,7 @@
       // 其它房间视角：让她在场景里出现；被墙挡住时 placeLive2D 会自己隐藏
       placeLive2D();
       if (liveApp) liveApp.render();
+
     }
   }
 
@@ -1969,7 +2354,12 @@
       if (on && roomId) fpJump(roomId, useHer !== false);
       return;
     }
-    fp.on = on;
+    fp.on = on;stopWalk();
+    enclosure.visible=on;
+    camera.near=on?.035:.1;
+    renderer.shadowMap.needsUpdate=true;
+    if(on)bubble.style.display='none';
+    canvas.dataset.enclosed=String(enclosure.visible);
     if (on) {
       // 记住进来之前的俯瞰机位，出去时原样还回去，不要硬跳到另一个角度
       fp.savedTarget = view.target.clone();
@@ -1980,13 +2370,13 @@
       camera.fov = 58;
       camera.updateProjectionMatrix();
       const rid = roomId || (state && state.her && state.her.room) || 'living';
-      fpJump(rid, useHer !== false && !!state?.her?.inHouse);
+      fpJump(rid, useHer === true && !!state?.her?.inHouse);
       document.body.classList.add('fp');
       $('fpbar').style.display = 'flex';
       const vb = $('viewbtn');
       if (vb) { vb.textContent = '俯瞰视角'; vb.classList.add('on'); }
       const sub = $('subhint');
-      if (sub) sub.textContent = 'TA的第一人称 · 拖动看四周';
+      if (sub) sub.textContent = 'WASD 或摇杆走动 · 拖动看四周';
       $('hint').innerHTML = '拖动看四周 · 滚轮调视野 · 点房间切换 · <a href="#" id="fp-exit2">F 返回俯瞰</a>';
       $('hint').style.bottom = '58px';
       const ex = $('fp-exit2');
@@ -1998,8 +2388,8 @@
       document.body.classList.remove('fp');
       $('fpbar').style.display = 'none';
       const vb = $('viewbtn');
-      if (vb) { vb.textContent = '第一人称视角'; vb.classList.remove('on'); }
-      $('hint').innerHTML = '拖拽平移 · 滚轮缩放 · <a href="#" id="fp-enter">TA第一人称</a> · <a href="index.html">回到 2D 平面图</a>';
+      if (vb) { vb.textContent = '走进房间'; vb.classList.remove('on'); }
+      $('hint').innerHTML = '拖拽平移 · 滚轮缩放 · <a href="#" id="fp-enter">走进房间</a> · <a href="index.html">回到 2D 平面图</a>';
       $('hint').style.bottom = '';
       bindFpEnter();
       const sub = $('subhint');
@@ -2012,8 +2402,8 @@
       if (herRing) herRing.visible = true;
       if (herShadow) herShadow.visible = true;
       if (herGlow) herGlow.visible = true;
-      roomLabels.forEach(s => { s.visible = true; });
-      holeU.uRadius.value = 0.5;
+      roomLabels.forEach(s=>{s.visible=!visiting;});
+
       camera.fov = fp.oldFov || 42;
       camera.updateProjectionMatrix();
       if (fp.savedTarget) {
@@ -2024,9 +2414,9 @@
         view.az = fp.savedAz;
         view.el = fp.savedEl;
       } else {
-        panGoal.set(6.3, 0, 4.85);
+        panGoal.set(8.4, 0, 5.71);
         panSmooth.copy(panGoal);
-        view.dist = 20;
+        view.dist = 28.1;
       }
       applyCamera();
       liveCanvas.style.opacity = '0';
@@ -2075,6 +2465,16 @@
   let pinch = 0;
   let touchLast = null;
   const panGoal = view.target.clone();
+  let follow=false;
+  function tracking(value){
+    follow=value;
+    $('track').setAttribute('aria-pressed',String(value));
+    $('track').textContent=value?'跟随中':'跟随';
+  }
+  $('track').onclick=()=>{
+    if(!state?.her.inHouse){say('她暂时不在家');return;}
+    tracking(!follow);
+  };
   const panSmooth = view.target.clone();
 
   function screenToGround(cx, cy) {
@@ -2090,16 +2490,16 @@
   }
 
   function onDown(e) {
-    if (e.button !== 0) return;
+    if (e.button !== 0||e.pointerId!==_pointer) return;
     dragging = true;
     lastX = e.clientX;
     lastY = e.clientY;
     canvas.style.cursor = 'grabbing';
-    canvas.setPointerCapture(e.pointerId);
+    if(e.isTrusted)canvas.setPointerCapture(e.pointerId);
   }
 
   function onMove(e) {
-    if (!dragging) return;
+    if (!dragging||!_dragged||_pointer!==e.pointerId) return;
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     lastX = e.clientX;
@@ -2109,6 +2509,7 @@
       fp.pitch = clamp(fp.pitch - dy * 0.0026, -1.15, 1.15);
       return;
     }
+    if(follow&&_dragged)tracking(false);
     const h = canvas.clientHeight || window.innerHeight || 1;
     const wpp = (2 * view.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / h;
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
@@ -2119,8 +2520,8 @@
     fwd.normalize();
     panGoal.addScaledVector(right, -dx * wpp);
     panGoal.addScaledVector(fwd, dy * wpp);
-    panGoal.x = clamp(panGoal.x, 1.0, 11.6);
-    panGoal.z = clamp(panGoal.z, 0.3, 9.5);
+    panGoal.x = clamp(panGoal.x, -4.48, 21.28);
+    panGoal.z = clamp(panGoal.z, -6.72, 12.9);
   }
 
   function onUp() {
@@ -2129,6 +2530,7 @@
   }
 
   function onWheel(e) {
+    cameraMove=null;
     e.preventDefault();
     if (fp.on) {
       camera.fov = clamp(camera.fov + e.deltaY * 0.03, 32, 78);
@@ -2143,8 +2545,8 @@
       const after = screenToGround(e.clientX, e.clientY);
       if (after) {
         panGoal.add(before.sub(after));
-        panGoal.x = clamp(panGoal.x, 1.0, 11.6);
-        panGoal.z = clamp(panGoal.z, 0.3, 9.5);
+        panGoal.x = clamp(panGoal.x, -4.48, 21.28);
+        panGoal.z = clamp(panGoal.z, -6.72, 12.9);
         panSmooth.copy(panGoal);
       }
     }
@@ -2152,22 +2554,12 @@
 
   // 双指缩放
   function onTouchMove(e) {
-    if (fp.on) {
-      if (e.touches.length === 1) {
-        const t = e.touches[0];
-        if (touchLast) {
-          fp.yaw -= (t.clientX - touchLast.x) * 0.004;
-          fp.pitch = clamp(fp.pitch - (t.clientY - touchLast.y) * 0.003, -1.15, 1.15);
-        }
-        touchLast = { x: t.clientX, y: t.clientY };
-        e.preventDefault();
-      }
-      return;
-    }
+    if(fp.on)return; // Look uses pointer events; the other thumb can steer.
     if (e.touches.length === 2) {
       const d = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,
         e.touches[0].clientY - e.touches[1].clientY);
+      if(pinch)cameraMove=null;
       if (pinch) view.dist = clamp(view.dist * (pinch / d), 6.5, 34);
       pinch = d;
       e.preventDefault();
@@ -2178,19 +2570,6 @@
   let fadeTimer = 0;
   const tmpBox = new THREE.Box3();
   const tmpV = new THREE.Vector3();
-
-  function updateFade() {
-    if (fp.on) {
-      // 第一人称镜头就在她身上：关闭"挖洞看TA"的透明孔，否则墙会被挖出一个圆
-      holeU.uRadius.value = 0.0;
-      holeU.uCamPos.value.copy(camera.position);
-      return;
-    }
-    holeU.uRadius.value = 0.5;
-    const [hx, hz] = herPos(now());
-    holeU.uHerPos.value.set(hx, 0.95, hz);
-    holeU.uCamPos.value.copy(camera.position);
-  }
 
   // ------------------------------------------------------------ 光照
   function updateLight(t) {
@@ -2216,19 +2595,31 @@
     // 2026-11-05：她睡着了就把灯关掉（数据来自 /api/house 的 her.asleep）。
     // 以前夜里灯一直亮着，"家里有人"的感觉是假的。
     const sheAsleep = !!(state && state.her && state.her.asleep);
-    if (sheAsleep) lampI = 0;
+    if (sheAsleep || state?.env?.lamp===false) lampI = 0;
+    else if(state?.env?.lamp)lampI=Math.max(.38,lampI);
     const ang = (h / 24) * Math.PI * 2;
-    sun.position.set(6 + Math.cos(ang) * 10, 8 + Math.sin(ang) * 6, 4 + Math.sin(ang) * 8);
-    amb.intensity = ambI * 0.42;
-    hemi.intensity = 0.20 + ambI * 0.12;
+    sun.position.set(8.4 + Math.cos(ang) * 12, 11 + Math.sin(ang) * 4, 5 + Math.sin(ang) * 11);
+    amb.intensity = ambI * 0.61;
+    const dusk=h>=19||h<6;
+    indoorNight.value=dusk?1:h>=17?.42:0;
+    hemi.intensity=dusk?.29:.525;
+    hemi.color.setHex(dusk?0x9abaff:0xfff9ee);
+    hemi.groundColor.setHex(dusk?0x52507f:0xd5c1bc);
+    amb.intensity=dusk?.18:.252;
+    sun.intensity=dusk?.23:sunI*1.24;
+    moonFill.intensity=dusk?.095:.22;
+    roomSpot.intensity=lampI*.55;
     const day = h >= 7 && h < 18;
-    for (const l of lamps) l.intensity = lampI * 1.2;
+    if(hands.length){hands[0].rotation.z=-h*Math.PI/6;hands[1].rotation.z=-h*Math.PI*2;}
+    for(const shade of ceilingLights)shade.emissiveIntensity=lampI*1.15;
+    for(const l of lamps)l.intensity=l.userData.off?0:lampI*1.4;
     for (const l of roomLights) {
-      l.intensity = 0.06 + lampI * 0.32;
-      l.color.setHex(day ? 0xfff0dc : 0xffd7a8);
+      l.intensity=.02+lampI*(l.userData.zone==='laundry'?1.46:1.13);
+      l.color.setHex(day?0xffeac9:l.userData.zone==='kitchen'?0xffdfad:0xffae61).convertSRGBToLinear();
     }
-    keySpot.intensity = 0.7 + lampI * 0.7;
-    for (const s of windowSpots) s.intensity = day ? 2.2 : 2.6;
+    keySpot.intensity=.14+lampI*.71;
+    keySpot.color.setHex(0xffb870).convertSRGBToLinear();
+    interior.tick(t,day);
     if (SHADOW_TEST) {
       amb.intensity = 0;
       hemi.intensity = 0;
@@ -2236,7 +2627,9 @@
       keySpot.intensity = 3;
       roomSpot.intensity = 3;
       for (const l of roomLights) l.intensity = 0;
-      for (const l of lamps) l.intensity = 0;
+      if(hands.length){hands[0].rotation.z=-h*Math.PI/6;hands[1].rotation.z=-h*Math.PI*2;}
+    for(const shade of ceilingLights)shade.emissiveIntensity=lampI*1.15;
+    for (const l of lamps) l.intensity = 0;
     }
     if (day !== lastWindowDay) {
       lastWindowDay = day;
@@ -2251,7 +2644,7 @@
       }
     }
     if (scene.background && scene.background.setHex) {
-      scene.background.setHex(h >= 20 || h < 6 ? 0x04070b : 0x0a1018);
+      scene.background.setHex(h >= 20 || h < 6 ? 0x243a65 : 0xafe6ff);
     }
   }
 
@@ -2268,8 +2661,13 @@
 
   function updateHud() {
     if (!state) return;
-    $('where').textContent = state.her.room_name || '——';
-    $('activity').textContent = state.her.activity || '——';
+    const [px,pz]=herPos(now());
+    const current=state.her.end && plan.rooms.find(({rect:[x,z,w,d]})=>px>=x&&px<x+w&&pz>=z&&pz<z+d);
+    $('where').textContent = pz<0?'花园':current?.name || state.her.room_name || '——';
+    $('activity').textContent = trip?.arrived?({swing:'在荡秋千',water:'在照料花圃',tree:'在树下看花'})[trip.id]:state.her.activity || '——';
+    const switcher=document.querySelector('[data-act=lamp]');
+    switcher.classList.toggle('on',!!state.env.lamp);
+    switcher.setAttribute('aria-pressed',String(!!state.env.lamp));
     $('emotion').textContent = state.mood.emotion || '平静';
     if ($('fridge')) {
       const n = Number(state.mood && state.mood.fridge || 0);
@@ -2291,34 +2689,154 @@
     } catch (e) { return { ok: false }; }
   }
 
+  const recentRemarks=[];
+  function quip(...lines){
+    const available=lines.filter(line=>!recentRemarks.includes(line));
+    const pool=available.length?available:lines.filter(line=>line!==recentRemarks.at(-1));
+    const line=pool[Math.floor(Math.random()*pool.length)];
+    if(!line)return '';
+    recentRemarks.push(line);if(recentRemarks.length>6)recentRemarks.shift();
+    return line;
+  }
   function say(text, ms) {
+    if(!text)return;
     const el = document.getElementById('bubble');
     if (!el) return;
-    el.textContent = text;
+    const system=!state?.her.inHouse||state.her.asleep||/走不过去|点一下房间|这里走不/.test(text);
+    el.classList.toggle('notice',system);
+    el.textContent=system?(!state?.her.inHouse?'小鱼丸外出了':state.her.asleep?'小鱼丸在休息':'这里没有落脚的地方'):text;
     el.style.display = 'block';
     if (houseSayTimer) clearTimeout(houseSayTimer);
     houseSayTimer = setTimeout(() => { el.style.display = 'none'; }, ms || 3200);
   }
   let houseSayTimer = null;
 
+  const interactive=[],running=new Set(),occluders=[];
+  const remarks={
+    fridge:['等下，你帮我看看布丁还在不在。','看一眼就好哦，别把冷气都放跑啦。','你也饿啦？我就知道不止我一个。'],
+    bed:['喂，我刚铺好的！','行吧…匀你半边。','别掀嘛，里面好暖和的。'],
+    sofa:['那只粉的归我，你抱旁边那个。','好软吧？我挑的。','这个往背后一塞，能窝一下午。'],
+    tv:['往那边挪挪，给我留点儿位置。','看什么呀？先说好，不许剧透。','零食呢？你不会又藏起来了吧。'],
+    desk:['我坐你旁边看一小会儿，就一会儿。','怎么一开电脑就忘了我呀。','给你五分钟，等会儿陪我玩。'],
+    coffee:['那杯是我的…算了，分你一口。','先吹一下，有点烫。','嗯？你要偷喝呀。'],
+    table:['我也要喝，给我留一口。','闻起来香香的。','杯子放这儿就好。'],
+    shelf:['别把我的书签抖掉哦。','这一页我看了三遍，还没看懂。','你念，我听。'],
+    chair:['这边，坐我旁边。','你坐呀，我又没占着。'],
+    plant:['轻点儿，刚长的嫩叶诶。','你怎么连它都要戳两下呀。'],
+    stove:['让我先闻一下嘛。','嘘，别告诉别人我想偷吃。'],
+    vanity:['等下，我先把刘海别起来。','给我留条干毛巾呀。'],
+    sink:['你洗碗？那我负责在旁边夸你。','说好了啊，我擦你洗。'],
+    tub:['我去拿条毛巾。','看好水呀，别光看我。'],
+    cabinet:['最上面那层不许偷翻。','怎么啦，找什么呢？'],
+    counter:['我记得勺子就在这儿呀。','你找，我可没藏。'],
+    lamp:['这个光拍照好看诶。','别晃我眼睛呀。']
+  };
+  let lastComment=0;
+  function bindObject(g,kind){
+    const item={g,kind,value:0,on:false,start:0,end:0};
+    g.traverse(node=>{if(node.isMesh){node.userData.item=item;interactive.push(node);}});
+  }
+  const invites={
+    coffee:['一起喝茶',8.58,3.04,'tea','我这杯有点烫，先拿你的暖暖手。','你喝一口试试，我这回只放了半勺糖。','杯子上那只歪歪扭扭的鱼是我画的。像吧？'],
+    table:['一起吃点心',10.57,7.55,'snack','一人一半。哎，掰歪了……大的给你。','你先挑，草莓那个……算了算了，你挑嘛。'],
+    sofa:['一起窝沙发',8.65,3.25,'rest','往那边挪一丢丢……嗯，刚好。','我都坐过来了，你还抱着那个靠垫呀？'],
+    tv:['一起看会儿',8.65,3.25,'read','今天你挑。我保证这次不偷偷搜结局。','等下等下，片头这首我会唱！'],
+    desk:['陪我坐会儿',4.35,8.81,'read','你忙你的，我就在这儿趴会儿。','你一认真起来，眉毛就会这样……嘿嘿。'],
+    bed:['一起歇会儿',4.1,8.83,'rest','就眯五分钟……你可别也睡过去啦。','唔，给你留了半边枕头。'],
+    shelf:['一起挑本书',10.22,9.75,'read','这本！我上次看到一半，书签掉哪儿去了……','你念一页，我念一页。旁白也归你，嘿嘿。'],
+    fridge:['一起找零食',15.1,8.4,'snack','啊，布丁在牛奶后面！我还以为被你吃了。','最后一盒酸奶，分你两口。大口也行啦。'],
+    stove:['一起尝尝味道',15.1,8.4,'snack','先吹一下，刚才我就烫到舌头了。','有点淡嘛？那我再加一小撮盐。'],
+    vanity:['一起照镜子',2.98,1.48,'mirror','别动，你头发这边翘起来了……噗，我也是。','你凑这么近干嘛呀，我都看不见自己了。']
+  };
+  const inviteButton=$('invite');
+  let invitation=null,inviteTimer;
+  function hideInvite(){
+    clearTimeout(inviteTimer);inviteButton.hidden=true;inviteButton.onclick=null;
+  }
+  function offerInvite(item){
+    hideInvite();
+    const choice=invites[item.kind];
+    if(!choice||!item.on||!state?.her.inHouse||state.her.asleep||fp.on||visiting||!$('chores').hidden)return;
+    const [label,x,z,action,...lines]=choice;
+    inviteButton.textContent=label;inviteButton.hidden=false;
+    inviteButton.onclick=async()=>{
+      hideInvite();
+      if(!state?.her.inHouse||state.her.asleep||fp.on)return;
+      holdRoutine();parent.tideTone?.('tap');
+      const balcony=item.kind==='coffee'&&item.g.position.x>12;
+      if(await walkTo(balcony?14.74:x,balcony?2.1:z)){
+        invitation={action,lines,end:state.her.end,item};
+      }
+    };
+    inviteTimer=setTimeout(hideInvite,6500);
+  }
+  function interact(item,arrival=false){
+    const {kind,g}=item,t=performance.now()/1000;
+    if(t-item.start<.18)return;
+    const duration={sofa:1.9,bed:1.62,plant:1.75,chair:1.15,coffee:6,table:6,sink:5,vanity:5,fridge:8,stove:3.2,cabinet:4,shelf:4,counter:4}[kind];
+    item.start=t;item.end=duration?t+duration:Infinity;
+    item.on=['sofa','plant','bed','chair'].includes(kind)||!item.on;
+    running.add(item);parent.tideTone?.('tap');holdRoutine();
+    if(arrival)return;
+    offerInvite(item);
+    canvas.dataset.touched=kind;
+    if(!item.on||!state?.her.inHouse||state.her.asleep||!remarks[kind]||t-lastComment<3.4)return;
+    const [x,z]=herPos(now());
+    if(Math.hypot(x-g.position.x,z-g.position.z)>4.35)return;
+    if(Math.random()<.22){roomPet.react('greet');return;}
+    lastComment=t;say(quip(...remarks[kind]));
+    roomPet.react(kind==='bed'||kind==='sofa'?'pet':'greet');
+  }
+  function animateObjects(t,dt){
+    for(const o of running){
+      if(t>o.end)o.on=false;
+      const target=+o.on;
+      o.value+=(target-o.value)*(reducedMotion.matches?1:1-Math.exp(-(o.kind==='tub'?.72:11)*dt));
+      if(Math.abs(target-o.value)<.002)o.value=target;
+      o.g.userData.fx(o.value,reducedMotion.matches?.14:Math.max(0,t-o.start));
+      if(o.value===target&&(!o.on||!Number.isFinite(o.end)))running.delete(o);
+      if(!running.has(o))renderer.shadowMap.needsUpdate=true;
+    }
+  }
+  function touchAt(ray){
+    const hit=ray.intersectObjects(interactive,false)[0];
+    if(!hit)return false;
+    const obstruction=ray.intersectObjects(fp.on?occluders.concat(enclosure.children):occluders,false)[0];
+    if(obstruction&&obstruction.distance+.045<hit.distance)return false;
+    const {item,special}=hit.object.userData;
+    if(item)interact(item);
+    if(special==='curtain')$('curtains').click();
+    if(special==='laundry'){if(!fp.on)utility(true);doChore(hit.point.x>15.98?'tend':'wash');}
+    return true;
+  }
   const ACT_TEXT = {
     pet: '摸头', feed: '喂饭', water: '倒水', play: '陪玩', wake: '叫醒',
   };
 
+  $('location-pin').onclick=()=>{
+    if(state?.her.asleep){say('她睡着了');return;}
+    if(trip?.arrived&&visiting){useGarden(trip.id);return;}
+    roomPet.react('greet');parent.tideTone?.('tap');say(state.mood.energy<.23?quip('唔…再陪我待一会儿','借我靠一下嘛'):quip('嗯？','干嘛一直戳我呀','在呢在呢 (˶˃ ᵕ ˂˶)','哎，我刚也在看你。'));
+  };
   document.querySelectorAll('#actbar [data-act]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const act = btn.dataset.act;
+      parent.tideTone?.('tap');
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)btn.animate([{transform:'scale(.9)'},{transform:'scale(1.04)'},{transform:'none'}],{duration:240});
       if (act === 'lamp') {
         const cur = state && state.env ? state.env.lamp : true;
         const d = await postHouse('/api/house/action', { type: cur ? 'lamp_off' : 'lamp_on' });
         btn.classList.toggle('on', !cur);
-        say(!cur ? '灯打开了' : '灯关上了');
-        if (d && d.house) state = d.house;
+        btn.setAttribute('aria-pressed',String(!cur));
+        if(state?.her.inHouse&&!state.her.asleep&&Math.random()<.28)
+          say(cur?quip('不许趁黑挠我痒痒。','欸，等我眼睛适应一下…'):quip('唔，好亮。','你看我头发是不是又翘了。'));
+        if (d && d.house) { state = d.house; updateHud(); }
         return;
       }
       const d = await postHouse('/api/house/action', { type: act });
+      if(d?.ok){roomPet.react(act);parent.Tide?.rememberDay(act==='water'?'sip':act);}
       if (d && d.msg) say(d.msg);
-      if (d && d.house) state = d.house;
+      if (d && d.house) { state = d.house; updateHud(); }
     });
   });
 
@@ -2326,20 +2844,44 @@
   const _ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const _hit = new THREE.Vector3();
   const _ray = new THREE.Raycaster();
-  let _downX = 0, _downY = 0, _dragged = false;
-  canvas.addEventListener('pointerdown', (e) => { _downX = e.clientX; _downY = e.clientY; _dragged = false; });
-  canvas.addEventListener('pointermove', (e) => {
-    if (Math.abs(e.clientX - _downX) + Math.abs(e.clientY - _downY) > 6) _dragged = true;
+  let _downX=0,_downY=0,_pointer=null,_dragged=false,_slop=5;
+  const moved=e=>Math.hypot(e.clientX-_downX,e.clientY-_downY)>_slop;
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;
+    if(_pointer!==null){_pointer=null;_dragged=true;onUp();return;}
+    _pointer=e.pointerId;_downX=e.clientX;_downY=e.clientY;_dragged=false;
+    _slop=e.pointerType==='touch'?10:5;
   });
-  canvas.addEventListener('pointerup', async (e) => {
-    if (_dragged || (typeof fp !== 'undefined' && fp.on)) return;
+  canvas.addEventListener('pointermove',e=>{
+    if(_pointer===e.pointerId&&moved(e))_dragged=true;
+  });
+  for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{
+    if(_pointer===e.pointerId){_pointer=null;_dragged=true;onUp();}
+  });
+  canvas.addEventListener('pointerup',async e=>{
+    if(e.pointerId!==_pointer)return;
+    _pointer=null;
+    if(e.button!==0||_dragged||moved(e))return;
     const rect = canvas.getBoundingClientRect();
     const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     const ny = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     _ray.setFromCamera({ x: nx, y: ny }, camera);
+    if(!fp.on&&!visiting){
+      const label=_ray.intersectObjects(roomLabels,false).find(hit=>hit.object.visible);
+      if(label){inspectRoom(label.object.userData.room);parent.tideTone?.('tap');return;}
+    }
+    if(!visiting&&touchAt(_ray))return;
+    if(fp.on)return;
+    const spot=garden.pick(_ray);
+    if(spot&&visiting){useGarden(spot);return;}
     if (!_ray.ray.intersectPlane(_ground, _hit)) return;
+    if(spot&&_hit.z<0){useGarden(spot);return;}
     const d = await postHouse('/api/house/move', { x: _hit.x, z: _hit.z, note: '你点到哪，我走到哪' });
-    if (d && d.house) { state = d.house; say('我过去啦'); }
+    if (d?.house) {
+      trip=null;state=d.house;updateHud();parent.tideTone?.('tap');
+      const mark=document.createElement('i');mark.className='floor-ping';mark.style.left=e.clientX+'px';mark.style.top=e.clientY+'px';
+      document.body.append(mark);setTimeout(()=>mark.remove(),700);
+    }else if(d?.msg)say(d.msg);
   });
 
   // 电视：把浏览器标签页投到房间
@@ -2406,22 +2948,53 @@
   let qIdx = 1;
   function applyQLevel() {
     const q = QLEVELS[qIdx];
-    QUALITY.dprCap = q.dpr;
-    QUALITY.dpr = Math.min(q.dpr, window.devicePixelRatio || 1);
+    QUALITY.dprCap = Math.min(q.dpr,window.devicePixelRatio || 1);
+    QUALITY.dpr = QUALITY.dprCap;
     QUALITY.ssao = q.ssao;
     QUALITY.bloom = q.bloom;
+    if(q.ssao&&!composer&&garden)initPostprocessing();
     applyQuality();
+    if(qBtn)qBtn.title='高画质启用环境光遮蔽和柔光';
     if (qBtn) qBtn.textContent = '画质：' + q.name;
   }
   if (qBtn) qBtn.addEventListener('click', () => { qIdx = (qIdx + 1) % QLEVELS.length; applyQLevel(); });
   applyQLevel();
 
+  // Only roam while this view is open, awake and undisturbed. The move
+  // endpoint starts at the current interpolated position even on interruption.
+  let restUntil=performance.now()+72000,previousStop='';
+  function holdRoutine(){restUntil=performance.now()+120000;}
+  for(const ev of ['pointerdown','keydown','wheel','visibilitychange'])
+    document.addEventListener(ev,holdRoutine,{passive:true});
+  async function routine(){
+    const h=state?.her,m=state?.mood;
+    if(!h?.inHouse||h.asleep||document.hidden||fp.on||chore||performance.now()<restUntil||now()<h.end)return;
+    const hr=hourOf(now()),tired=m.energy<.26||m.cramps>.53||hr>=22||hr<6;
+    const stops={laundry:[13.05,3.75],rest:[3.61,7.85],living:[7.63,2.75],books:[9.43,7.62],meal:[13.1,6.7],balcony:[13.15,2.55]};
+    const list=tired?['rest','living']:m.hunger>.62||m.thirst>.68?['meal','living']:
+      /难过|委屈|低落|焦虑/.test(m.emotion)?['balcony','rest','books']:
+      hr<10?['meal','water','balcony','laundry']:hr<19?['swing','books','tree','living','balcony']:['living','books','rest'];
+    if(!tired&&(interior.stage()===2||interior.stage()===4)){
+      await doChore('wash');return;
+    }
+    const options=list.filter(k=>k!==previousStop&&Math.hypot(...(stops[k]||garden.spots[k].at).map((v,i)=>v-h.pos[i]))>.8);
+    restUntil=performance.now()+85000+Math.random()*85000;
+    if(!options.length)return;
+    const key=options[Math.floor(Math.random()*options.length)];
+    const spot=garden.spots[key];
+    if(await walkTo(...(spot?.at||stops[key].map(v=>v*plan.expansion)),spot?key:null)){
+      previousStop=key;
+      if(trip)trip.auto=true;
+    }
+  }
   async function poll() {
     try {
       const r = await fetch('/api/house', { cache: 'no-store' });
       const data = await r.json();
       state = data;
+      if(!state.her.inHouse&&follow)tracking(false);
       skew = data.now - Date.now() / 1000;
+      await routine();
       updateHud();
       applyExpression();
     } catch (e) { /* keep last */ }
@@ -2452,7 +3025,7 @@
     const fps = qFrames / qTime;
     qTime = 0;
     qFrames = 0;
-    if (fps < 44 && QUALITY.dpr > 0.9) {
+    if (fps < 48 && QUALITY.dpr > 0.9) {
       QUALITY.dpr = Math.max(0.9, QUALITY.dpr - 0.15);
       applyQuality();
     } else if (fps < 36 && QUALITY.ssao) {
@@ -2471,18 +3044,40 @@
     }
   }
 
+  const roomBenchmark=(()=>{try{return !!parent.__desktopSmoke;}catch{return false;}})();
+  let prevRender=0;
+  let lastActive=performance.now();
+  for(const name of ['pointerdown','pointermove','wheel','keydown','visibilitychange'])document.addEventListener(name,()=>{lastActive=performance.now();},{passive:true});
   function frame(ts) {
-    const dt = Math.min(0.05, (ts - last) / 1000);
+    if(document.hidden || (ts-lastActive>12000 && !visiting && !running.size && !fp.on && !cameraMove && !(state?.her.end>now()) && ts-last<32)){
+      requestAnimationFrame(frame);return;
+    }
+    const frameTime = Math.min(.2, (ts-last)/1000);
+    const dt = Math.min(0.05, frameTime);
     last = ts;
-    const damp = 1 - Math.pow(0.0004, dt);
+    const damp = 1 - Math.pow(0.0004, Math.min(.16,dt*1.55));
+    if(state?.her.inHouse){
+      const [x,z]=herPos(now());
+      if(follow&&!fp.on)panGoal.set(x,0,z);
+      if(fp.on&&fp.her){fp.pos.x=x;fp.pos.z=z;}
+    }
+    if(cameraMove&&!fp.on){
+      const step=reducedMotion.matches?1:damp;
+      for(const k of ['dist','az','el'])view[k]+=(cameraMove[k]-view[k])*step;
+      if(Math.abs(view.dist-cameraMove.dist)+Math.abs(view.az-cameraMove.az)+Math.abs(view.el-cameraMove.el)<.001)cameraMove=null;
+    }
     panSmooth.lerp(panGoal, damp);
     view.target.copy(panSmooth);
+    walkFrame(frameTime);
     applyCamera();
     // 2026-11-05：去掉每帧手动的 scene.updateMatrixWorld()——renderer.render() 内部会做一遍，
     // 手动再跑一次等于整个场景图每帧遍历两趟。camera 手动更新保留（下面 project3/raycast 要用）。
     camera.updateMatrixWorld();
-    updateFade(dt);
-    const hNow = hourOf(now());
+    garden.updateVisibility(camera);
+    const labels=!fp.on&&!visiting&&!inspecting&&$('chores').hidden&&view.dist>18;
+    for(const label of roomLabels)label.visible=labels;
+
+    const hNow = HOUR_LOCK ?? hourOf(now());
     updateLight(now());
     // 阴影只在太阳真的转过一段时才重画：0.01h ≈ 36 秒的太阳移动，肉眼完全看不出。
     // 以前是每 5 秒无条件重画 4 张阴影图（2048²+1024²+512²+512²），等于每 5 秒一次 GPU 尖峰。
@@ -2491,10 +3086,22 @@
       renderer.shadowMap.needsUpdate = true;
       lastShadowHour = hNow;
     }
-    if (composer) composer.render(); else renderer.render(scene, camera);
+    animateObjects(ts/1000,dt);plumbing.tick(ts/1000);
+    updateGarden(ts,HOUR_LOCK??hNow);
     placeLive2D();
+    if (composer && (QUALITY.ssao || QUALITY.bloom)) composer.render(); else renderer.render(scene, camera);
     if (liveApp) liveApp.render();
-    adaptQuality(dt);
+    if(roomBenchmark){
+      const stats=parent.__desktopSmoke;
+      const key=fp.on?'inside':visiting?'garden':inspecting?'detail':'overview';
+      const counters=(stats.render??={})[key]??={frames:0,calls:0,triangles:0,ms:[]};
+      counters.frames++;
+      if(renderer.info.render.calls>3)counters.calls=renderer.info.render.calls;
+      if(renderer.info.render.calls>3)counters.triangles=renderer.info.render.triangles;
+      if(counters.ms.length<100)counters.ms.push(Math.round(ts-prevRender));
+      prevRender=ts;
+    }
+    if(ts-lastActive<12000 || visiting || running.size || fp.on || cameraMove || state?.her.end>now())adaptQuality(frameTime);
     hudTimer += dt;
     if (hudTimer > 0.5) {
       hudTimer = 0;
@@ -2507,16 +3114,30 @@
   async function init() {
     if (qs.get('noshadow') === '1') renderer.shadowMap.enabled = false;
     plan = await fetch('/plan.json', { cache: 'no-store' }).then(r => r.json());
+    walker=roomWalker(plan);
     buildFloors();
-    buildWalls();
-    buildWindowLights();
+    const staticStart=scene.children.length;
+    buildWalls();buildCeilings();
+    for(const mesh of occluderMeshes)if(mesh.isMesh)occluders.push(mesh);
+    interior=makeInterior(scene,THREE,plan,{mat,box,rbox,cyl,weave,quip});
     buildWindows();
     buildDoors();
+    // Consolidate the inert trim only. Never merge wall ray targets, doors with
+    // glass or the animated curtains and their tracked handles.
+    const trim=new THREE.Group();
+    for(const m of scene.children.slice(staticStart)){
+      if(m.isMesh&&!m.children.length&&!m.userData.fader&&!m.userData.special&&m.material?.isMeshStandardMaterial&&!m.material.transparent&&!m.material.map)trim.add(m);
+    }
+    packRigid(trim);scene.add(trim);
     buildFurniture();
     buildBedsideLamps();
     buildDetails();
     buildFineDetails();
+    for(const kind of ['bath-details','room-details','kitchen-details']){
+      const decor=new THREE.Group();finishFurniture(decor,kind,0,0);scene.add(decor);
+    }
     buildRoomLabels();
+    scene.traverse(node=>{if(node.isMesh&&node.userData.special)interactive.push(node);});
     const living = plan.rooms.find(room => room.id === 'living');
     if (living) {
       const [x,z,w] = living.rect;
@@ -2530,6 +3151,7 @@
     if (plan.rooms.some(room => room.id === 'gallery')) await buildGallery();
     resize();
     applyCamera();
+    if(qs.has('garden'))visitGarden(true);
     if (qs.get('post') === '1') {
       QUALITY.ssao = true;
       QUALITY.bloom = true;
@@ -2546,9 +3168,12 @@
     canvas.style.cursor = 'grab';
     canvas.addEventListener('dblclick', () => {
       if (fp.on) { fp.pitch = 0; return; }
-      panGoal.set(6.3, 0, 4.45);
+      if(inspecting){inspectRoom(null);return;}
+      if(visiting){visitGarden(true);return;}
+      if(!$('chores').hidden){utility(false);return;}
+      panGoal.set(8.4, 0, 5.71);
       panSmooth.copy(panGoal);
-      view.dist = 18;
+      view.dist = 28.1;
     });
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('touchmove', onTouchMove, { passive: false });
@@ -2560,6 +3185,7 @@
     const vb = $('viewbtn');
     if (vb) vb.onclick = () => setFP(!fp.on);
     window.addEventListener('keydown', (e) => {
+      if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         setFP(!fp.on);
@@ -2572,7 +3198,7 @@
     setInterval(poll, 2000);
     setInterval(() => { $('clock').textContent = new Date(now() * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }); }, 1000);
 
-    // The room uses the location marker. Tide’s chat stage owns its Live2D model.
+    // The room clips follow floor coordinates independently of the chat model.
     if (qs.get('fp') === '1' || qs.get('view') === 'first') {
       const rid = qs.get('room') || null;
       setFP(true, rid, !rid);
@@ -2581,8 +3207,11 @@
       // 调试用：进第一人称 2.5 秒后自动退回俯瞰，方便截图检查
       setTimeout(() => { if (fp.on) setFP(false); }, 2500);
     }
-    $('loading').classList.add('hide');
-    requestAnimationFrame(frame);
+    // Wait for the first painted view before accepting movement commands.
+    requestAnimationFrame(ts=>{
+      frame(ts);
+      requestAnimationFrame(()=>$('loading').classList.add('hide'));
+    });
   }
 
   init().catch(err => {

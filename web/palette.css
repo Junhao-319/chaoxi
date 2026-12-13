@@ -1,0 +1,20 @@
+:root {
+  color-scheme: dark;
+  --night: #101323;
+  --night-raised: #151a2e;
+  --night-panel: #1a2036;
+  --night-controls: #232c47;
+  --night-hover: #303d60;
+  --night-line: #394563;
+  --night-text: #f0f2ff;
+  --night-secondary: #c6cee6;
+  --night-muted: #a4b0ce;
+  --moonlight: #b9caff;
+  --moonlight-ink: #192744;
+  --sea-glass: #9bdecf;
+  --daybreak: #efbf99;
+  --blush: #e9a8b7;
+  --night-font: "Noto Sans CJK SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --night-display: "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
+  --night-numbers: "Bahnschrift", "DIN Alternate", var(--night-font);
+}
