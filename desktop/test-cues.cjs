@@ -104,3 +104,78 @@ async function checkChat(){
   console.log('Chat stream text, image, face, HTTP fallback and disconnect passed');
 }
 checkChat().catch(err=>{console.error(err);process.exitCode=1});
+
+// Exercise the production bridge, layout sync and iframe coordinate conversion without a GUI.
+{
+  const app=source('app.js'),ui=source('tide-ui.js'),html=source('live2d-stage.html');
+  const slice=(s,a,b)=>{
+    const i=s.indexOf(a),j=s.indexOf(b,i);
+    assert(i>=0&&j>i,a);return s.slice(i,j);
+  };
+  const wv=new EventTarget(),window=new EventTarget(),document=new EventTarget();
+  const sent=[],out=[],classes=new Set(),bodyClasses=new Set(['chat-mode']);
+  const classList=set=>({contains:k=>set.has(k),toggle:(k,v)=>v?set.add(k):set.delete(k)});
+  document.documentElement={classList:classList(classes),dataset:{power:'fullscreen'}};
+  document.body={classList:classList(bodyClasses),matches:()=>false};
+  const ticker={started:false,start(){this.started=true},stop(){this.started=false}};
+  const avatar={app:{ticker},windowGaze:true};
+  const css=source('passage.css');
+  const layout=slice(css,'html.desktop-pet body #app #stageFrame {','}');
+  assert.match(layout,/width:100vw!important/);
+  assert.match(layout,/display:block!important/);
+  assert.match(layout,/visibility:visible!important/);
+  const reserve=Number(layout.match(/height:calc\(100vh - (\d+)px\)/)[1]);
+  assert.match(css,/html\.desktop-pet \.pet-dock \{[^}]*display:flex!important/);
+  const frame={
+    contentWindow:{PhysioStudio:{avatar},postMessage:m=>out.push(m)},
+    contentDocument:{body:{classList:classList(new Set())}},
+    getBoundingClientRect:()=>classes.has('desktop-pet')?
+      {top:0,left:0,width:c.innerWidth,height:c.innerHeight-reserve}:
+      {top:50,left:30,width:400,height:600}
+  };
+  wv.postMessage=m=>sent.push(m);
+  const c=vm.createContext({window,document,wv,Event,innerWidth:1200,innerHeight:800,
+    location:{origin:'test'},stageFrame:frame,stageReady:true,reducedUI:new EventTarget(),
+    Tide:{syncSky(){},stage:()=>avatar},StageCues:{sync(){}},stageMount(){},requestAnimationFrame:fn=>fn()});
+  vm.runInContext(slice(app,'function stagePointer(','function stagePicker(')+
+    slice(app,'function syncStage()', "window.addEventListener('hashchange', syncStage)")+
+    'Object.assign(window,{stagePointer,syncStage});'+slice(ui,'const syncPetPointer=', 'const leavePet='),c);
+  const emit=data=>wv.dispatchEvent(Object.assign(new Event('message'),{data}));
+  const move=(target,x,y)=>target.dispatchEvent(Object.assign(new Event('pointermove'),{
+    isPrimary:true,clientX:x,clientY:y,pointerType:'mouse'}));
+  const child=new EventTarget();
+  vm.runInNewContext(slice(html,"window.addEventListener('pointermove'",'setInterval('),
+    {window:child,parent:window,avatar,frameElement:frame,innerWidth:200,innerHeight:300});
+  move(window,430,170);
+  const edge=out.at(-1);
+  move(child,200,60);
+  assert.deepEqual(out.at(-1),edge);
+  move(window,1100,730);
+  assert(out.at(-1).x>edge.x&&out.at(-1).y<0);
+  move(window,10,10);
+  assert(out.at(-1).x<0&&out.at(-1).y>0);
+  for(const [w,h] of [[304,508],[184,300]]){
+    c.innerWidth=w;c.innerHeight=h;
+    emit('pet:on');
+    assert(classes.has('desktop-pet')&&ticker.started);
+    assert.equal(sent.at(-1),'pet:track');
+    const rect=frame.getBoundingClientRect();
+    assert(rect.width>0&&rect.height>0&&rect.height<=h-40);
+    const cursor=x=>emit('pet:cursor:'+x+':-12:'+2*w+':'+2*h);
+    cursor(-80);
+    assert(out.at(-1).x<0&&out.at(-1).y>0);
+    cursor(2*w+1);
+    const right=out.at(-1);
+    window.dispatchEvent(new Event('blur'));
+    assert.equal(out.at(-1),right);
+    cursor(2*w-1);
+    assert(right.x>out.at(-1).x&&right.x-out.at(-1).x<.02);
+    cursor(w);
+    assert.equal(out.at(-1).x,0);
+    emit('pet:off');
+    assert(!classes.has('desktop-pet')&&!ticker.started);
+    assert.equal(sent.at(-1),'pet:stop');
+    const count=out.length;cursor(-80);assert.equal(out.length,count);
+  }
+  console.log('Pet bridge, viewport sizing rules, scaled iframe and external gaze passed');
+}

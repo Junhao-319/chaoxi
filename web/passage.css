@@ -1,19 +1,36 @@
 html:not(.desktop-pet) .pet-dock,body:not(.home-mode,.chat-mode) .tu-win-btn.pet-launch {display:none!important}
+/* Important declarations in this layer win over unlayered mobile and scene rules. */
+@layer desktopPet {
 html.desktop-pet,html.desktop-pet body,html.desktop-pet body #app {background:#101c25!important;overflow:hidden!important}
-html.desktop-pet body #app>:not(#side),html.desktop-pet #stagePane>:not(iframe,#stageActionFeedback[data-aside]),html.desktop-pet body>:not(#app,.pet-dock,script),
+html.desktop-pet body #app>:not(#side),html.desktop-pet #stagePane>:not(iframe,#stagePoster,#stageActionFeedback[data-aside]),html.desktop-pet body>:not(#app,.pet-dock,script),
 html.desktop-pet :is(#side,#stagePane,#app,body)::before,html.desktop-pet :is(#side,#stagePane,#app,body)::after {display:none!important}
+html.desktop-pet body,html.desktop-pet body #app,html.desktop-pet #side,html.desktop-pet #stagePane,html.desktop-pet #stageFrame {
+  display:block!important;opacity:1!important;visibility:visible!important;transform:none!important;
+  min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;
+  animation:none!important;transition:none!important;filter:none!important;translate:none!important;
+}
 html.desktop-pet body #app #side,html.desktop-pet body #app #stagePane,html.desktop-pet body #app #stageFrame {
-  position:fixed!important;display:block!important;inset:0!important;width:100vw!important;height:calc(100vh - 38px)!important;
+  position:fixed!important;display:block!important;inset:0 auto auto 0!important;width:100vw!important;height:calc(100vh - 48px)!important;
   opacity:1!important;visibility:visible!important;background:transparent!important;transform:none!important;
   margin:0!important;padding:0!important;pointer-events:auto!important;clip-path:none!important;
   border:0!important;border-radius:0!important;box-shadow:none!important;mask:none!important;
 }
+html.desktop-pet #stagePoster{display:block!important;position:absolute;z-index:2;width:70%;pointer-events:none}
+html.desktop-pet .pet-dock {
+ position:fixed!important;bottom:8px;left:50%;transform:translateX(-50%)!important;display:flex!important;
+ z-index:2147483647!important;background:#141f40;border:1px solid #8294ad;border-radius:6px;white-space:nowrap;
+ pointer-events:auto!important;opacity:1!important;visibility:visible!important;animation:none!important
+}
+html.desktop-pet .pet-dock button{background:transparent;color:#fff3e4;padding:4px 8px;min-height:32px;font-size:13px;cursor:pointer}
+html.desktop-pet .pet-dock button:first-child{cursor:move}
+html.desktop-pet .pet-dock button:hover{background:#293b60}
+html.desktop-pet .pet-dock button:active{background:#384d77}
+html.desktop-pet .pet-dock button:focus-visible{outline:2px solid #ffcdac;outline-offset:-2px}
+}
 #stageActionFeedback[data-aside]{background:#141f40;color:#fff3e4;border:1px solid var(--tu-line);text-align:center;text-wrap:balance}
 html:is([data-light=day],[data-light=dawn]) #stageActionFeedback[data-aside]{background:#fff3e4;color:#141f40}
 html.desktop-pet #stageActionFeedback[data-aside]{bottom:8px}
-html.desktop-pet .pet-dock {position:fixed;bottom:8px;left:50%;transform:translateX(-50%);display:flex;z-index:99999;background:#13273c;border-radius:6px;white-space:nowrap}
-.pet-dock button {color:#e7d8b7;padding:6px 10px;font-size:12px;cursor:pointer}
-.pet-dock button:first-child {cursor:move}
+
 .sea-controls .sea-volume[hidden] {display:none!important}
 .sea-controls:has(.sea-volume + .sea-volume:not([hidden])) {flex-wrap:wrap;max-width:94%}
 @media(max-width:720px){.sea-controls .sea-volume {font-size:12px}}

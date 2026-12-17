@@ -1061,7 +1061,7 @@ const TideUI=(()=>{
         if(typeof e.data==='string' && e.data.startsWith('pet:cursor:')){
           if(!reducedUI.matches && document.documentElement.classList.contains('desktop-pet')){
             const [,,x,y,w,h]=e.data.split(':').map(Number);
-            window.stagePointer?.(2*x/w-1,1-2*y/h);
+            if(w>0 && h>0) window.stagePointer?.(x*innerWidth/w,y*innerHeight/h);
           }
         }else if(typeof e.data==='string' && e.data.startsWith('display:')){
           document.documentElement.dataset.power=e.data.slice(8);
@@ -1069,9 +1069,13 @@ const TideUI=(()=>{
           window.syncStage?.();
         }else if(e.data==='pet:on'||e.data==='pet:off'){
           document.documentElement.classList.toggle('desktop-pet',e.data==='pet:on');
+          window.syncStage?.();
           syncPetPointer();
           window.dispatchEvent(new Event('tide-display'));
-          window.syncStage?.();
+          requestAnimationFrame(()=>{
+            window.syncStage?.();
+            Tide.stage()?.fit?.();
+          });
         }else if(e.data==='tide:open')wv.postMessage('win:restore');
       });
       const leavePet=()=>{

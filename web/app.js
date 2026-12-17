@@ -2809,20 +2809,22 @@ function stageMount() {
   } else if (f.contentDocument?.body?.dataset.live2d === 'error') receive({type:'chaoxi-unavailable'});
 }
 
-// The iframe has its own event tree. Both surfaces use the same viewport axes.
-function stagePointer(x,y) {
-  if (!stageReady || document.hidden || !Number.isFinite(x+y)) return;
-  if(document.documentElement.classList.contains('desktop-pet')){
-    x=Math.tanh(x*.65);
-    y=Math.tanh(y*.65);
-  }
-  sendStageCommand({kind:'pointer',x:Math.max(-1,Math.min(1,x)),y:Math.max(-1,Math.min(1,y))});
+// All sources enter in parent CSS pixels. The face, not the chat column, is the origin.
+function stagePointer(clientX,clientY,pointerType) {
+  if (!stageReady || document.hidden || !Number.isFinite(clientX+clientY)) return;
+  // The host samples both sides of the color key. Don't race queued native samples.
+  if(pointerType==='mouse' && document.documentElement.classList.contains('desktop-pet')) return;
+  const r=stageFrame.getBoundingClientRect();
+  if(!(r.width>0 && r.height>0)) return;
+  const x=Math.tanh((clientX-r.left-r.width*.5)/Math.max(40,r.width*.65));
+  const y=Math.tanh((r.top+r.height*.22-clientY)/Math.max(36,r.height*.48));
+  sendStageCommand({kind:'pointer',x,y});
 }
 window.addEventListener('pointermove',e=>{
-  if(e.isPrimary) stagePointer(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight);
+  if(e.isPrimary) stagePointer(e.clientX,e.clientY,e.pointerType);
 },{capture:true,passive:true});
-document.documentElement.addEventListener('pointerleave',()=>stagePointer(0,0));
-window.addEventListener('blur',()=>{if(!document.hasFocus())stagePointer(0,0)});
+// Let the avatar ease out on inactivity. Crossing an iframe or losing focus
+// does not mean that the pointer moved to the center.
 
 function sendStageCommand(command) {
   if (!stageReady || !stageFrame) return;
@@ -5037,11 +5039,12 @@ function syncStage() {
   }
   var shore = document.body.classList.contains('sea-mode');
   var petMode=document.documentElement.classList.contains('desktop-pet');
-  var chatVisible = !document.hidden && document.documentElement.dataset.power !== "fullscreen" && (petMode || shore || document.body.classList.contains('home-mode') ||
+  var chatVisible = !document.hidden && (petMode || document.documentElement.dataset.power !== "fullscreen") && (petMode || shore || document.body.classList.contains('home-mode') ||
     document.body.classList.contains('wardrobe-mode') ||
     (document.body.classList.contains('chat-mode') && (window.innerWidth > 720 || document.body.classList.contains('show-stage'))));
   var stageDocBody = stageFrame?.contentDocument?.body;
   if (stageDocBody) {
+    stageDocBody.classList.toggle('pet-stage',petMode);
     stageDocBody.classList.toggle('shore', shore || document.body.classList.contains('wardrobe-mode'));
     stageDocBody.classList.toggle('open-stage', petMode || !shore && (document.body.classList.contains('home-mode') || document.body.classList.contains('chat-mode')));
   }

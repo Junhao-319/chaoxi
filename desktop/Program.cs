@@ -569,7 +569,7 @@ namespace Cabinet
             else if (m.Msg == WM_MOVING) { movingWindow = true; SampleDrag(false); }
             else if (m.Msg == WM_EXITSIZEMOVE)
             {
-                if (movingWindow) SampleDrag(true);
+                if (movingWindow) { SampleDrag(true); movingWindow = false; }
                 else dragClock.Stop();
             }
             const int WM_NCCALCSIZE = 0x0083;
@@ -607,15 +607,20 @@ namespace Cabinet
 
         private bool petMode;
         private readonly System.Windows.Forms.Timer petPointer = new System.Windows.Forms.Timer();
-        private Point? lastOutside;
+        private Point? lastPetPoint;
+        private Size lastPetSize;
+        private readonly System.Diagnostics.Stopwatch petSample = System.Diagnostics.Stopwatch.StartNew();
         private void TrackPetPointer(object sender, EventArgs e)
         {
             if (!petMode || !Visible || WindowState == FormWindowState.Minimized || web.CoreWebView2 == null) return;
             Point pt = web.PointToClient(Cursor.Position);
             Rectangle r = web.ClientRectangle;
-            if (r.Contains(pt)) { lastOutside = null; return; }
-            if (pt == lastOutside || r.IsEmpty) return;
-            lastOutside = pt;
+            // Keyed pixels pass clicks through, even inside the client rectangle.
+            if (r.Width <= 0 || r.Height <= 0) return;
+            if (pt == lastPetPoint && r.Size == lastPetSize && petSample.ElapsedMilliseconds < 400) return;
+            petSample.Restart();
+            lastPetSize = r.Size;
+            lastPetPoint = pt;
             web.CoreWebView2.PostWebMessageAsString("pet:cursor:" + pt.X + ":" + pt.Y + ":" + r.Width + ":" + r.Height);
         }
         private readonly System.Windows.Forms.Timer displayWatch = new System.Windows.Forms.Timer();
@@ -655,11 +660,12 @@ namespace Cabinet
         private void CheckDisplay(object sender, EventArgs args)
         {
             if (IsDisposed || !Visible || web == null || web.CoreWebView2 == null) return;
-            if (WindowState == FormWindowState.Normal && !Capture &&
-                !Screen.FromControl(this).WorkingArea.IntersectsWith(Bounds))
-                Bounds = FitWindow(Bounds, Screen.FromControl(this).WorkingArea);
-            bool covered = CoversScreen(GetForegroundWindow(), Screen.FromControl(this).Bounds);
-            if (petMode && TopMost == covered) TopMost = !covered;
+            var screen = Screen.FromControl(this);
+            if (WindowState == FormWindowState.Normal && !Capture && !movingWindow &&
+                (petMode ? !screen.WorkingArea.Contains(Bounds) : !screen.WorkingArea.IntersectsWith(Bounds)))
+                Bounds = FitWindow(Bounds, screen.WorkingArea);
+            bool covered = !petMode && CoversScreen(GetForegroundWindow(), screen.Bounds);
+            if (petMode && !TopMost) TopMost = true;
             string hint = covered ? "fullscreen" :
                 SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline ? "battery" : "normal";
             if (powerHint == hint || !IsLocalPage(web.CoreWebView2.Source)) return;
@@ -667,7 +673,15 @@ namespace Cabinet
             powerHint = hint;
         }
         private Rectangle mainBounds;
-        private Rectangle petBounds;
+        private static readonly Color PetKey = Color.FromArgb(16, 28, 37);
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr hwnd);
+        private int PetPixels(int logical)
+        {
+            // DPI-unaware windows receive 96 here and virtualized WorkingArea coordinates.
+            try { return (int)Math.Round(logical * Math.Max(96u, GetDpiForWindow(Handle)) / 96.0); }
+            catch (EntryPointNotFoundException) { return logical; }
+        }
         private bool mainMaximized;
 
         private void SetPetMode(bool enabled)
@@ -679,24 +693,26 @@ namespace Cabinet
                 mainBounds = mainMaximized ? RestoreBounds : Bounds;
                 Rectangle area = Screen.FromControl(this).WorkingArea;
                 WindowState = FormWindowState.Normal;
-                MinimumSize = new Size(184, 300);
-                if (petBounds.IsEmpty)
-                    petBounds = new Rectangle(area.Right - 328, area.Bottom - 532, 304, 508);
-                Bounds = FitWindow(petBounds, Screen.FromRectangle(petBounds).WorkingArea);
-                TransparencyKey = Color.FromArgb(16, 28, 37);
+                int w = PetPixels(304), h = PetPixels(508), gap = PetPixels(24);
+                MinimumSize = new Size(Math.Min(area.Width, PetPixels(184)), Math.Min(area.Height, PetPixels(300)));
+                Bounds = FitWindow(new Rectangle(area.Right - gap - w, area.Bottom - gap - h, w, h), area);
+                BackColor = PetKey;
+                web.DefaultBackgroundColor = Color.Transparent;
+                TransparencyKey = PetKey;
                 TopMost = true;
             }
             else
             {
-                petBounds = Bounds;
                 TopMost = false;
                 TransparencyKey = Color.Empty;
+                BackColor = Color.FromArgb(16, 19, 35);
+                web.DefaultBackgroundColor = BackColor;
                 MinimumSize = new Size(460, 620);
                 if (!mainBounds.IsEmpty) Bounds = FitWindow(mainBounds, Screen.FromRectangle(mainBounds).WorkingArea);
                 if (mainMaximized) WindowState = FormWindowState.Maximized;
             }
             petPointer.Stop();
-            lastOutside = null;
+            lastPetPoint = null;
             petMode = enabled;
             CheckDisplay(null, EventArgs.Empty);
             web.CoreWebView2.PostWebMessageAsString(enabled ? "pet:on" : "pet:off");
@@ -740,7 +756,7 @@ namespace Cabinet
                     ReleaseCapture(); SendMessage(Handle, 0x00A1, (IntPtr)2, IntPtr.Zero);
                 });
                 else if (msg == "pet:track" && petMode) petPointer.Start();
-                else if (msg == "pet:stop") { petPointer.Stop(); lastOutside = null; }
+                else if (msg == "pet:stop") { petPointer.Stop(); lastPetPoint = null; }
                 else if (msg == "win:pet") SetPetMode(true);
                 else if (msg == "win:restore") SetPetMode(false);
                 else if (msg.StartsWith("voyage:",StringComparison.Ordinal)) LaunchVoyage(msg.Substring(7));
@@ -981,7 +997,7 @@ namespace Cabinet
             catch (Exception) { }
 
             ShowInTaskbar = true;
-            petPointer.Interval = 66;
+            petPointer.Interval = 20;
             petPointer.Tick += TrackPetPointer;
             captionTimer.Interval=64;captionTimer.Tick+=delegate{TintCaption();};
             Shown+=delegate{TintCaption();};

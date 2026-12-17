@@ -67,6 +67,8 @@
     body.shore #stage .footlight::before{display:none}
     #stage .star-thread{position:absolute;width:72%;top:6%;left:14%;color:var(--brass);pointer-events:none}
     body.shore .star-thread{display:none}
+    body.pet-stage,body.pet-stage #stage{background:#101c25!important}
+    body.pet-stage #stage .footlight{display:none}
     body.open-stage #stage{background:transparent}
     body.open-stage #stage .sky-back,body.open-stage #stage::before,body.open-stage #stage::after,body.open-stage .star-thread{opacity:0;pointer-events:none}
     body.open-stage #stage .footlight{height:5%;opacity:.75;background:radial-gradient(ellipse 24% 36%,#050d20,transparent)}
@@ -151,8 +153,8 @@
       if(!avatar.windowGaze){boost();return}
       if(!e.isPrimary)return;
       const r=frameElement.getBoundingClientRect();
-      parent.stagePointer?.(2*(r.left+e.clientX*r.width/innerWidth)/parent.innerWidth-1,
-        1-2*(r.top+e.clientY*r.height/innerHeight)/parent.innerHeight);
+      parent.stagePointer?.(r.left+e.clientX*r.width/innerWidth,
+        r.top+e.clientY*r.height/innerHeight,e.pointerType);
     },{capture:true,passive:true});
     setInterval(()=>{
       if(!avatar.ready || !avatar.app.ticker.started) return;

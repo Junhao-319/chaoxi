@@ -324,7 +324,7 @@ export class Avatar{
    stopHover();
    if(!press)this.endPetSoon();
   });
-  window.addEventListener('blur',()=>{this.pointer={x:0,y:0};this.releaseStagePointer()});
+  window.addEventListener('blur',()=>{if(!this.windowGaze)this.pointer={x:0,y:0};this.releaseStagePointer()});
   stage.addEventListener('pointerdown',e=>{
    if(e.button!==0||press||this.dancing)return;
    e.preventDefault();
@@ -1048,9 +1048,9 @@ export class Avatar{
   // 脸走悬停摸头；侧面空白不触发
   if(zone==='side')return;
   this.reactUntil=now+900;
-  this.pointer.x=clamp((e.clientX-(r.left+r.width*.5))/Math.max(40,r.width*.32),-1,1);
-  this.pointer.y=clamp(((r.top+r.height*.22)-e.clientY)/Math.max(36,r.height*.28),-1,1);
-  this.lastGazeAt=now;
+  if(!this.windowGaze)this.trackPointer(
+   (e.clientX-(r.left+r.width*.5))/Math.max(40,r.width*.32),
+   ((r.top+r.height*.22)-e.clientY)/Math.max(36,r.height*.28));
   this.tapBoostUntil=now+1400;
   this.kick(now,.88);
   const run=()=>{
@@ -1234,7 +1234,7 @@ export class Avatar{
    else if(t>chat.next)tilt=2.7*Math.sin(Math.PI*(t-chat.next)/2.6)**2;
    tilt*=chat.tilt;
   }
-  const lookTarget=petting||state.physiology?.asleep?{x:0,y:0}:(age<250&&this.windowGaze?null:chat)|| (drifting?this.idleLook:
+  const lookTarget=petting||state.physiology?.asleep?{x:0,y:0}:(attention>0&&this.windowGaze?null:chat)|| (drifting?this.idleLook:
    {x:this.pointer.x*attention,y:this.pointer.y*attention});
   if(reduced){
    this.eyeLook.x=this.eyeLook.y=this.look.x=this.look.y=0;
@@ -1436,6 +1436,11 @@ export class Avatar{
   const stickyIds=new Set(['NoseNeer','LeanInput']);
   if(this.outfitLocked!==false){
    for(const id of ['Clothes1','Clothes2','Clothes3','Clothes4','Clothes5'])stickyIds.add(id);
+  }
+  // Keep the clip's body pose and hold timer while allowing live eye contact.
+  if(this.windowGaze&&attention>0&&!this.dancing&&!petting&&!state.physiology?.asleep){
+   stickyIds.add('ParamEyeBallX');
+   stickyIds.add('ParamEyeBallY');
   }
   if(this.speaking||lipSync)stickyIds.add('ParamMouthOpenY');
   if(lipSync){values.ParamMouthOpenY=this.speechOpen;this.spring.velocity.ParamMouthOpenY=0;}

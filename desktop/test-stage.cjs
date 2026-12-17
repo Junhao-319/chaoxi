@@ -342,6 +342,11 @@ async function run(){
    for(const id of ['ParamEyeBallY','ParamAngleY','ParamAngleZ','ParamBodyAngleY','ParamBodyAngleZ'])
     assert(get(id)*sign<-.85,id);
   }
+  a.motionBusy=true;
+  a.trackPointer(-1,1);
+  step(Math.round(.6*fps));
+  assert(a.motionBusy&&get('ParamEyeBallX')<-.85&&get('ParamEyeBallY')>.85,'gaze during clip');
+  a.motionBusy=false;
   step(3*fps);
   assert(Math.abs(get('ParamAngleX'))<.01&&Math.abs(get('ParamBodyAngleZ'))<.01);
   console.log(fps,'FPS eye/head/body',...[eye,head,body].map(v=>v.toFixed(3)),'peaks',...peaks.map(v=>v.toFixed(3)));

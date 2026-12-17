@@ -363,7 +363,13 @@
           document.querySelector('.pet-launch').click();
           await until(()=>document.documentElement.classList.contains('desktop-pet'),4000);
           await delay(500);
-          verify(document.querySelector('.pet-dock').offsetHeight>0,'桌宠缺少返回入口');
+          const dock=document.querySelector('.pet-dock').getBoundingClientRect();
+          const frame=document.getElementById('stageFrame');
+          const rect=frame.getBoundingClientRect();
+          verify(dock.height>0&&dock.left>=0&&dock.right<=innerWidth&&dock.bottom<=innerHeight,'桌宠缺少返回入口');
+          verify(rect.width>0&&rect.height>0&&rect.top>=0&&rect.bottom<=dock.top&&
+            document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)===frame,'桌宠舞台隐藏或被遮挡');
+          verify(frame.contentDocument.querySelector('canvas')?.offsetWidth>0,'桌宠画布未展开');
           if(visible)window.chrome.webview.postMessage('flow-08');
           await delay(400);
           verify(Tide.stage()===actor&&actor.app.ticker.started,'桌宠舞台未启动');
