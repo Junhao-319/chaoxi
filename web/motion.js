@@ -16,6 +16,9 @@
   };
   const frame=document.getElementById('stageFrame');
   let lastRect, move, crossing, pass=0;
+  reduced.addEventListener('change',()=>{
+    if(reduced.matches){pass++;move?.cancel();crossing?.cancel();}
+  });
   Tide.captureStage=()=>{
     lastRect=frame.getBoundingClientRect();
     crossing?.cancel();
@@ -28,10 +31,10 @@
     const v=document.getElementById('view');
     const axis=innerWidth<=720?'translateY':'translateX';
     move=v.animate([
-      {opacity:.48,transform:axis+'('+sign*(innerWidth<=720?14:34)+'px) scale(.992)'},
-      {opacity:1,transform:axis+'('+sign*-1.8+'px)',offset:.78},
+      {opacity:.78,transform:axis+'('+sign*(innerWidth<=720?8:16)+'px) scale(.992)'},
+      {opacity:1,transform:axis+'('+sign*-.6+'px)',offset:.78},
       {opacity:1,transform:'none'}
-    ],{duration:230,easing:'cubic-bezier(.2,.74,.22,1)'});
+    ],{duration:210,easing:'cubic-bezier(.2,.74,.22,1)'});
     const before=lastRect;
     requestAnimationFrame(()=>{
       if(document.body.classList.contains("reading-mode") || id!==pass || !before?.width || innerWidth<=720)return;

@@ -13,6 +13,15 @@ const TideUI=(()=>{
   }
   function remember(k,id){save(k,[id,...read(k).filter(x=>x!==id)].slice(0,12));}
   let homeTimer,weatherObserver,drawer,restoreFocus,dispose,playing,pending,serial=0,captureTimer;
+  const reducedUI=matchMedia('(prefers-reduced-motion: reduce)');
+  let entrance;
+  reducedUI.addEventListener('change',()=>entrance?.cancel());
+  function reveal(node){
+    entrance?.cancel();
+    if(reducedUI.matches || !node?.animate)return;
+    entrance=node.animate([{opacity:.65,translate:'0 8px'},{opacity:1,translate:'0 0'}],
+      {duration:200,easing:'cubic-bezier(.2,.8,.24,1)'});
+  }
   function close(focus=true){
     if(!drawer)return;
     dispose?.();dispose=null;drawer.remove();drawer=null;
@@ -171,7 +180,7 @@ const TideUI=(()=>{
     }
   }
   function receive(data){
-    if(data?.type==='chaoxi-ready'){const parts=read('parts',null);if(parts)avatar()?.setOutfit(parts);refreshFitting?.();}
+    if(data?.type==='chaoxi-ready'){const parts=read('parts',null);if(parts)avatar()?.setOutfit(parts);refreshFitting?.();applySkin();}
     if(data?.request!=null&&data.request!==pending?.request)return;
     if(data?.type==='chaoxi-action-error'||data?.type==='chaoxi-unavailable'){
       pending=playing=null;updatePlaying();return;
@@ -282,9 +291,9 @@ const TideUI=(()=>{
     if(!panel.isConnected)return;
     const options=state.wardrobe?.outfits||[];
     let tab=options.length?'常用':'模型部件';
-    const recent=[...new Set([...read('worn'),...(state.wardrobe?.history||[]).map(h=>h.outfit_id)])];
+    const recent=recentLooks(state.wardrobe).map(h=>h.outfit_id);
     function render(){
-      nav.replaceChildren(tabs(['常用','最近','收藏','全部','模型部件'],tab,label=>{tab=label;render();}));
+      nav.replaceChildren(tabs(['常用','最近','收藏','全部','模型部件'],tab,label=>{tab=label;render();reveal(list);}));
       list.replaceChildren();
       if(tab==='模型部件'){
         note.textContent='只调整当前立绘的可用部件。';
@@ -298,7 +307,7 @@ const TideUI=(()=>{
         }
         return;
       }
-      note.textContent=(state.current?.name?'当前穿着 · '+state.current.name:'暂未读到当前穿着')+'。套装同步衣柜，立绘仅支持部件调整。';
+      note.textContent=(state.current?.name?'当前穿着 · '+state.current.name:'暂未读到当前穿着')+'。换装后同步到衣柜。';
       const ids=tab==='最近'?recent:tab==='收藏'?read('looks'):null;
       const count=read('wearCounts',{});
       const historyCounts={};
@@ -307,9 +316,9 @@ const TideUI=(()=>{
         historyCounts[id]=(historyCounts[id]||0)+1;
         count[id]=Math.max(count[id]||0,historyCounts[id]);
       }
-      if(tab==='常用'&&!options.some(o=>count[o.id]))note.textContent+=' 暂无穿着记录，先展示前六套。'
+      if(tab==='常用'&&!options.some(o=>count[o.id]))note.textContent+=' 暂无穿着记录，展示全部精选。'
       const rows=ids?ids.map(id=>options.find(o=>o.id===id)).filter(Boolean):tab==='常用'?
-        [...options].sort((a,b)=>(count[b.id]||0)-(count[a.id]||0)).slice(0,6):options;
+        [...options].sort((a,b)=>(count[b.id]||0)-(count[a.id]||0)):options;
       if(!rows.length)list.append(el('p','tu-note',!options.length?'没有可用套装，请检查衣柜连接。':tab==='最近'?'暂无穿着记录':'还没有收藏套装。'));
       for(const item of rows){
         const row=el('div','tu-row'),active=state.current?.id===item.id;
@@ -332,7 +341,7 @@ const TideUI=(()=>{
               if(!panel.isConnected)return;
               if(fresh?.current){
                 state.current=fresh.current;syncOpenWardrobe(fresh);paintOutfitLabels(state.current);render();
-                if(fresh.current.id===item.id){note.textContent='已确认换上 · '+fresh.current.name;return;}
+                if(fresh.current.id===item.id){window.tideTone?.('wear-ok');note.textContent='已确认换上 · '+fresh.current.name;return;}
               }
               note.textContent='未收到换装确认，请检查网络后重新打开衣柜核对。';
             }
@@ -493,8 +502,41 @@ const TideUI=(()=>{
   }
   let manifestPromise;
   function loadManifest(){
-    manifestPromise??=fetch('outfit-manifest.json?v=13').then(r=>r.ok?r.json():null).catch(()=>{manifestPromise=null;return null;});
+    manifestPromise??=fetch('outfit-manifest.json?v=31').then(r=>r.ok?r.json():null).catch(()=>{manifestPromise=null;return null;});
     return manifestPromise;
+  }
+  let savedSkin,trialSkin,skinCatalog;
+  function applySkin(){
+    const id=trialSkin||savedSkin;
+    if(!skinCatalog?.[id]||!avatar()?.ready)return;
+    avatar().setSkin(id,skinCatalog[id].textures).catch(()=>toast('服装贴图加载失败，请重试','bad'));
+  }
+  function wearSkin(id){
+    savedSkin=skinCatalog?.[id]?id:Object.keys(skinCatalog||{})[0];
+    trialSkin=null;
+    applySkin();
+  }
+  function trySkin(id){
+    trialSkin=id;
+    applySkin();
+  }
+  function recentLooks(wardrobe){
+    const history=wardrobe?.history||[];
+    const ids=new Set([...read('worn'),...history.map(h=>h.outfit_id)]);
+    return [...ids].filter(id=>skinCatalog?.[id]).map(id=>({
+      outfit_id:id,name:skinCatalog[id].displayName,day:history.find(h=>h.outfit_id===id)?.day
+    }));
+  }
+  function curated(wardrobe,current,manifest,active){
+    if(!manifest?.outfits)return {wardrobe:null,current};
+    skinCatalog=manifest.outfits;
+    const outfits=Object.entries(skinCatalog).map(([id,m])=>({id,name:m.displayName}));
+    const chosen=current?.source==='fit'?current:outfits.find(o=>o.id===current?.id)||outfits[0];
+    if(active){
+      savedSkin=skinCatalog[chosen.id]?chosen.id:outfits[0].id;
+      if(!trialSkin)applySkin();
+    }
+    return {wardrobe:{...wardrobe,outfits,current:chosen},current:chosen};
   }
   function outfitMeta(outfit,manifest){
     const entry=manifest?.outfits?.[outfit?.id]||{};
@@ -503,7 +545,7 @@ const TideUI=(()=>{
     const name=entry.displayName||outfit?.name||outfit?.id||'未命名穿搭';
     const isDress=name.startsWith('裙·')||!!outfit?.dress;
     return {
-      displayName:name,
+      displayName:name,textures:entry.textures,
       themeTag:entry.themeTag||(isDress?'连衣裙装':'日常穿搭'),
       description:entry.description||outfit?.monologue||'',
       accentColor:entry.accentColor||(isDress?'#C2AFD9':'#A8BCE0'),
@@ -526,6 +568,7 @@ const TideUI=(()=>{
   }
   let refreshFitting,rollback;
   function cancelFitting(){
+    if(trialSkin)trySkin(null);
     rollback?.();
     rollback=null;
   }
@@ -557,7 +600,7 @@ const TideUI=(()=>{
         try{localStorage.setItem('tide.ui.parts',JSON.stringify(draft));}
         catch{toast('保存失败，请检查本地存储','bad');return;}
         StageCues.note(draft.tail&&!saved.tail?'tail':'look');
-        saved=draft;rollback=null;paint();toast('造型已保存');
+        saved=draft;rollback=null;paint();window.tideTone?.('wear-ok');toast('造型已保存');
       },'primary');
       bar.append(reset,cancel,confirm);host.append(status,grid,bar);
       let draft=saved;
@@ -1010,13 +1053,23 @@ const TideUI=(()=>{
       restore.onclick=()=>wv.postMessage('win:restore');
       dock.append(grip,restore);
       document.body.append(dock);
+      const syncPetPointer=()=>wv.postMessage(!reducedUI.matches && !document.hidden &&
+        document.documentElement.classList.contains('desktop-pet')?'pet:track':'pet:stop');
+      reducedUI.addEventListener('change',syncPetPointer);
+      document.addEventListener('visibilitychange',syncPetPointer);
       wv.addEventListener('message',e=>{
-        if(typeof e.data==='string' && e.data.startsWith('display:')){
+        if(typeof e.data==='string' && e.data.startsWith('pet:cursor:')){
+          if(!reducedUI.matches && document.documentElement.classList.contains('desktop-pet')){
+            const [,,x,y,w,h]=e.data.split(':').map(Number);
+            window.stagePointer?.(2*x/w-1,1-2*y/h);
+          }
+        }else if(typeof e.data==='string' && e.data.startsWith('display:')){
           document.documentElement.dataset.power=e.data.slice(8);
           window.dispatchEvent(new Event('tide-display'));
           window.syncStage?.();
         }else if(e.data==='pet:on'||e.data==='pet:off'){
           document.documentElement.classList.toggle('desktop-pet',e.data==='pet:on');
+          syncPetPointer();
           window.dispatchEvent(new Event('tide-display'));
           window.syncStage?.();
         }else if(e.data==='tide:open')wv.postMessage('win:restore');
@@ -1042,5 +1095,5 @@ const TideUI=(()=>{
       });
     }
   })();
-  return {home,open,close,receive,title,leave,redact,telemetry,diagnostics,schedule,loadManifest,outfitMeta,isLookStarred,toggleLookStar,rememberLook,fittingRoom,cancelFitting,renderModelParts,settings};
+  return {home,reveal,open,close,receive,title,leave,redact,telemetry,diagnostics,schedule,loadManifest,curated,trySkin,wearSkin,recentLooks,outfitMeta,isLookStarred,toggleLookStar,rememberLook,fittingRoom,cancelFitting,renderModelParts,settings};
 })();

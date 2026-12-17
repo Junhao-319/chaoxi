@@ -606,6 +606,18 @@ namespace Cabinet
         }
 
         private bool petMode;
+        private readonly System.Windows.Forms.Timer petPointer = new System.Windows.Forms.Timer();
+        private Point? lastOutside;
+        private void TrackPetPointer(object sender, EventArgs e)
+        {
+            if (!petMode || !Visible || WindowState == FormWindowState.Minimized || web.CoreWebView2 == null) return;
+            Point pt = web.PointToClient(Cursor.Position);
+            Rectangle r = web.ClientRectangle;
+            if (r.Contains(pt)) { lastOutside = null; return; }
+            if (pt == lastOutside || r.IsEmpty) return;
+            lastOutside = pt;
+            web.CoreWebView2.PostWebMessageAsString("pet:cursor:" + pt.X + ":" + pt.Y + ":" + r.Width + ":" + r.Height);
+        }
         private readonly System.Windows.Forms.Timer displayWatch = new System.Windows.Forms.Timer();
         private string powerHint;
         [DllImport("user32.dll")]
@@ -683,6 +695,8 @@ namespace Cabinet
                 if (!mainBounds.IsEmpty) Bounds = FitWindow(mainBounds, Screen.FromRectangle(mainBounds).WorkingArea);
                 if (mainMaximized) WindowState = FormWindowState.Maximized;
             }
+            petPointer.Stop();
+            lastOutside = null;
             petMode = enabled;
             CheckDisplay(null, EventArgs.Empty);
             web.CoreWebView2.PostWebMessageAsString(enabled ? "pet:on" : "pet:off");
@@ -725,6 +739,8 @@ namespace Cabinet
                     if (IsDisposed || (Control.MouseButtons & MouseButtons.Left) == 0) return;
                     ReleaseCapture(); SendMessage(Handle, 0x00A1, (IntPtr)2, IntPtr.Zero);
                 });
+                else if (msg == "pet:track" && petMode) petPointer.Start();
+                else if (msg == "pet:stop") { petPointer.Stop(); lastOutside = null; }
                 else if (msg == "win:pet") SetPetMode(true);
                 else if (msg == "win:restore") SetPetMode(false);
                 else if (msg.StartsWith("voyage:",StringComparison.Ordinal)) LaunchVoyage(msg.Substring(7));
@@ -965,6 +981,8 @@ namespace Cabinet
             catch (Exception) { }
 
             ShowInTaskbar = true;
+            petPointer.Interval = 66;
+            petPointer.Tick += TrackPetPointer;
             captionTimer.Interval=64;captionTimer.Tick+=delegate{TintCaption();};
             Shown+=delegate{TintCaption();};
             Resize += delegate { if(WindowState==FormWindowState.Minimized) StopListening(); };
@@ -1349,6 +1367,7 @@ namespace Cabinet
             try { if (web != null) web.Dispose(); } catch (Exception) { }
             displayWatch.Dispose();
             pulse.Dispose(); if(tray!=null)tray.Dispose();
+            petPointer.Dispose();
             captionTimer.Dispose();
             base.OnFormClosed(e);
         }

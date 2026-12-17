@@ -5,9 +5,9 @@ import {speakLine,pickPetLine,PET_LINES,TAP_LINES} from './voice.mjs';
 import {intimacyDrive} from './intimacy.mjs';
 
 const GAZE={
- natural:{headX:23,headY:18,bodyX:10,bodyY:4,z:10},
- head:{headX:28,headY:18,bodyX:4.5,bodyY:3,z:12},
- full:{headX:14.6,headY:16,bodyX:30,bodyY:10,z:8},
+ natural:{headX:29,headY:24,bodyX:16,bodyY:7,z:13},
+ head:{headX:30,headY:24,bodyX:6,bodyY:4,z:15},
+ full:{headX:21,headY:22,bodyX:30,bodyY:12,z:11},
 };
 
 const OUTFIT_OPTIONS = {
@@ -29,9 +29,10 @@ const EYE_EFFECTS=new Set(['key3','key4','key5','key6']);
 // Output chains from 大肥鱼.physics3.json. Delays are seconds per root and joint.
 const LAYERS=[
  ['FrontHair',4,.012,.018,.21],['SideHair',4,.033,.024,.25],
- ['LateSideHair',5,.048,.028,.27],['LateHair',5,.065,.032,.31],
+ ['LateSideHair',5,.048,.028,.27],['LateHair',5,.065,.032,.28],
+ ['ShortPonytail',4,.025,.021,.24],['RBow',7,.04,.023,.19],['LBow',7,.04,.023,.19],
  ['Skirt',4,.085,.028,.18],['SkirtLayer',5,.11,.031,.22],
- ['tail',7,.13,.038,.26]
+ ['tail',7,.13,.038,.227]
 ];
 const TAIL_IDS=['Param_Angle_Rotation84','Param_Angle_Rotation85','Param_Angle_Rotation86',
  'Param_Angle_Rotation87','Param_Angle_Rotation88','Param52','Param_Angle_Rotation89'];
@@ -70,7 +71,7 @@ export class Avatar{
   this.belly=0;this.baseScale=1;this.heat=0;
   this.gazeMode='natural';
   this.physicsEnabled=true;
-  this.physicsStrength=50;
+  this.physicsStrength=68;
   this.physicsWind=0;
   this._physics=null;
   this.taps=[];this.contact=null;this.breathPhase=0;
@@ -184,7 +185,7 @@ export class Avatar{
   const evaluate=solver.evaluate.bind(solver);
   const step=1/60;
   let remainder=0,previous=null,outputs;
-  let baseline,rendered;
+  let baseline,rendered,chains;
   solver.evaluate=(core,seconds)=>{
    const pose=this.poseInput;
    if(!pose||this.dancing||this.motionBusy||performance.now()<this.busyUntil){
@@ -219,10 +220,29 @@ export class Avatar{
     elapsed+=step;
    }
    if(!outputs)outputs=[...new Set(solver._physicsRig.outputs.map(o=>o.destinationParameterIndex).filter(i=>i>=0))];
+   // Amplify only the final displacement. Never feed gain back into substeps.
+   if(!chains){
+    const ids=core.getModel().parameters.ids;
+    chains=outputs.filter(i=>/Hair|Ponytail|Skirt|Bow|Ribbon|Ahoge/i.test(ids[i])||TAIL_IDS.includes(ids[i]))
+     .map(i=>[i,...this.ranges[ids[i]],ids[i].includes("Hair")]);
+   }
+   const gain=this.physicsStrength*.0025;
+   for(const [i,lo,hi,hair] of chains){
+    // Smooth out tiny strand offsets left by Cubism's particle stop threshold.
+    const delta=values[i]-baseline[i];
+    const u=hair?Math.min(1,Math.abs(delta)/(.055*(hi-lo))):1;
+    values[i]=clamp(baseline[i]+delta*(1+gain)*u*u*(3-2*u),lo,hi);
+   }
    rendered.set(values);
    remainder=Math.max(0,dt+step-elapsed);
    previous=pose;
   };
+ }
+ trackPointer(x,y){
+  if(!Number.isFinite(x)||!Number.isFinite(y))return;
+  this.pointer.x=clamp(x,-1,1);
+  this.pointer.y=clamp(y,-1,1);
+  this.lastGazeAt=performance.now();
  }
  bindPointer(){
   let boundsAt=0, press=null, hoverTimer=0, holdTimer=0, hoverEvent=null, hoverAfter=0;
@@ -250,6 +270,7 @@ export class Avatar{
    settle();this.contact=null;this.taps.length=0;
   };
   const gaze=(e,r)=>{
+   if(this.windowGaze)return;
    this.lastGazeAt=performance.now();
    const cx=r.left+r.width*.5,cy=r.top+r.height*.22;
    this.pointer.x=clamp((e.clientX-cx)/Math.max(40,r.width*.32),-1,1);
@@ -299,7 +320,7 @@ export class Avatar{
    },520);
   },{passive:true});
   stage.addEventListener('pointerleave',()=>{
-   this.pointer={x:0,y:0};
+   if(!this.windowGaze)this.pointer={x:0,y:0};
    stopHover();
    if(!press)this.endPetSoon();
   });
@@ -450,6 +471,42 @@ export class Avatar{
   if(strength!=null)this.physicsStrength=clamp(Number(strength),0,100);
   if(wind!=null)this.physicsWind=clamp(Number(wind),0,100);
   this.applyPhysicsOptions();
+ }
+ // Only swap fully decoded pairs. The Pixi adapter binds model.textures each frame.
+ async setSkin(id,slots=[]){
+  const token=this.skinRequest=Symbol();
+  if(!this.ready||this.skinId===id)return;
+  const originals=this.originalTextures??=this.model.textures.slice();
+  const images=await Promise.all(slots.map(async index=>{
+   const image=new Image();
+   image.src='../outfits/skins/'+encodeURIComponent(id)+'/texture_0'+index+'.webp';
+   await image.decode();
+   if(image.width!==2048||image.height!==2048)throw Error('服装图层尺寸不符');
+   return image;
+  }));
+  if(token!==this.skinRequest)return;
+  const next=originals.slice();
+  try{
+   slots.forEach((index,k)=>{
+    const base=originals[index].baseTexture;
+    const canvas=document.createElement('canvas');
+    canvas.width=base.realWidth;canvas.height=base.realHeight;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(base.resource.source,0,0);
+    // Atlas 01 occupies only the left 1024 columns. Keep every original alpha.
+    ctx.globalCompositeOperation='source-atop';
+    ctx.drawImage(images[k],0,0);
+    next[index]=PIXI.Texture.from(canvas,{alphaMode:base.alphaMode});
+   });
+  }catch(error){
+   next.forEach((t,i)=>{if(t!==originals[i])t.destroy(true)});
+   throw error;
+  }
+  const old=this.model.textures;
+  this.model.textures=next;
+  this.skinId=id;
+  old.forEach((t,i)=>{if(t!==originals[i])t.destroy(true)});
+  if(!this.app.ticker.started)this.app.render();
  }
  applyOutfit(){
   const prev=this.outfit||{};
@@ -1037,7 +1094,7 @@ export class Avatar{
   const typing=phase==='typing';
   const side=Number.isFinite(x)?clamp(x,-.36,.36):.31;
   this.chatLook={phase,start:performance.now(),x:typing?side:side*.32,
-   y:typing?-.27:.035,tilt:Math.random()<.5?-1:1,next:1.4+Math.random()*3.6};
+   y:typing?-.35:.035,tilt:Math.random()<.5?-1:1,next:1.4+Math.random()*3.6};
  }
  moveWindow(vx,vy){
   if(!Number.isFinite(vx)||!Number.isFinite(vy))return;
@@ -1109,7 +1166,7 @@ export class Avatar{
      const id=name==='tail'?TAIL_IDS[i]:name+axis+(name==='Skirt'&&axis==='Y'&&!i?'':i+1);
      const k=(lower?'b':'')+axis.toLowerCase();
      const drag=a[k]+(b[k]-a[k])*u-pose[k];
-     const swing=wave(lag,lower?13:18,lower?3.7:4.5,axis==='X'&&name!=='tail',name);
+     const swing=wave(lag,lower?13:18,lower?3.35:4.1,axis==='X'&&name!=='tail',name);
      const dx=a.dx+(b.dx-a.dx)*u,dy=a.dy+(b.dy-a.dy)*u;
      const carry=name==='tail' ? .38*dx-.24*dy : axis==='X' ? .44*dx : .38*dy;
      const offset=amount*clamp(drag+carry+(axis==='Y'?-.85:1)*swing,-1.3,1.3);
@@ -1162,7 +1219,7 @@ export class Avatar{
   const drifting=this.idleLook && now<this.idleLook.until && !reduced && !this.speaking && !Number.isFinite(this.voiceLevel) &&
    now-(this.lastGazeAt??-Infinity)>1600 && !this.motionBusy && !state.physiology?.asleep;
   const age=now-(this.lastGazeAt??-Infinity);
-  const attention=clamp(1-(age-950)/650,0,1);
+  const attention=reduced?0:clamp(1-(age-950)/650,0,1);
   const driving=this.dancing||this.motionBusy||now<(this.busyUntil||0);
   const free=!reduced&&motion>0&&!petting&&!driving&&!this.contact&&!state.physiology?.asleep;
   this.advanceCarry(now,dt,free&&this.physicsEnabled&&this.physicsStrength>0);
@@ -1177,8 +1234,14 @@ export class Avatar{
    else if(t>chat.next)tilt=2.7*Math.sin(Math.PI*(t-chat.next)/2.6)**2;
    tilt*=chat.tilt;
   }
-  const lookTarget=petting||state.physiology?.asleep?{x:0,y:0}:chat|| (drifting?this.idleLook:
+  const lookTarget=petting||state.physiology?.asleep?{x:0,y:0}:(age<250&&this.windowGaze?null:chat)|| (drifting?this.idleLook:
    {x:this.pointer.x*attention,y:this.pointer.y*attention});
+  if(reduced){
+   this.eyeLook.x=this.eyeLook.y=this.look.x=this.look.y=0;
+   for(const id of Object.keys(this.spring.values)){
+    if(/^Param((Body)?Angle|EyeBall)/.test(id))this.spring.values[id]=this.spring.velocity[id]=0;
+   }
+  }
   // Feed the spring the midpoint of the exponential input, not the end
   // of a long frame (which otherwise advances the head too early at 15 FPS).
   const follow=this.physicsEnabled&&this.physicsStrength>0&&!reduced?14:7.4;
@@ -1192,8 +1255,8 @@ export class Avatar{
 
   const g=GAZE[this.gazeMode]||GAZE.natural;
   const p={
-   ParamEyeBallX:this.eyeLook.x*1.05,
-   ParamEyeBallY:this.eyeLook.y*.95,
+   ParamEyeBallX:this.eyeLook.x*(chat?1.05:1.16),
+   ParamEyeBallY:this.eyeLook.y*1.1,
    ParamEyeLOpen:1,
    ParamEyeROpen:1,
   };
@@ -1215,7 +1278,7 @@ export class Avatar{
    });
   }else if(!driving){
    if(petting){
-    const petMotion=reduced?0:motion;
+    const petMotion=reduced?0:motion*1.28;
     Object.assign(p,{
      ParamAngleX:this.pet.angleX*petMotion,
      ParamAngleY:this.pet.angleY*petMotion,
@@ -1225,7 +1288,7 @@ export class Avatar{
      ParamBodyAngleZ:this.pet.angleZ*.2*petMotion,
      ParamMouthOpenY:this.speaking?this.mouth:0,
      ParamMouthForm:.25,
-     ParamBreath:.5+Math.sin(this.breathPhase)*.1,
+     ParamBreath:.5+Math.sin(this.breathPhase)*(reduced?.05:.16),
      EyeSmile:.55,MouthSmile_L:.35,MouthSmile_R:.35,
      ParamEyeLOpen:1-this.pet.eyeClose*.98,
      ParamEyeROpen:1-this.pet.eyeClose*.98,
@@ -1233,14 +1296,14 @@ export class Avatar{
    }else{
     Object.assign(p,{
      ParamAngleX:this.look.x*g.headX*motion,
-     ParamAngleY:(this.look.y*g.headY-1.6*this.carry.y)*motion,
-     ParamAngleZ:(-this.look.x*g.z+tilt-2.25*this.carry.x)*motion,
+     ParamAngleY:(this.look.y*g.headY-2.2*this.carry.y)*motion,
+     ParamAngleZ:(-this.look.x*g.z+tilt-2.4*this.carry.x)*motion,
      ParamBodyAngleX:this.look.x*g.bodyX*motion,
      ParamBodyAngleY:(this.look.y*g.bodyY-1.15*this.carry.y)*motion,
-     ParamBodyAngleZ:(tilt*.23-1.5*this.carry.x)*motion,
+     ParamBodyAngleZ:(-this.look.x*3.8+tilt*.32-1.7*this.carry.x)*motion,
      ParamMouthOpenY:this.speaking?this.mouth:0,
      ParamMouthForm:0,
-     ParamBreath:.5+Math.sin(this.breathPhase)*.1,
+     ParamBreath:.5+Math.sin(this.breathPhase)*(reduced?.05:.16),
      EyeSmile:0,MouthSmile_L:0,MouthSmile_R:0,
     });
    }
@@ -1316,8 +1379,8 @@ export class Avatar{
     posture(this.habit,p,now,Math.min(1,motion));
   if(this.onChatStage&&!driving&&!petting&&!reduced&&!state.physiology?.asleep&&!hold&&motion>0){
    const sway=Math.sin(this.time*1.29);
-   p.ParamBodyAngleZ=(p.ParamBodyAngleZ||0)+.7*sway;
-   p.ParamAngleZ=(p.ParamAngleZ||0)-.56*sway;
+   p.ParamBodyAngleZ=(p.ParamBodyAngleZ||0)+1.15*sway;
+   p.ParamAngleZ=(p.ParamAngleZ||0)-.92*sway;
    if(this.physicsEnabled)p.FrontHairZ=(p.FrontHairZ||0)+
     (.045*Math.sin(this.time*2.7)+.23*(this.eyeLook.x-this.look.x))*this.physicsStrength/50;
   }
@@ -1363,8 +1426,8 @@ export class Avatar{
   if(lipSync)p.ParamMouthOpenY=this.speechOpen;
   if(free&&this.speechWeight>.003&&(!this.pointerPhase||this.pointerPhase==='idle')){
    const accent=this.speechOpen-this.speechWeight;
-   p.ParamAngleY=(p.ParamAngleY||0)-(1.65*this.speechWeight+1.25*accent)*motion;
-   p.ParamAngleZ=(p.ParamAngleZ||0)+.8*this.speechWeight*motion;
+   p.ParamAngleY=(p.ParamAngleY||0)-(2.7*this.speechWeight+2.1*accent)*motion;
+   p.ParamAngleZ=(p.ParamAngleZ||0)+1.35*this.speechWeight*motion;
   }
   const elastic=this.physicsEnabled&&!reduced&&!state.physiology?.asleep&&!this.dancing&&motion>0?
    clamp(this.physicsStrength/50,0,2):0;

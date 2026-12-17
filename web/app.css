@@ -2218,7 +2218,7 @@ dialog.sticker-dialog[open],.chat-library[open],.modal {
   text-shadow:none;
 }
 @media(max-width:1000px){#app #topbar .app-brand{--unit:28px;padding-inline:4px}}
-.home-journal {box-sizing:border-box;display:grid;gap:clamp(16px,3vh,32px);width:min(100%,560px);margin:auto}
+.home-journal {box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;width:min(100%,560px);margin:auto}
 .closet-title {font:700 28px/1.25 var(--tu-serif);letter-spacing:-.02em;margin:0}
 .closet-sections,.fitting-bar {display:flex;gap:8px;align-items:center}
 .closet-sections {border-bottom:1px solid var(--ui-line)}

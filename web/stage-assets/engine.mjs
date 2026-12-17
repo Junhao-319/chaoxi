@@ -362,8 +362,8 @@ export class Springs{
    if(!(key in this.values)){this.values[key]=goal;this.velocity[key]=0;continue;}
    if(bounce>0&&/^Param(Body)?Angle[XYZ]$/.test(key)){
     // Closed-form damped oscillator, in seconds. Only pose channels overshoot.
-    const body=key.startsWith('ParamBody'),w=body?12:20;
-    const a=w*clamp(.8-.26*bounce+(body?.04:0),.4,.9);
+    const body=key.startsWith('ParamBody'),w=body?13:21;
+    const a=w*clamp(.76-.25*bounce+(body?.055:0),.36,.9);
     const b=Math.sqrt(w*w-a*a),s=Math.sin(b*dt)/b,c=Math.cos(b*dt),e=Math.exp(-a*dt);
     const x=this.values[key]-goal,v=this.velocity[key];
     this.values[key]=goal+e*(x*c+(v+a*x)*s);

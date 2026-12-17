@@ -105,9 +105,9 @@ async function run(){
   assert.equal(get('key7'),0);
   a.pointer.x=1;a.lastGazeAt=now;
   step(Math.round(fps*2/15));
-  const eye=get('ParamEyeBallX')/1.05,head=get('ParamAngleX')/23,body=get('ParamBodyAngleX')/10;
+  const eye=get('ParamEyeBallX')/1.16,head=get('ParamAngleX')/29,body=get('ParamBodyAngleX')/16;
   assert(eye>head&&head>body&&body>0,[eye,head,body].join());
-  assert(Math.abs(head-.57)<.03&&Math.abs(body-.31)<.03);
+  assert(Math.abs(head-.66)<.03&&Math.abs(body-.38)<.03,[eye,head,body].join());
   a.handlePetMove({clientX:240,clientY:120},bounds,true);
   step(2*fps);
   assert(get('ParamEyeLOpen')>.23&&get('ParamEyeLOpen')<.68);
@@ -198,7 +198,7 @@ async function run(){
    keys.forEach((id,j)=>stats[j]=Math.max(stats[j],Math.abs(get(id)-base[j])));
   }
   assert(stats.every(v=>Number.isFinite(v)&&v>.05));
-  assert(stats[4]<15&&stats.slice(0,4).every(v=>v<1));
+  assert(stats[4]<15&&stats.slice(0,4).every(v=>v<1),stats.join());
   samples.at(-1).push(...stats);
   console.log(fps,'FPS physics3 peaks',...stats.map(x=>x.toFixed(3)));
   // Exercise the actual Core after physics3, with identical wall-clock input.
@@ -208,7 +208,7 @@ async function run(){
   a.chatLook.tilt=-1;a.chatLook.next=1.7;
   physicsFor(2/15);
   const glance=get('ParamEyeBallX'),turn=get('ParamAngleX');
-  assert(glance>.18&&glance<.336&&turn>1&&turn<6);
+  assert(glance>.18&&glance<.336&&turn>1&&turn<7,[glance,turn].join());
   physicsFor(13/15);
   assert(get('ParamEyeBallY')<-.22&&get('ParamAngleY')<-4);
   const roll=get('ParamAngleZ');
@@ -265,7 +265,7 @@ async function run(){
   assert(maxRate<24&&Math.abs(lastRoll)<.01);
   assert(drift.every(v=>v>.015)&&drift.slice(0,4).every(v=>v<.55)&&drift[4]<9);
   physicsFor(1);
-  assert(keys.every((id,j)=>Math.abs(get(id)-rest[j])<drift[j]*.1+.005),keys.map(get).join());
+  assert(keys.every((id,j)=>Math.abs(get(id)-rest[j])<drift[j]*.1+.005),keys.map((id,j)=>get(id)-rest[j]).join());
   samples.at(-1).push(glance,turn,...drift);
   for(let i=0;i<fps*.6;i++){a.moveWindow(-650,-400);physicsStep()}
   assert(get('ParamAngleZ')<-.8&&get('ParamAngleZ')>-1.2&&get('ParamAngleY')<-.35);
@@ -332,6 +332,18 @@ async function run(){
    swipe('pointerup',215);step(2*fps);
    assert(!a.pet.active&&!a.expressionHold&&!get('key7'));
   }
+  a.physicsEnabled=true;
+  a.windowGaze=true;
+  for(const sign of [-1,1]){
+   a.trackPointer(sign,-sign);
+   pointer('pointerleave');
+   step(Math.round(.6*fps));
+   for(const id of ['ParamEyeBallX','ParamAngleX','ParamBodyAngleX'])assert(get(id)*sign>.85,id);
+   for(const id of ['ParamEyeBallY','ParamAngleY','ParamAngleZ','ParamBodyAngleY','ParamBodyAngleZ'])
+    assert(get(id)*sign<-.85,id);
+  }
+  step(3*fps);
+  assert(Math.abs(get('ParamAngleX'))<.01&&Math.abs(get('ParamBodyAngleZ'))<.01);
   console.log(fps,'FPS eye/head/body',...[eye,head,body].map(v=>v.toFixed(3)),'peaks',...peaks.map(v=>v.toFixed(3)));
  }
  // Compare the actual Core outputs, including delayed chain peaks.

@@ -146,7 +146,14 @@
       if(power!=='fullscreen'&&power!=='battery'&&avatar.app.ticker.maxFPS<55)avatar.app.ticker.maxFPS=60;
     }
     stage.addEventListener('pointerdown',boost,{passive:true});
-    stage.addEventListener('pointermove',boost,{passive:true});
+    avatar.windowGaze=parent!==window && frameElement?.id==="stageFrame";
+    window.addEventListener('pointermove',e=>{
+      if(!avatar.windowGaze){boost();return}
+      if(!e.isPrimary)return;
+      const r=frameElement.getBoundingClientRect();
+      parent.stagePointer?.(2*(r.left+e.clientX*r.width/innerWidth)/parent.innerWidth-1,
+        1-2*(r.top+e.clientY*r.height/innerHeight)/parent.innerHeight);
+    },{capture:true,passive:true});
     setInterval(()=>{
       if(!avatar.ready || !avatar.app.ticker.started) return;
       const power=parent.document.documentElement.dataset.power;
@@ -195,6 +202,13 @@
       if (event.source !== parent || event.origin !== location.origin || !avatar.ready) return;
       const data = event.data;
       if (!data || data.type !== 'chaoxi') return;
+      if(data.kind==='pointer'){
+        if(!reduced.matches && avatar.app.ticker.started && !state.physiology.asleep){
+          avatar.trackPointer(data.x,data.y);
+          boost();
+        }
+        return;
+      }
       if (data.kind === 'physio') {
         Object.assign(state.needs,data.state.needs);
         Object.assign(state.cycle,data.state.cycle);

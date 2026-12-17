@@ -380,13 +380,13 @@
       const actor=Tide.stage(),savedLooks=localStorage.getItem('tide.ui.looks');
       try{
         const manifest=await TideUI.loadManifest();
-        verify(manifest&&Object.keys(manifest.outfits||{}).length===50,'服装资源清单未覆盖50套真实套装');
+        verify(manifest&&Object.keys(manifest.outfits||{}).length===7,'精选衣柜应为七套');
         await page('衣柜','#/wardrobe','.tu-wspot');
         await delay(350);
         verify(document.body.classList.contains('wardrobe-mode'),'衣柜未进入独立展示模式');
         verify(Tide.stage()===actor,'衣柜创建了额外 Live2D 实例');
         if(innerWidth>900)verify(document.getElementById('stageFrame').clientWidth>180,'桌面衣柜未复用 Live2D 展示区');
-        verify(document.querySelectorAll('.tu-wparts [role=switch]').length>=1,'缺少真实立绘部件开关');
+        verify(document.querySelectorAll('.set-preview').length===7,'精选造型展示不全');
         const cards=[...document.querySelectorAll('.set-preview')];
         if(cards.length>1){
           const other=cards.find(c=>!c.classList.contains('on'))||cards[0];
@@ -431,7 +431,7 @@
         verify(Tide.recall('夜航').turns===8&&document.querySelector('.passage-card'),'夜航存档缺失');
         document.querySelector('dialog[open]').close();
         window.chrome.webview.postMessage('sea-preview');await delay(350);
-        return '独立衣柜展台+50套Manifest+单实例Live2D+灯塔湾沉浸与漂流瓶通过';
+        return '独立衣柜展台+7套Manifest+单实例Live2D+灯塔湾沉浸与漂流瓶通过';
       }finally{
         if(savedLooks===null)localStorage.removeItem('tide.ui.looks');else localStorage.setItem('tide.ui.looks',savedLooks);
         await page('小鱼丸','#/chat','#cin');

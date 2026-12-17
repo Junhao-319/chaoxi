@@ -175,8 +175,8 @@ function buildNav() {
 function moveNavLight() {
   var tab = navEl.querySelector('.on');
   if (!tab) return;
-  navEl.style.setProperty('--tab-x',tab.offsetLeft+'px');
-  navEl.style.setProperty('--tab-w',tab.offsetWidth+'px');
+  navEl.style.setProperty('--tab-x',(tab.offsetLeft+(tab.offsetWidth-32)/2)+'px');
+  navEl.classList.add('has-line');
 }
 new ResizeObserver(moveNavLight).observe(navEl);
 
@@ -1133,10 +1133,11 @@ function customOutfit(fit, catalog, detail) {
 }
 
 function outfitData() {
+  const revision=outfitRevision;
   return Promise.all([
     get('fit',true).catch(function () { return null; }),
     get('wardrobe',true).catch(function () { return null; }),
-    get('items').catch(function () { return null; })
+    get('items').catch(function () { return null; }), TideUI.loadManifest()
   ]).then(function (results) {
     var fitting = results[0], wardrobe = results[1], catalog = results[2];
     var fit = fitSelection(fitting?.fit || catalog?.defaults);
@@ -1146,7 +1147,7 @@ function outfitData() {
       (preferred !== 'preset' && defaults && fitKey(fit) !== fitKey(defaults)));
     var current = wardrobe?.current?.source ? wardrobe.current : hasCustom ? customOutfit(fit,catalog,fitting.detail) : wardrobe?.current;
     if(current?.source==='fit' && fitting?.fit)current={...current,...customOutfit(fit,catalog,fitting.detail)};
-    return {fit:fit,wardrobe:wardrobe,catalog:catalog,current:current};
+    return {fit,catalog,...TideUI.curated(wardrobe,current,results[3],revision===outfitRevision)};
   });
 }
 
@@ -1199,7 +1200,7 @@ async function changeOutfit(path, payload, state) {
   var outfit;
   if (preset) {
     var item = state.wardrobe?.outfits?.find(function (option) { return option.id === payload.id; });
-    outfit = {...item,id:payload.id,name:result.name || item?.name || payload.id};
+    outfit = {...item,id:payload.id,name:item?.name || result.name || payload.id};
     // 与服务端一致，同一天只保留最后一次换装。
     var day = recordDay(result.day || new Date());
     var previous = (state.wardrobe?.history || []).filter(h=>h.day !== day);
@@ -1211,6 +1212,8 @@ async function changeOutfit(path, payload, state) {
     rememberRead('fit',{ok:true,fit:fit,detail:result.detail});
     outfit = customOutfit(fit,state.catalog,result.detail);
   }
+  TideUI.wearSkin(outfit.id);
+  window.tideTone?.('wear-ok');
   window.tideWorn?.(preset?'':fit.lingerie);
   if(preset||(!fit.lingerie&&!fit.him&&Object.values(fit).some(Boolean)))Tide.rememberDay('look');
   if(preset?state.current?.id!==payload.id:
@@ -1239,7 +1242,7 @@ function syncOpenWardrobe(state) {
   view.querySelector('.closet')?.dispatchEvent(new CustomEvent('outfit-worn',{detail:state}));
 }
 
-function renderWardrobe(initialTab = 'model') {
+function renderWardrobe(initialTab = 'sets') {
   TideUI.cancelFitting();
   head('衣柜', '今天穿什么', true);
   setActions([]);
@@ -1305,7 +1308,7 @@ function renderWardrobe(initialTab = 'model') {
 
       function drawRecent() {
         top.querySelector('.wrecent')?.remove();
-        var recent = (state.wardrobe?.history || []).slice(0,6);
+        var recent = TideUI.recentLooks(state.wardrobe).slice(0,7);
         if (!recent.length) return;
         var rw = el('div', 'wrecent');
         rw.appendChild(el('div', 'sect-h', '最近穿过'));
@@ -1355,6 +1358,7 @@ function renderWardrobe(initialTab = 'model') {
           if(tab===key)return;
           TideUI.cancelFitting();previewOutfit=null;tab=key;
           updateSections();drawSpotlight();drawSum();drawTabs();drawList();
+          TideUI.reveal(tab==='model'?modelRoom:listBox);
         };
         b.dataset.section=key;sections.append(b);
       }
@@ -1403,7 +1407,7 @@ function renderWardrobe(initialTab = 'model') {
         var info = el('div', 'tu-wspot-info');
         var badgeRow = el('div', 'tu-wspot-badges');
         badgeRow.append(el('span', 'tu-wtag', meta.themeTag));
-        badgeRow.append(el('span', 'tu-wstatus', isPreview ? '搭配预览 · 立绘不变' : '当前穿着'));
+        badgeRow.append(el('span', 'tu-wstatus', isPreview ? '试穿预览中' : '当前穿着'));
         info.append(badgeRow, el('h3', 'tu-wtitle', meta.displayName));
         if (meta.description) info.append(el('p', 'tu-wdesc', meta.description));
         headRow.append(info);
@@ -1430,9 +1434,10 @@ function renderWardrobe(initialTab = 'model') {
           };
           var cancelBtn = el('button', 'tu-control tu-text', '恢复当前');
           cancelBtn.type = 'button';
-          cancelBtn.onclick = function () { previewOutfit = null; drawSpotlight(); drawList(); };
+          cancelBtn.onclick = function () { TideUI.trySkin(null); previewOutfit = null; drawSpotlight(); drawList(); };
           bar.append(confirmBtn, cancelBtn);
-          spotlight.append(previewPieces, bar);
+          if(previewPieces.childElementCount)spotlight.append(previewPieces);
+          spotlight.append(bar);
         }
       }
       drawSpotlight();
@@ -1560,19 +1565,32 @@ function renderWardrobe(initialTab = 'model') {
               const details=el('div','set-parts');
               renderPieces(details,outfit);
               const foot=el('div','tu-set-foot');
-              const prevBtn=el('button','tu-control tu-text tu-set-prev',active?'当前穿着':previewing?'取消试穿':'试穿搭配');
+              const idleLabel=meta.textures?.length===0?'恢复默认':'试穿搭配';
+              const prevBtn=el('button','tu-control tu-text tu-set-prev',active?'当前穿着':previewing?'取消试穿':idleLabel);
+              card.dataset.idleLabel=idleLabel;
               prevBtn.disabled=active;
               foot.append(prevBtn);
               card.onclick=()=>{
                 if(active||outfitSaving)return;
-                previewOutfit=previewing?null:outfit;
-                drawSpotlight();drawGrid();
+                previewOutfit=previewOutfit?.id===outfit.id?null:outfit;
+                TideUI.trySkin(previewOutfit?.id);
+                drawSpotlight();
+                // Only the previous and next choices change during fitting.
+                for(const node of grid.querySelectorAll('.previewing')){
+                  if(node===card)continue;
+                  node.classList.remove('previewing');
+                  node.querySelector('.tu-set-prev').textContent=node.dataset.idleLabel;
+                }
+                card.classList.toggle('previewing',!!previewOutfit);
+                prevBtn.textContent=previewOutfit?'取消试穿':idleLabel;
                 if(previewOutfit){
                   spotlight.scrollIntoView({block:'nearest'});
                   spotlight.querySelector('button')?.focus({preventScroll:true});
                 }
               };
-              card.append(cover,details,foot);
+              card.append(cover);
+              if(details.childElementCount)card.append(details);
+              card.append(foot);
               grid.append(card);
             }
           }
@@ -2790,6 +2808,21 @@ function stageMount() {
     receive(f.contentWindow.PhysioStudio.catalog);
   } else if (f.contentDocument?.body?.dataset.live2d === 'error') receive({type:'chaoxi-unavailable'});
 }
+
+// The iframe has its own event tree. Both surfaces use the same viewport axes.
+function stagePointer(x,y) {
+  if (!stageReady || document.hidden || !Number.isFinite(x+y)) return;
+  if(document.documentElement.classList.contains('desktop-pet')){
+    x=Math.tanh(x*.65);
+    y=Math.tanh(y*.65);
+  }
+  sendStageCommand({kind:'pointer',x:Math.max(-1,Math.min(1,x)),y:Math.max(-1,Math.min(1,y))});
+}
+window.addEventListener('pointermove',e=>{
+  if(e.isPrimary) stagePointer(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight);
+},{capture:true,passive:true});
+document.documentElement.addEventListener('pointerleave',()=>stagePointer(0,0));
+window.addEventListener('blur',()=>{if(!document.hasFocus())stagePointer(0,0)});
 
 function sendStageCommand(command) {
   if (!stageReady || !stageFrame) return;

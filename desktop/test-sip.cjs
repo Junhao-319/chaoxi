@@ -1,5 +1,5 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
-const source=fs.readFileSync(__dirname+'/../web/presence.js','utf8');
+const source=fs.readFileSync(__dirname+'/../web/presence.js','utf8').replace(/\r\n/g,'\n');
 for(const block of ['asleep','focus','fullscreen','voice','hidden']){
  let time=0,tick,note,voice=false;
  const store={'coast:sip':'yes'};
@@ -27,3 +27,4 @@ for(const block of ['asleep','focus','fullscreen','voice','hidden']){
  time+=10000;tick();assert(note);
 }
 console.log('5 quiet modes and snooze passed');
+

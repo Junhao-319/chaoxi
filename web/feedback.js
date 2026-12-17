@@ -100,7 +100,6 @@
     const b = document.body.classList;
     const h = (location.hash || '').toLowerCase();
     if (b.contains('wardrobe-mode') || h.startsWith('#/wardrobe')) {
-      if (target && target.matches('.wearbtn,.set-preview .chip')) return 'confirm-wardrobe';
       return 'tap-wardrobe';
     }
     if (b.contains('house-mode') || h.startsWith('#/house')) return 'tap-house';
@@ -111,6 +110,11 @@
     return 'tap-soft';
   }
   const signals = {
+    'switch-on':[[660,782,.067,.16],[1175,1175,.065,.045,.016]],
+    'switch-off':[[698,523,.082,.14],[1046,784,.05,.04]],
+    'try-look':[[587,622,.095,.14],[880,932,.112,.075,.027]],
+    'wear-ok':[[659,659,.115,.16],[988,988,.15,.11,.047],[1318,1318,.098,.04,.052]],
+    drawer:[[392,523,.114,.125],[784,880,.088,.054,.022]],
     'tap-home':[[740,510,.082,.28],[1360,890,.048,.09]],
     tap:[[810,580,.066,.22]], page:[[630,755,.096,.14],[960,1030,.12,.08,.042]],
     send:[[400,815,.14,.16]], reply:[[830,790,.14,.15],[1190,1180,.23,.115,.08]],
@@ -118,6 +122,19 @@
     star:[[784,784,.24,.14],[988,988,.3,.13,.08],[1175,1175,.36,.12,.16]],
     glass:[[1100,1020,.18,.15],[1470,1440,.33,.085,.05]]
   };
+  // One envelope per gesture, including all partials. Fade the old tail before a new attack.
+  let voice;
+  function nextVoice(){
+    const now=ctx.currentTime;
+    if(voice){
+      voice.gain.setTargetAtTime(0,now,.0015);
+      for(const source of voice.sources)source.stop?.(now+.008);
+    }
+    const group=ctx.createGain();
+    group.sources=[];
+    group.connect(bus);
+    voice=group;
+  }
   function playAsset(name, pitch) {
     const entry = manifest?.events?.[name];
     if (!entry?.file) return false;
@@ -127,8 +144,9 @@
       const src = ctx.createBufferSource(), g = ctx.createGain();
       src.buffer = cached; src.playbackRate.value = Math.max(.75, Math.min(1.35, pitch || 1));
       // UI samples peak near -6 dBFS. Keep music, speech and footsteps on their own levels.
-      g.gain.value = Math.min(1.45,(Number.isFinite(entry.gain) ? entry.gain : .45)*2.15);
-      src.connect(g).connect(bus); src.start();
+      g.gain.value = Math.min(1.15,(Number.isFinite(entry.gain) ? entry.gain : .45)*1.72);
+      voice.sources.push(src);
+      src.connect(g).connect(voice); src.start();
       return true;
     }
     if (!cached) {
@@ -147,8 +165,9 @@
     const resolved = name === 'tap' ? sceneTapName(null) : name;
     const now=performance.now(), tap=resolved.startsWith('tap');
     const material=manifest?.events?.[resolved]?.file || resolved;
-    if(now-last<35 || (tap && now-last<75) || now<(cooldowns.get(material)??0))return;
+    if(now-last<55 || (tap && now-last<75) || now<(cooldowns.get(material)??0))return;
     last=now;
+    nextVoice();
     cooldowns.set(material,now+(tap?80:resolved==='drop'?85:140));
     pitch=Number.isFinite(pitch)?Math.max(.65,Math.min(1.5,pitch)):1;
     if(resolved==='glass')pitch*=1.18;
@@ -163,7 +182,8 @@
       env.gain.setValueAtTime(0,t);
       env.gain.linearRampToValueAtTime(gain,t+.006);
       env.gain.exponentialRampToValueAtTime(.0001,t+length);
-      osc.connect(env).connect(bus);
+      voice.sources.push(osc);
+      osc.connect(env).connect(voice);
       osc.start(t); osc.stop(t+length+.01);
     }
   }
@@ -172,7 +192,7 @@
     try { localStorage.setItem('tide:sound', enabled ? 'on' : 'off'); } catch {}
     update(); unlock();
     if (bus) bus.gain.setTargetAtTime(enabled ? uiVol : 0, ctx.currentTime, .008);
-    if (enabled) tone('reply');
+    if (enabled) tone('reply',1.08);
   };
   toggle.onclick = () => window.tideSetSoundEnabled(!enabled);
   window.tideSetUiVolume = v => {
@@ -267,27 +287,55 @@
     step.connect(gain).connect(limiter);
     step.start();
   };
-  document.addEventListener('pointerdown',unlock,{capture:true,passive:true});
-  const controls='button,a[href],.tile,.entry,[role=button],[role=tab],[role=switch],[role=menuitem],[role=option],[role=checkbox],input,select,summary,[onclick],#cin,#cbox .cav,#cbox .sticker,#cbox .msg:not(.sys)';
+  function bindGestures(doc,frame){
+    let start,dragged=false;
+    const opts={capture:true,passive:true};
+    doc.addEventListener('pointerdown',e=>{
+      if(!e.isPrimary)return;
+      start={pointerId:e.pointerId,clientX:e.clientX,clientY:e.clientY};dragged=false;unlock();
+    },opts);
+    const track=e=>{
+      if(start && start.pointerId===e.pointerId && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>8)dragged=true;
+    };
+    doc.addEventListener('pointermove',track,opts);
+    doc.addEventListener('pointerup',e=>{track(e);start=null;},opts);
+    doc.addEventListener('pointercancel',()=>{start=null;dragged=true;},opts);
+    doc.addEventListener('click',e=>{
+      if(e.detail && dragged)return;
+      feedback(e,frame?.classList.contains('house-frame'));
+    },opts);
+  }
+  bindGestures(document);
+  const controls='button,a[href],.set-preview,.tile,.entry,[role=button],[role=tab],[role=switch],[role=menuitem],[role=option],[role=checkbox],input,select,summary,[onclick],#cin,#cbox .cav,#cbox .sticker,#cbox .msg:not(.sys)';
   function feedback(event,house=false){
     if(!event.isTrusted||event.button!==0)return;
     const item=event.target.closest?.(controls);
-    const home=!house && document.body.classList.contains('home-mode');
+
     if(!item||item.matches(':disabled,[aria-disabled=true],[aria-busy=true],.sound-toggle,input[type=range]'))return;
     if(item.closest('#cbox') && !item.ownerDocument.getSelection()?.isCollapsed)return;
     unlock();
-    const sound=house?'tap-house':item.matches('.nav-item,a[href],#back')?'page':sceneTapName(item);
-    // Play navigation feedback inside the activation, before a destination starts rendering.
-    if(home && item.closest('.tu-home,#stagePane,#nav,.app-brand')){
-      tone(item.matches('.tu-links .tu-primary')?'page':sound);
-      return;
+    // Confirmation belongs to the successful save, including quick changes.
+    if(item.matches('.wearbtn,.tu-wspot-actions .tu-primary,.tu-drawer[aria-label="快捷换装"] .tu-choice'))return;
+    let sound=house?'tap-house':sceneTapName(item);
+    if(!house){
+      if(item.matches('#stageActions,#stageQuick,#stageDance'))sound='drawer';
+      else if(item.matches('.tu-photo,.set-preview,.tu-set-prev')){
+        const card=item.closest('.set-preview');
+        if(card?.classList.contains('on'))return;
+        sound=card?.classList.contains('previewing')?'switch-off':'try-look';
+      }
+      else if(item.matches('[data-k=more],summary'))sound=(item.open||item.getAttribute('aria-expanded')==='true')?'switch-off':'drawer';
+      else if(item.matches('.nav-item,a[href],#back,.tu-links button,#expandedNav [data-k],.closet-sections button,.tu-tab'))sound='page';
+      else if(item.matches('#expandedNav button'))sound='drawer';
+      else if(item.matches('[role=switch],[role=checkbox],input[type=checkbox]')){
+        const on=item.matches('input')?item.checked:item.getAttribute('aria-checked')!=='true';
+        sound=on?'switch-on':'switch-off';
+      }
     }
-    // Give dedicated interaction sounds priority over generic taps.
+    if(['page','try-look','drawer','switch-off','switch-on'].includes(sound)){tone(sound);return;}
     const before=requests;
-    // Keep keyboard and pointer clicks audible even when rendering the next frame stalls.
     setTimeout(()=>{if(requests===before)tone(sound);},0);
   }
-  document.addEventListener('click',e=>feedback(e),{capture:true,passive:true});
   document.addEventListener('contextmenu',event=>{
     if(event.isTrusted && event.target.closest?.('#cbox .msg,#cbox .sticker'))tone('tap-chat');
   },true);
@@ -298,11 +346,7 @@
     if (!(frame instanceof HTMLIFrameElement) || !frame.matches('#stageFrame,.house-frame,.physio-page')) return;
     const doc=frame.contentDocument;
     if (!doc) return;
-    doc.addEventListener('pointerdown',unlock,{capture:true,passive:true});
-    doc.addEventListener('click',e=>{
-      if (!e.isTrusted || e.button !== 0) return;
-      feedback(e,frame.classList.contains('house-frame'));
-    },{capture:true,passive:true});
+    bindGestures(doc,frame);
   },true);
   const nav=document.getElementById('nav');
   nav.addEventListener('wheel',event=>{

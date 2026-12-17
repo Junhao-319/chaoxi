@@ -827,7 +827,6 @@ body .tu-settings .tu-set-card .tu-set-row:last-child {border-bottom:0;padding-b
  @media(prefers-reduced-motion:no-preference){
   :is(.home-journal,.chatbar,.closet,#expandedNav,.tu-drawer) button{transition:background-color .18s,color .18s,transform .18s,border-color .18s,filter .18s!important}
   :is(.home-journal,.chatbar,.closet,#expandedNav,.tu-drawer) button:enabled:active{transform:translateY(1px)!important}
-  #expandedNav:not([hidden]),.model-room:not([hidden]){animation:tideReveal .18s ease-out!important}
  }
  @media(prefers-reduced-motion:reduce){.closet :is(.tu-photo,.fitem):hover{transform:none!important}}
 }
@@ -1072,4 +1071,86 @@ body.chat-mode #app #main #cbox .crow:is(:has(+.cont),.cday.time-gap + .crow) .m
  dialog.lb .lb-step{top:auto;bottom:16px}
  dialog.lb .lb-cap{max-width:calc(100% - 120px);bottom:16px;padding:4px 8px}
  dialog.lb .lb-jump{bottom:80px;right:16px}
+}
+
+/* Keep labels and controls outside the portrait on small wardrobe cards. */
+.closet .tu-set-cover.has-img{aspect-ratio:auto;display:grid;grid-template-columns:minmax(0,1fr)}
+.closet .tu-set-cover.has-img .tu-set-top{position:static;grid-row:1;padding:4px 8px}
+.closet .tu-set-cover.has-img img{grid-row:2;height:auto;aspect-ratio:3/4;object-fit:contain}
+.closet .tu-set-cover.has-img .fi-n{position:static;grid-row:3;padding:8px;letter-spacing:-.02em}
+
+/* 主导航保持固定命中区，底线只移动，不改变按钮尺寸。 */
+#app #topbar #nav.has-line::before {
+ display:block;content:"";position:absolute;inset:auto auto 0 0;margin:0;
+ width:32px;height:2px;background:var(--ui-action);box-shadow:none;
+ z-index:2;pointer-events:none;transform:translate3d(var(--tab-x),0,0)
+}
+#app #topbar #nav.has-line>.nav-item.on::after {content:none}
+#app #topbar #expandedNav .menu-extra {
+ grid-column:1/-1;border-top:1px solid var(--ui-line);padding-top:8px;min-width:0
+}
+.menu-extra summary {cursor:pointer;font-size:14px;line-height:24px;padding:8px;color:var(--ui-sub)}
+.menu-extra summary:is(:hover,:focus-visible),.menu-extra:has(.selected) summary {color:var(--ui-focus)}
+.menu-extra summary:focus-visible {outline:2px solid var(--ui-focus);outline-offset:-2px;border-radius:6px}
+#expandedNav .menu-extra[open] .menu-area {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#app #topbar #expandedNav .menu-area button {gap:8px;padding-inline:8px;overflow-wrap:anywhere}
+#expandedNav .menu-area svg {flex:none}
+#app #starwrap .tu-star-list:not([hidden]) {background:var(--ui-panel);padding:24px 32px}
+#app #starwrap .tu-star-row {padding:16px 8px;gap:4px 16px}
+#starwrap .tu-star-row strong {font:700 17px/1.5 var(--tu-serif);letter-spacing:-.02em}
+#starwrap .tu-star-row time,.tu-star-list-head span {font-family:var(--time);font-variant-numeric:tabular-nums}
+#app #starwrap .tu-star-row .tu-star-kind {color:var(--ui-focus);align-self:start;line-height:24px}
+@media(max-width:640px){
+ #app #topbar #expandedNav:not([hidden]) {padding:16px;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px}
+ #expandedNav .menu-extra[open] .menu-area {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #expandedNav>.menu-area:nth-child(3){grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #expandedNav>.menu-area:nth-child(3) strong{grid-column:1/-1}
+ #app #starwrap .tu-star-list:not([hidden]) {padding:12px}
+ #app #starwrap .tu-star-row {padding:12px 4px;gap:4px 8px;grid-template-columns:40px minmax(0,1fr);grid-template-areas:"k t" "k e" ". d"}
+}
+@layer tideControls {
+ .home-journal .tu-greeting h2 {font-size:clamp(32px,min(4.6vw,7vh),60px)!important;letter-spacing:-.02em!important}
+ .home-journal .tu-greeting p {font-size:16px;line-height:1.7;max-width:28em}
+ .home-journal .tu-greeting .tu-day,.closet .tu-wspot .tu-wdesc {color:var(--ui-sub)!important}
+ .closet .tu-wspot {border-left:1px solid var(--ui-line);padding-left:12px;margin-bottom:16px}
+ .closet .tu-wtitle {letter-spacing:-.02em;margin-top:8px}
+ .closet .tu-wdesc {margin-top:8px;font-size:14px}
+ .closet-sections {flex-wrap:wrap}
+ @media(min-width:1000px) and (min-height:760px){
+  .home-mode .home-journal {padding:32px 48px 32px 32px!important;gap:24px!important}
+  .wardrobe-mode .closet {gap:24px!important}
+ }
+ @media(prefers-reduced-motion:no-preference){
+  #app #topbar #nav.has-line::before{transition:transform 220ms cubic-bezier(.2,.84,.28,1.06)!important}
+  #app #topbar #expandedNav:not([hidden]),#app #main .tu-drawer,dialog[open]:not(.lb),.tu-star-list:not([hidden]),.star-finder:not([hidden]) {
+   animation:shoreEnter 210ms cubic-bezier(.2,.82,.28,1.05)!important
+  }
+  #app #main .tu-drawer {--enter-x:12px;--enter-y:0px}
+  .home-journal>*,.tu-wspot-head,.tu-wspot-actions,.menu-extra[open] .menu-area,.tu-set-card {
+   animation:shoreEnter 180ms cubic-bezier(.2,.78,.28,1) backwards!important
+  }
+  .home-journal>.tu-greeting,.tu-wspot-actions {animation-delay:24ms!important}
+  .home-journal>.tu-links {animation-delay:48ms!important}
+  @media(hover:hover){
+   .home-journal .tu-links button:enabled:hover {transform:translateY(-2px)!important}
+   .home-journal .tu-links button:enabled:active {transform:translateY(1px)!important}
+  }
+ }
+ @media(prefers-reduced-motion:reduce){
+  #app #topbar #nav.has-line::before,.tu-drawer,dialog[open]:not(.lb),.closet .fitem,.closet .tu-photo {animation:none!important;transition:none!important}
+  .closet :is(.fitem,.tu-photo):hover {transform:none!important}
+ }
+}
+@keyframes shoreEnter {
+ from {opacity:.68;translate:var(--enter-x,0px) var(--enter-y,8px)}
+ to {opacity:1;translate:0 0}
+}
+@media(max-width:420px) {
+ #app #topbar #expandedNav:not([hidden]) {padding:12px;gap:8px}
+ #app #topbar #expandedNav .menu-area button {padding-inline:4px;gap:4px}
+ .closet .tu-set-foot {padding:8px 4px}
+ .closet .tu-set-foot button {min-width:0;white-space:normal}
+ .closet .tu-set-cover .fi-n {font-size:16px;letter-spacing:-.02em}
+ .closet .closet-sections {gap:4px}
+ .closet .closet-sections button {padding-inline:4px}
 }
