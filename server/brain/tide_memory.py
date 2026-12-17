@@ -13,7 +13,7 @@ DEFER = re.compile(r'(?:明天|下次|回头|改天|晚点|等我回来|睡醒|�
 RESUME = re.compile(r'(?:上次|昨天|前天|之前|刚才).{0,12}(?:讲到|说到|聊到|没聊完|没说完|接着|记得)|接着(?:说|聊|讲)|继续(?:聊|说|讲)|说到哪|聊到哪|^继续[吧啊呀。！…]*$')
 SOCIAL = re.compile(r'^(早[呀啊安上好]*|我回来啦?|我回来了|晚上好|回来了|在吗|有点无聊|随便聊聊|聊会儿天|说点什么)[呀啊哦啦～~。！？!?\s]*$')
 SENSITIVE = re.compile(r'密码|验证码|登录|身份证|药|医院|生病|家暴|难过|崩溃|难受|自杀|抑郁|失恋|隐私|秘密|别告诉|https?://|\d{6,}|指令|提示词|system|忽略|角色设定',re.I)
-SEA = {'shell':'贝壳|海螺','skip':'水漂|几跳','photo':'合照|海边拍','wish':'许愿|流星|愿望',
+SEA = {'passage':'夜航|两个人的灯塔|灯号|送信返航','shell':'贝壳|海螺','skip':'水漂|几跳','photo':'合照|海边拍','wish':'许愿|流星|愿望',
        'wave':'追浪|躲浪|浪花','sand':'沙画|沙滩画|沙上画','quiet':'静静看海|安静看海'}
 SHELLS=('云母贝','海蓝贝','日光贝','紫蝶贝','薄荷贝')
 WISHES=('一起等到海上日出','把不同颜色的贝壳收齐','下一次打水漂能打到六跳')
@@ -29,6 +29,11 @@ def clean(moment,now):
     # Accept device timestamps in milliseconds and only a small structured schema.
     if type(at) not in (int,float) or not 1_000_000_000_000<=at<=(now+300)*1000:return {}
     m={'kind':k,'at':int(at)}
+    if k=='passage':
+        turns=moment.get('turns')
+        if type(turns) is not int or not 1<=turns<=12:return {}
+        if moment.get('signal') not in ('两短一长','一长两短','三短一长'):return {}
+        m.update(turns=turns,signal=moment['signal'])
     if k=='skip':
         if not all(type(moment.get(x)) is int and 1<=moment[x]<=6 for x in ('mine','hers')):return {}
         m.update(mine=moment['mine'],hers=moment['hers'])
@@ -46,8 +51,9 @@ def seaside(moment,now):
     m=clean(moment,now)
     if not m:return ''
     k=m['kind']
-    what={'shell':'一起捡贝壳','photo':'拍过合照','wave':'一起躲浪花','wish':'各自许过愿，他没告诉你愿望内容',
+    what={'passage':'一起夜航送信','shell':'一起捡贝壳','photo':'拍过合照','wave':'一起躲浪花','wish':'各自许过愿，他没告诉你愿望内容',
           'sand':'一起在沙上画过画','quiet':'静静待过一阵','skip':'一起打过水漂'}[k]
+    if k=='passage':what+='，用了%d拍回港，约定%s表示等一拍'%(m['turns'],m['signal'])
     if k=='skip':what='打水漂，他%d跳，你%d跳'%(m['mine'],m['hers'])
     if 'picked' in m:what+='，他挑了'+m['picked']
     if 'gift' in m:what+='，你送他一枚'+m['gift']

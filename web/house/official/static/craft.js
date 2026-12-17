@@ -1,9 +1,10 @@
 'use strict';
 // Detail meshes use local furniture coordinates. Static fine geometry is packed
 // into a single indexed draw per object. Animated pieces keep their own pivots.
-function furnitureCraft(T,{mat,rbox,weave}){
-  const tau=Math.PI*2,ivory=0xffefd7,walnut=0x77412a,oak=0xc58755,brass=0xcf9342,teal=0x328386;
+function furnitureCraft(T,{mat,rbox,weave,grain}){
+  const tau=Math.PI*2,ivory=0xffefd7,walnut=0x77412a,oak=0xa37b59,brass=0xcf9342,teal=0x53766e;
   const metal=new T.MeshStandardMaterial({vertexColors:true,roughness:.51,metalness:.13});
+  if(grain)Object.assign(metal,{roughnessMap:grain,bumpMap:grain,bumpScale:.004});
   const cache=new Map();
   function geo(id,create){
     if(!cache.has(id))cache.set(id,create());return cache.get(id);
@@ -12,7 +13,7 @@ function furnitureCraft(T,{mat,rbox,weave}){
   const round=geo('cyl',()=>new T.CylinderGeometry(1,1,1,20));
   const temp=new T.Object3D(),v=new T.Vector3(),matrix=new T.Matrix3(),paint=new T.Color();
   function details(g,kind,w,d){
-    const points=[],normals=[],shades=[],indices=[];
+    const points=[],uv=[],normals=[],shades=[],indices=[];
     function pack(shape,c,x,y,z,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0){
       const start=points.length/3;
       temp.position.set(x,y,z);temp.rotation.set(rx,ry,rz);temp.scale.set(sx,sy,sz);temp.updateMatrix();
@@ -21,7 +22,9 @@ function furnitureCraft(T,{mat,rbox,weave}){
       const {position,normal}=shape.attributes;
       for(let i=0;i<position.count;i++){
         v.fromBufferAttribute(position,i).applyMatrix4(temp.matrix);points.push(v.x,v.y,v.z);
-        v.fromBufferAttribute(normal,i).applyMatrix3(matrix).normalize();normals.push(v.x,v.y,v.z);
+        const px=v.x,py=v.y,pz=v.z;
+        v.fromBufferAttribute(normal,i).applyMatrix3(matrix).normalize();
+        uv.push(Math.abs(v.x)>.7?pz:px,Math.abs(v.y)>.7?pz:py);normals.push(v.x,v.y,v.z);
         shades.push(paint.r,paint.g,paint.b);
       }
       if(shape.index)for(const j of shape.index.array)indices.push(start+j);
@@ -165,21 +168,9 @@ function furnitureCraft(T,{mat,rbox,weave}){
 
     }
     if(kind==='wall'){
-      const n=Math.max(1,Math.round(w/.63));
       for(const side of [-1,1]){
-        const trim=(color,y,height,depth)=>block(color,0,y,side*(.049+depth/2),w,height,depth);
-        trim(0xdaaf83,.108,.019,.031);
-        trim(0xc09769,.886,.018,.024);
-        trim(ivory,.923,.032,.032);
-        if(w>.32)for(let i=0;i<n;i++){
-          const width=w/n-.088,x=-w/2+(i+.5)*w/n;
-          for(const h of [.184,.818])block(0xa7cbc1,x,h,side*.058,width,.016,.014);
-          for(const dx of [-1,1])block(0x96beb3,x+dx*(width-.014)/2,.501,side*.058,.014,.621,.014);
-        }
-        if(d>2){
-          trim(0xb77f5f,2.425,.018,.018);trim(0xffe7cc,2.47,.061,.039);
-          trim(0xf3d2b5,2.516,.035,.059);
-        }
+        block(0x51493e,0,.109,side*.061,w,.016,.022);
+        if(d>2)block(0x827766,0,2.506,side*.066,w,.026,.032);
       }
     }
     if(kind==='portal'){
@@ -254,10 +245,10 @@ function furnitureCraft(T,{mat,rbox,weave}){
       }
       for(let i=0;i<7;i++){
         const px=w*(i-3)/7;
-        const h=1.17-.136*((i-3)/3)**2;
-        const board=rbox(w/7-.007,h,.147,.071,mat(i%2?0xd87888:0xdf8a94,{rough:.88}),px,h/2,-d/2+.085);
+        const h=1.18-.14*((i-3)/3)**2;
+        const board=rbox(w/7-.006,h,.147,.071,mat(i%2?0xf2e5d6:0xe8d7c5,{rough:.86}),px,h/2,-d/2+.085);
         board.material.map=weave;g.add(board);
-        bead(brass,px,h-.152,-d/2+.163,.021,.021,.011);
+        bead(brass,px,h-.152,-d/2+.163,.022,.022,.012);
       }
       // Cross-section over the mattress: roll at both edges, drape down the sides.
       const nx=66,ny=42;
@@ -312,11 +303,11 @@ function furnitureCraft(T,{mat,rbox,weave}){
       const nx=28,ny=26,cloth=new T.PlaneGeometry(1,1,nx,ny),v=cloth.attributes.position,tones=[];
       const fringe=[];
       for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
-        const u=i/nx,t=j/ny,fall=Math.max(0,(t-.59)/.41);
-        const wave=Math.sin(u*24+1.6*t)*.008+Math.cos(u*11-t)*.006;
-        const x=w*.19+.43*u-.065*t;
-        const z=t<.59?-.063+(d*.31+.063)*t/.59:d*.31+.106*Math.sin(Math.min(1,fall*2)*1.571)+wave;
-        const y=.516+wave-.012*u-.112*(1-Math.cos(Math.min(1,fall*2)*1.571))-.37*Math.max(0,fall-.5);
+        const u=i/nx,t=j/ny,fall=Math.max(0,(t-.62)/.38);
+        const wave=Math.sin(u*20+1.4*t)*.005+Math.cos(u*9-t)*.004;
+        const x=w*.17+.42*u-.045*t;
+        const z=t<.62?-.055+(d*.37+.055)*t/.62:d*.37+.062*Math.sin(Math.min(1,fall*1.9)*1.571)+wave;
+        const y=.528+wave-.008*u-.125*(1-Math.cos(Math.min(1,fall*1.9)*1.571))-.24*Math.max(0,fall-.52);
         v.setXYZ(j*(nx+1)+i,x,y,z);
         paint.setHex([2,3,20,23,24].includes(j)?0xf5ddad:0xbd7652).convertSRGBToLinear();
         tones.push(paint.r,paint.g,paint.b);
@@ -469,6 +460,7 @@ function furnitureCraft(T,{mat,rbox,weave}){
     const finish=new T.BufferGeometry();
     for(const [name,data] of [['position',points],['normal',normals],['color',shades]])finish.setAttribute(name,new T.Float32BufferAttribute(data,3));
     finish.setIndex(indices);
+    finish.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     const mesh=new T.Mesh(finish,metal);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);
   }
   return details;

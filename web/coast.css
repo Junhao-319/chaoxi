@@ -5,7 +5,7 @@
 :root[data-light=sunset]{--paper:#282e50;--surface:#414564;--accent:#ffdcac;--haze:#51354cc9;--wash-top:#2f304ee8}
 :root[data-light=night]{--paper:#101e37;--surface:#213355;--accent:#b9caff;--haze:#0d2039c7;--wash-top:#152548e3}
 #app{font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif}
-#app #topbar,body.chat-mode #app :is(#mhead,#ccard,.cquick,.chatbar){background:var(--paper);color:var(--text);border-color:var(--edge)}
+#app #topbar,body.chat-mode #app :is(#mhead,#ccard,.chatbar){background:var(--paper);color:var(--text);border-color:var(--edge)}
 #app #topbar{box-shadow:0 4px 24px #09265d0d}
 #app #topbar :is(.app-brand strong,.nav-item,.tide-clock,.sound-toggle,.netstat){color:var(--muted)}
 #app #topbar .app-brand strong,#app #topbar #nav .nav-item.on,#app #topbar #nav .nav-item:hover{color:var(--accent)}
@@ -36,7 +36,6 @@ body.chat-mode #app #cbox{background:linear-gradient(168deg,var(--wash-top) 9%,v
 body.chat-mode #app #cin::placeholder{color:var(--muted)}
 body.chat-mode #app #cin:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--edge)}
 body.chat-mode #app .chatbar{border:0;padding-block:10px 14px}
-body.chat-mode #app .cquick{padding-block:10px 2px}
 body.chat-mode #app .chatbox .msg.her{background:var(--paper);color:var(--text);border-color:var(--edge)}
 body.chat-mode #app .chatbox .msg.me{background:var(--accent);color:var(--accent-ink);border:0}
 body.chat-mode #app .chatbox .msg.me a{color:inherit;text-decoration:underline}
@@ -110,7 +109,6 @@ body.chat-mode #app .chatbox .cday{margin-inline:auto}
 body.chat-mode #app #cbox .chat-intro button .coast-icon{color:var(--accent-ink)}
 body.chat-mode #app #cin{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
 #app #topbar .tide-clock:hover{color:var(--accent)}
-body.chat-mode #app .chatwrap .cquick .voice-ask[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 :root[data-air=rain] #app #cbox,:root[data-air=cloud] #app #cbox{background-image:linear-gradient(160deg,var(--wash-top),var(--haze)),linear-gradient(#566d9055,#345c7680),var(--coast)}
 :root[data-air=snow] #app #cbox{background-image:linear-gradient(160deg,var(--wash-top),var(--haze)),linear-gradient(#c9ecff80,#c4edff55),var(--coast)}
 .sky-sheet .sky-window{height:158px;position:relative;isolation:isolate;overflow:hidden;border-radius:19px;display:flex;flex-direction:column;justify-content:end;padding:20px;box-sizing:border-box;color:white}

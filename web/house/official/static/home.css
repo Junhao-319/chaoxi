@@ -32,7 +32,7 @@ body.fp #actbar{display:none}
 #app .card{border-radius:18px;padding:15px}
 #app #house{filter:brightness(1.27) saturate(1.14)}
 #app .stage{border-radius:22px;background:radial-gradient(ellipse at center,#284967,#111e34)}
-#app .to3d{background:#295b91;color:#effaff;border-radius:99px;padding:6px 10px}
+#app .to3d{background:linear-gradient(135deg,#fff6df,#eed292 50%,#d7ad5c);color:#2b1e10;font-weight:700;border:1px solid #fff8e6dd;border-radius:99px;padding:6px 14px;box-shadow:0 4px 14px #e6c37344}
 @media(max-width:600px){
  .hud.top-left{left:8px;top:8px;padding:10px 10px 10px 49px;border-radius:15px;max-width:calc(100vw - 102px)}
  .hud.top-left:before{left:10px;width:30px;height:30px}
@@ -160,3 +160,52 @@ body #actbar,body .hud.top-left,body .hud.top-right,body .fpbar{
 body.fp #walk-stick{display:block}
 @media(pointer:fine) and (min-width:820px){#walk-stick{opacity:.45;scale:.78;transform-origin:left bottom}#walk-stick:hover,#walk-stick:active{opacity:1}}
 @media(max-width:680px){#walk-stick{left:12px;bottom:calc(128px + env(safe-area-inset-bottom))}}
+
+/* Keep the camera view quiet. Reserve warm ink for the active action. */
+body #actbar,body .hud.top-left,body .hud.top-right,body .fpbar,body #chores,body #bubble{
+ background:#10232eed!important;border:1px solid #d1e3de24!important;border-radius:5px!important;
+ box-shadow:0 3px 12px #07101d26!important;backdrop-filter:none!important;animation:none!important
+}
+body #actbar,body #chores{gap:4px;padding:5px 9px}
+body .hud.top-right .clock{color:#ecd9ae!important;text-shadow:none}
+body #actbar button,body .fpbar button,body #chores button,body .viewbtn,body #curtains{
+ color:#eef1ea!important;background:#10232e!important;border:0!important;box-shadow:none!important;
+ border-radius:3px!important;transition:background-color .12s,color .12s;min-height:34px
+}
+body #actbar button:is(:hover,.on,[aria-pressed=true]),body .fpbar button:is(:hover,.on),
+body #chores button:hover,body #curtains:is(:hover,[aria-pressed=true]),body .viewbtn:hover{
+ color:#ffe1ad!important;background:#263c46!important
+}
+body #actbar button#visit,body #invite:not([hidden]){
+ color:#202f32!important;background:#e6d1a5!important;border:0!important;border-radius:3px!important;
+ box-shadow:none!important;animation:none!important
+}
+body #garden-tools button{
+ background:#f1e9d9!important;color:#1e343a!important;border:0!important;
+ box-shadow:0 2px 5px #12263240!important;border-radius:3px!important;padding:7px 12px!important
+}
+body #garden-tools button:is(:hover,[aria-pressed=true]){background:#f6d89d!important}
+body button:focus-visible{outline:2px solid #edcca0;outline-offset:2px}
+body :is(#actbar,.fpbar,#chores) button:enabled:active{translate:0 1px;filter:brightness(.86)}
+body.fp .hud.top-right,body.fp #curtains,body.fp .hud.top-left .card{display:none!important}
+body.fp .hud.top-left{padding:9px 14px 9px 44px;border-radius:14px!important;opacity:.84;transition:opacity .2s}
+body.fp .hud.top-left:hover{opacity:1}
+body.fp .hud.top-left:before{width:26px;height:26px;left:10px;top:9px}
+body.fp .fpbar{opacity:.82;padding:6px 9px;border-radius:16px!important;transition:opacity .2s}
+body.fp .fpbar:hover,body.fp .fpbar:focus-within{opacity:1}
+body.fp .viewbtn{top:16px;right:16px;opacity:.86}
+body.fp .viewbtn:hover{opacity:1}
+@media(pointer:fine) and (min-width:820px){#walk-stick{opacity:.35;scale:.76;transform-origin:left bottom}#walk-stick:hover,#walk-stick:active{opacity:.95}}
+/* 2D 户型图同步鎏金星海面板质感 */
+#app header,#app .card{
+ background:linear-gradient(155deg,rgba(24,38,68,.84),rgba(14,23,44,.90))!important;
+ border:1px solid rgba(236,206,138,.34)!important;
+ box-shadow:inset 0 1px 0 rgba(255,248,228,.20),0 10px 26px rgba(4,9,22,.42)!important;
+ color:#eef4fc!important
+}
+#app .stage{
+ border-radius:20px!important;
+ border:1px solid rgba(236,206,138,.30)!important;
+ box-shadow:inset 0 1px 0 rgba(255,248,228,.16),0 14px 34px rgba(4,9,22,.48)!important;
+ background:radial-gradient(ellipse at center,#244263,#101c33)!important
+}

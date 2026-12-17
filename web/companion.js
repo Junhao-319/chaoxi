@@ -10,7 +10,44 @@ window.Tide=(()=>{
   const get=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('tide:'+key))??fallback;}catch{return fallback;}};
   const put=(key,value)=>{try{localStorage.setItem('tide:'+key,JSON.stringify(value));return true;}catch{return false;}};
   const stage=()=>$('#stageFrame')?.contentWindow?.PhysioStudio?.avatar;
-  let panel,more,typingAt=0,dialog;
+  // Keep a small shared history across scene changes. When a pool runs
+  // out, reopen older choices in random order, keeping the newest out.
+  let recent=[];
+  try{
+    const saved=JSON.parse(sessionStorage.getItem('tide:recent-lines'));
+    if(Array.isArray(saved))recent=saved.slice(-18);
+  }catch{}
+  function pick(lines){
+    const pool=[...new Set(lines.filter(Boolean))];
+    if(!pool.length)return;
+    let choices=pool.filter(s=>!recent.includes(s));
+    if(!choices.length){
+      const heard=recent.filter(s=>pool.includes(s));
+      choices=heard.slice(0,Math.max(1,Math.ceil(pool.length/2)));
+    }
+    const text=choices[Math.floor(Math.random()*choices.length)];
+    recent=recent.filter(s=>s!==text).slice(-17);
+    recent.push(text);
+    try{sessionStorage.setItem('tide:recent-lines',JSON.stringify(recent));}catch{}
+    return text;
+  }
+  const touches={
+    forehead:['刘海又翘起来了。','发卡歪了没？','刚梳好的，轻点。','再往左一点。'],
+    cheek:['这边有东西？','痒，别挠。','手指怎么这么凉。','我刚咬到这边了。'],
+    shoulder:['叫我？','吓我一跳。','这边正好有点酸。','我还以为是衣带滑了。'],
+    hair:['慢点，底下有个结。','是不是勾到你了？','那一绺总是卷回来。','别拽，我自己解。'],
+    shy:['好，换我戳你。','这边不给碰了。','你还真戳上瘾了。','我躲开总行了吧。','等会儿，耳朵都热了。'],
+    stroke:['就这个力道。','我眯一会儿。','手先别拿走。','有点困了。']
+  };
+  function touchLine(zone){
+    if(!Object.hasOwn(touches,zone))return;
+    const {air,light}=document.documentElement.dataset;
+    const detail=zone==='hair'?{rain:'沾了雨，梳不开了。',snow:'头发上还有雪吗？'}[air]:
+      zone==='stroke'?{dawn:'再睡五分钟。',day:'午觉就差个枕头了。',sunset:'太阳晒得头顶暖暖的。',night:'再摸我真睡了。'}[light]:
+      zone==='cheek'&&air==='snow'?'手比我的脸还冰。':'';
+    return pick([...touches[zone],detail]);
+  }
+  let panel,more,dialog;
   function closeMenu(){
     if(!panel)return;
     more.setAttribute('aria-expanded','false');
@@ -21,6 +58,7 @@ window.Tide=(()=>{
     dialog?.close();
     const opener=document.activeElement;
     const d=dialog=make('dialog','tide-sheet');
+    d.setAttribute('aria-label',title);
     const close=make('button','sheet-x','×');
     close.setAttribute('aria-label','关闭');
     close.onclick=()=>d.close();
@@ -31,7 +69,10 @@ window.Tide=(()=>{
       const back=opener?.closest?.('#expandedNav')?more:opener;
       if(back?.isConnected&&!document.querySelector('dialog[open]'))back.focus({preventScroll:true});
     };
-    d.onclick=e=>{if(e.target===d && e.clientX<d.getBoundingClientRect().left)d.close();};
+    d.onclick=e=>{
+      const r=d.getBoundingClientRect();
+      if(e.target===d && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))d.close();
+    };
     (document.fullscreenElement || document.body).append(d);
     d.showModal();
     return d;
@@ -66,12 +107,14 @@ window.Tide=(()=>{
         const item=items.find(x=>x.key===k);
         const b=make('button','',item?.name || k);
         if(item)b.dataset.k=k;
+        else if(k==='设置')b.dataset.k='settings';
         const ns='http://www.w3.org/2000/svg',symbol=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
         symbol.setAttribute('viewBox','0 0 24 24');symbol.setAttribute('aria-hidden','true');
         path.setAttribute('d',icons[k]||icons.about);symbol.append(path);b.prepend(symbol);
         b.onclick=()=>{
           closeMenu();
           if(item)location.hash='#/'+item.key;
+          else if(k==='设置')location.hash='#/settings';
           else if(k==='天气与光线')weather();
           else if(k==='提醒与陪伴')window.tidePreferences();
           else if(k==='海边回忆')journal();
@@ -82,10 +125,9 @@ window.Tide=(()=>{
       }
       panel.append(area);
     };
-    group('日常',['overview','timeline','wardrobe','qzone']);
-    group('回忆',['diary','album','日常小事','海边相册','海边回忆']);
-    group('状态',['physio','life','console']);
-    group('偏好',['天气与光线','提醒与陪伴','about']);
+    group('角色生活',['overview','wardrobe','physio','life','qzone']);
+    group('情感回忆',['timeline','diary','album','日常小事','海边相册','海边回忆']);
+    group('系统服务',['设置','天气与光线','提醒与陪伴','console','about']);
     nav.append(panel);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const ribbon=make('div','tide-ribbon');ribbon.setAttribute('aria-hidden','true');
@@ -180,12 +222,12 @@ window.Tide=(()=>{
     function position(){
       const rect=more.getBoundingClientRect();
       panel.style.top=($('#topbar').getBoundingClientRect().bottom+6)+'px';
-      panel.style.right=Math.max(10,Math.min(innerWidth-440,innerWidth-rect.right-30))+'px';
+      panel.style.right=Math.max(10,Math.min(innerWidth-panel.offsetWidth-12,innerWidth-rect.right-30))+'px';
     }
     more.onclick=()=>{
       if(!panel.hidden)return closeMenu();
-      position();
       panel.hidden=false;
+      position();
       more.setAttribute('aria-expanded','true');
       panel.querySelector('button').focus({preventScroll:true});
     };
@@ -218,6 +260,7 @@ window.Tide=(()=>{
     const target=$('#stageFrame')?.contentDocument?.documentElement;
     for(const root of [document.documentElement,target,$('.house-frame')?.contentDocument?.documentElement]){
       if(!root)continue;
+      if(root.dataset.manualLight!==sky.light)root.dataset.manualLight=sky.light;
       if(root.dataset.light!==light)root.dataset.light=light;
       if(root.dataset.air!==air)root.dataset.air=air;
       if(root.dataset.season!==season)root.dataset.season=season;
@@ -252,12 +295,13 @@ window.Tide=(()=>{
   function weather(){
     const d=openDialog('天气与光线');
     d.classList.add('sky-sheet');
-    const hero=make('div','sky-window'), live=make('strong',''),sub=make('span','');
-    hero.append(make('div','sky-back'),make('div','weather-layer'),sub,live);
+    const hero=make('div','sky-window'), live=make('strong',''),sub=make('span',''),modeTag=make('i','tu-sky-mode');
+    hero.append(make('div','sky-back'),make('div','weather-layer'),modeTag,sub,live);
     d.append(hero);
     function refresh(){
       const {air,light,season}=document.documentElement.dataset;
       const synced=city&&Date.now()-city.updated<7200000;
+      modeTag.textContent=synced?'城市实况同步':'手动环境设定';
       sub.textContent=(synced?city.name:season+'日海岸')+'  ·  '+labels[light];
       live.textContent=(synced?city.temp+'°  ':'')+labels[air];
     }
@@ -318,12 +362,21 @@ window.Tide=(()=>{
   const history=get('moments',[]);
   const memories=Array.isArray(history)?history.filter(x=>Number.isFinite(x?.at)):[];
   let current=null;
-  const names={shell:'捡贝壳',skip:'打水漂',photo:'拍合照',wave:'追浪花',wish:'看流星许愿',quiet:'静静看海',sand:'沙滩画画'};
+  const names={passage:'两个人的灯塔',shell:'捡贝壳',skip:'打水漂',photo:'拍合照',wave:'追浪花',wish:'看流星许愿',quiet:'静静看海',sand:'沙滩画画'};
   function remember(kind,details={}){
-    current={kind,at:Date.now(),...details};
-    memories.unshift(current);
-    memories.splice(365);
-    put('moments',memories);
+    if(details.tripId){
+      const latest=get('moments',memories);
+      if(Array.isArray(latest))memories.splice(0,memories.length,...latest.filter(x=>Number.isFinite(x?.at)).slice(0,365));
+      if(memories.some(m=>m.tripId===details.tripId))return true;
+    }
+    const entry={kind,at:Date.now(),...details};
+    const updated=[entry,...memories.slice(0,364)];
+    const saved=put('moments',updated);
+    if(!saved&&kind==='passage')return false;
+    current=entry;
+    memories.splice(0,memories.length,...updated);
+    window.StageCues?.note(kind,details);
+    return true;
   }
   const everyday={
     petal:['接住了一片花瓣',/接住.*花瓣|花瓣书签/],bloom:['花圃里的花开了',/开花|花开/],
@@ -342,18 +395,20 @@ window.Tide=(()=>{
   }
   function daybook(){
     const d=openDialog('日常小事');
+    d.classList.add('tu-daybook');
     d.append(make('p','sheet-note','存在这台设备上。聊天聊到时，只带上相关的一件小事和时间。'));
-    if(!notes.length)d.append(make('p','sheet-note','一起去花园走走吧。'));
+    const empty=make('p','sheet-note','还没有记下小事。');
+    if(!notes.length)d.append(empty);
     for(const n of notes){
       const row=make('div','bay-entry'),forget=make('button','','移除');
-      forget.onclick=()=>{notes.splice(notes.indexOf(n),1);put('days',notes);row.remove();};
+      forget.onclick=()=>{notes.splice(notes.indexOf(n),1);put('days',notes);row.remove();if(!notes.length)d.append(empty);};
       row.append(make('time','',new Date(n.at).toLocaleDateString()),make('b','',everyday[n.id][0]),forget);d.append(row);
     }
   }
   function recall(text){
     if(/别提|不想聊|别再|不要提|忘了这事|别记|换个话题/.test(text))return;
     const here=document.body.classList.contains('sea-mode'),now=Date.now();
-    const kind=/贝壳|海螺|云母贝|海蓝贝|日光贝|紫蝶贝|薄荷贝/.test(text)?'shell':/水漂|几跳/.test(text)?'skip':/合照|海边拍/.test(text)?'photo':/沙画|沙上|沙滩/.test(text)?'sand':/流星|许愿|愿望/.test(text)?'wish':/躲浪|追浪|浪花/.test(text)?'wave':/安静看海|静静看海/.test(text)?'quiet':null;
+    const kind=/夜航|两个人的灯塔|灯号|送信返航/.test(text)?'passage':/贝壳|海螺|云母贝|海蓝贝|日光贝|紫蝶贝|薄荷贝/.test(text)?'shell':/水漂|几跳/.test(text)?'skip':/合照|海边拍/.test(text)?'photo':/沙画|沙上|沙滩/.test(text)?'sand':/流星|许愿|愿望/.test(text)?'wish':/躲浪|追浪|浪花/.test(text)?'wave':/安静看海|静静看海/.test(text)?'quiet':null;
     const explicit=kind || /看海|灯塔湾|海边/.test(text);
     let item;
     if(explicit){
@@ -381,18 +436,32 @@ window.Tide=(()=>{
     }
     if(!item)return here?{kind:'sea',here}:undefined;
     const {kind:k,at,mine,hers,gift,picked,kept,safe,light,herWish}=item;
-    return {kind:k,at,mine,hers,gift,picked,kept,safe,light,herWish,here:here&&item===current};
+    return {kind:k,at,signal:item.signal,route:item.route,turns:item.turns,mine,hers,gift,picked,kept,safe,light,herWish,here:here&&item===current};
   }
   function journal(){
     const d=openDialog('我们的灯塔湾');
-    d.append(make('p','sheet-note','只记下一起做过的事。聊天提及时，小鱼丸能想起那天的细节。'));
+    d.classList.add('tu-seaside-journal');
+    d.append(make('p','sheet-note','按时间倒序，记着一起在海边做过的事。'));
     if(!memories.length)d.append(make('p','sheet-note','还没有海边回忆。'));
     for(const m of memories){
       const row=make('div','bay-entry');
-      const detail=m.kind==='skip'?'你 '+m.mine+' 跳 · 她 '+m.hers+' 跳':
+      const detail=m.kind==='passage'?m.turns+' 拍 · '+m.signal+'　'+m.route:m.kind==='skip'?'你 '+m.mine+' 跳 · 她 '+m.hers+' 跳':
         m.gift?'小鱼丸送你一枚'+m.gift:m.picked?'你挑了'+m.picked+'，她留了'+m.kept:
         m.kind==='wave' && typeof m.safe==='boolean'?(m.safe?'一起躲过去了':'浪花追上了你们'):'';
-      row.append(make('time','',new Date(m.at).toLocaleDateString()),make('b','',names[m.kind]||'看海'),make('span','',detail));
+      row.append(make('time','',new Date(m.at).toLocaleDateString()),make('b','',m.kind==='passage'&&m.title?m.title:names[m.kind]||'看海'),make('span','',detail));
+      if(m.kind==='passage'){
+        row.classList.add('passage-card');
+        const replay=make('button','','回看航线');
+        const log=make('output');
+        const points=m.route.split(' → ');
+        let step=0;
+        replay.onclick=()=>{
+          log.textContent=(step?'第 '+step+' 拍':'出港')+' · '+points[step];
+          step=(step+1)%points.length;
+          replay.textContent=step?'下一拍':'重新回看';
+        };
+        row.append(replay,log);
+      }
       d.append(row);
     }
   }
@@ -413,35 +482,49 @@ window.Tide=(()=>{
     return true;
   }
   async function album(){
-    const d=openDialog('海边相册'),urls=[];
-    const status=make('p','sheet-note','照片只保存在这台设备上，点照片可另存。');
+    const d=openDialog('海边相册'),photos=[];
+    d.classList.add('tu-seaside-album');
+    const status=make('p','sheet-note','正在翻开相册…');
     const grid=make('div','shore-photos');
     d.append(status,grid);
-    d.addEventListener('close',()=>urls.forEach(url=>URL.revokeObjectURL(url)));
+    let viewer;
+    d.addEventListener('close',()=>{
+      viewer?.close();
+      photos.forEach(photo=>URL.revokeObjectURL(photo.src));
+    },{once:true});
     try{
       const db=await gallery();
       const req=db.transaction('shore').objectStore('shore').openCursor(null,'prev');
+      req.onerror=()=>{db.close();status.textContent='照片读取失败。';};
       req.onsuccess=()=>{
         const cursor=req.result;
         if(!cursor || !d.open){
-          if(!grid.children.length)status.textContent='还没有合照。到「陪伴」里和小鱼丸拍一张吧。';
+          status.textContent=photos.length ? photos.length+' 张合照 · 仅保存在这台设备上' : '还没有在灯塔湾拍过合照。';
           db.close();return;
         }
         const {at,blob}=cursor.value;
-        const url=URL.createObjectURL(blob);urls.push(url);
-        const link=make('a'), img=make('img');
-        img.loading=grid.childElementCount?'lazy':'eager';img.src=url;img.alt='灯塔湾合照';link.href=url;link.download='灯塔湾-'+at+'.jpg';
-        link.append(img,new Date(at).toLocaleString());grid.append(link);
+        const src=URL.createObjectURL(blob),date=new Date(at);
+        const day=date.toLocaleDateString('sv-SE').replaceAll('-',' / ');
+        const hm=date.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+        const caption=day+'  '+hm,download='灯塔湾-'+at+'.jpg';
+        const index=photos.push({src,caption,download})-1;
+        const print=make('figure','shore-print'),preview=make('button','shore-preview');
+        const img=make('img'),link=make('a','','另存'),cap=make('figcaption');
+        img.loading=index>1?'lazy':'eager';img.decoding='async';img.src=src;img.alt='灯塔湾合照';
+        link.href=src;link.download=download;
+        link.setAttribute('aria-label','另存 '+caption+' 的合照');
+        preview.setAttribute('aria-label','查看 '+caption+' 的合照');
+        preview.onclick=()=>{viewer=lightbox(null,null,photos,index);};
+        preview.append(img);
+        const time=make('time','',day);
+        time.append(make('span','',hm));
+        cap.append(time,link);
+        print.append(preview,cap);grid.append(print);
         cursor.continue();
       };
     }catch{status.textContent='这台设备暂时无法打开本地相册。';}
   }
-  function typing(value){
-    if(value && performance.now()-typingAt>1000){
-      typingAt=performance.now();sendStageCommand({kind:'attention',phase:'typing'});
-    }
-  }
-  return {menu,closeMenu,syncSky,landscape,weather,openDialog,typing,stage,remember,rememberDay,recall,journal,album,savePhoto,
+  return {pick,touchLine,resetSky(){revision++;city=null;sky={light:"auto",weather:"clear"};syncSky();},menu,closeMenu,syncSky,landscape,weather,openDialog,stage,remember,rememberDay,recall,journal,album,savePhoto,
     leave(){current=null;dialog?.close();this.voice?.leave();}};
 })();
 

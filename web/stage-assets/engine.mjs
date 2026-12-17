@@ -356,11 +356,21 @@ export function pose(s,time=0,look={x:0,y:0},actionTime=Date.now()){
 // Critically damped springs preserve velocity when a target is interrupted.
 export class Springs{
  constructor(){this.values={};this.velocity={};}
- step(target,dt){
-  dt=clamp(dt,0,.05);
+ step(target,dt,bounce=0){
+  dt=clamp(dt,0,.08);
   for(const [key,goal] of Object.entries(target)){
    if(!(key in this.values)){this.values[key]=goal;this.velocity[key]=0;continue;}
-   const omega=key.includes('EyeBall')?16:key.includes('Eye')?15:key.includes('Arm')||key.includes('Elbow')?7:9;
+   if(bounce>0&&/^Param(Body)?Angle[XYZ]$/.test(key)){
+    // Closed-form damped oscillator, in seconds. Only pose channels overshoot.
+    const body=key.startsWith('ParamBody'),w=body?12:20;
+    const a=w*clamp(.8-.26*bounce+(body?.04:0),.4,.9);
+    const b=Math.sqrt(w*w-a*a),s=Math.sin(b*dt)/b,c=Math.cos(b*dt),e=Math.exp(-a*dt);
+    const x=this.values[key]-goal,v=this.velocity[key];
+    this.values[key]=goal+e*(x*c+(v+a*x)*s);
+    this.velocity[key]=e*(v*c-(w*w*x+a*v)*s);
+    continue;
+   }
+   const omega=key.includes('EyeBall')?44:key.includes('Eye')?15:key.includes('Arm')||key.includes('Elbow')?7:9;
    const x=this.values[key]-goal,v=this.velocity[key],e=Math.exp(-omega*dt),j=v+omega*x;
    this.values[key]=goal+(x+j*dt)*e;this.velocity[key]=(v-omega*j*dt)*e;
   }return this.values;

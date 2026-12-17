@@ -1,15 +1,34 @@
 'use strict';
+// One response curve for both PCM and media elements. Preserve differences
+// between stressed syllables instead of clipping the louder ones to full open.
+Tide.speechMeter=function(scope){
+  scope.fftSize=512;
+  const samples=new Float32Array(scope.fftSize);
+  let volume=0,last=0;
+  return ()=>{
+    scope.getFloatTimeDomainData(samples);
+    let sum=0;
+    for(const v of samples)sum+=v*v;
+    const rms=Math.max(0,Math.sqrt(sum/samples.length)-.007);
+    const target=.9*Math.tanh(8*rms);
+    const now=performance.now(),dt=last?Math.max(1,now-last):16;
+    last=now;
+    volume+=(target-volume)*(1-Math.exp(-dt/(target>volume?14:35)));
+    return volume;
+  };
+};
 // One AudioContext timeline per reply. PCM buffers share a clock, without
 // a player restart per network packet. An abort stops even scheduled buffers.
 Tide.playPCM=async function(ctx,res,run,rate,level){
   const hz=Number(res.headers.get('X-Tide-PCM'));
   if(!Number.isInteger(hz)||hz<8000||hz>96000)throw Error('Invalid sample rate');
   const reader=res.body.getReader(),nodes=new Set(),scope=ctx.createAnalyser();
-  scope.fftSize=512;
-  const samples=new Float32Array(scope.fftSize);
-  scope.connect(ctx.destination);
+  const measure=Tide.speechMeter(scope);
+  const gain=ctx.createGain();
+  const detach=window.tideMix.attach('tts',gain);
+  scope.connect(gain).connect(ctx.destination);
   const signal=run.abort.signal;
-  let cursor=0,frame=0,carry=null,volume=0,total=0,resolveEnd,finished=false;
+  let cursor=0,frame=0,carry=null,total=0,resolveEnd,finished=false;
   const end=new Promise(resolve=>resolveEnd=resolve);
   function release(){
     if(finished && !nodes.size)resolveEnd();
@@ -20,12 +39,7 @@ Tide.playPCM=async function(ctx,res,run,rate,level){
   }
   signal.addEventListener('abort',stop,{once:true});
   function tick(){
-    scope.getFloatTimeDomainData(samples);
-    let sum=0;
-    for(const v of samples)sum+=v*v;
-    const amp=Math.min(.98,Math.max(0,Math.sqrt(sum/samples.length)-.007)*7.8);
-    volume+=(amp-volume)*(amp>volume?.72:.4);
-    level(volume,Math.max(0,1-(cursor-ctx.currentTime)*hz*rate/total));
+    level(measure(),Math.max(0,1-(cursor-ctx.currentTime)*hz*rate/total));
     frame=requestAnimationFrame(tick);
   }
   function append(bytes){
@@ -60,7 +74,7 @@ Tide.playPCM=async function(ctx,res,run,rate,level){
     finished=true;release();await end;
   }finally{
     signal.removeEventListener('abort',stop);
-    cancelAnimationFrame(frame);stop();scope.disconnect();
+    cancelAnimationFrame(frame);stop();scope.disconnect();detach();gain.disconnect();
     level(null,1);
   }
 };

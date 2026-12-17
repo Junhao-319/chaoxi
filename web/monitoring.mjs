@@ -348,7 +348,7 @@ function activityPanel(entries) {
   const kinds={memory:'记忆',mood:'情绪',action:'活动'};
   entries.forEach(event=>{
     const row=el('div','mon-event');
-    row.append(el('time','',event.when || clock(event.t)),status(kinds[event.kind] || '动态'),el('span','',event.text || '—'));
+    row.append(el('time','',event.when || clock(event.t)),status(kinds[event.kind] || '动态'),el('span','',TideUI.redact(event.text || '—')));
     list.append(row);
   });
   card.append(list);
@@ -434,7 +434,7 @@ export async function renderConsoleMonitor(root,load,notify) {
     const row=el('div','mon-service');
     const name=el('div','mon-service-name');
     name.append(el('b','',service.label || service.name || '服务'));
-    if(!service.ok&&service.error) name.append(el('small','mon-meta',service.error));
+    if(!service.ok&&service.error) name.append(el('small','mon-meta',TideUI.redact(service.error)));
     row.append(name,status(service.ok?'在线':'异常',service.ok?'good':'warn'),
       el('span','mon-service-value',service.ok&&finite(service.ms)?display(service.ms)+' ms':'—'));
     table.append(row);

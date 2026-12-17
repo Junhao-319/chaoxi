@@ -1,38 +1,62 @@
 /* Coordinates are metres in the floor plan. Door coordinates mark the first jamb. */
 'use strict';
+/* Model origins in local garden metres. The plan scales X/Z once, including clearances. */
+window.courtyardProps=[
+ {key:'garden_bench',x:2.04,z:-4.98,h:.92,yaw:0,w:1.08,d:.46},
+ {key:'fire_pit',x:3.86,z:-4.62,h:.42,yaw:0,w:1.14,d:1.14},
+ {key:'outdoor_set',x:10.33,z:-3.85,h:.90,yaw:Math.PI/2,w:1.61,d:.70},
+ {key:'picnic_table',x:15.95,z:-2.22,h:.82,yaw:.15,w:1.88,d:2.34},
+ {key:'planter_box',x:3.52,z:-.82,h:.48,yaw:0,w:1.06,d:.55},
+ {key:'lantern',x:.82,z:-4.97,h:.44,yaw:.2,w:.20,d:.20},
+ {key:'cat_statue',x:7.18,z:-.9,h:.42,yaw:-.35,w:.21,d:.33}
+];
+
+// Local metres. Render batches have no role in movement or pathfinding.
+window.gardenBed={key:'raised_bed',x:12.8,z:-3.35,w:1.80,d:1.02};
+window.gardenTrees=[[2.4,-3.5,.92,true],[18,-4,1.29,false]];
+window.gardenPosts=[[1.2,-2.45],[4.2,-1.35],[7.3,-1.45],[10.4,-2.35],[13.2,-1.55]];
+// Stucco inner faces. The path ends on the first slab beyond the gate.
+window.gardenBounds=[-4.66,-6.26,24.32,6.26];
+window.gardenGate=[4.61,6.59,-6.9];
+function inGarden(x,z,scale,margin=0){
+  const [a,b,w]=window.gardenBounds,[left,right,end]=window.gardenGate;
+  return z<=0&&x>=a*scale+margin&&x<=(a+w)*scale-margin&&
+    (z>=b*scale+margin||(x>=left*scale+margin&&x<=right*scale-margin&&z>=end*scale+margin));
+}
+window.gardenSolids=[
+  ...window.courtyardProps,window.gardenBed,
+  ...window.gardenTrees.map(([x,z,s])=>({x:x+.06*s,z,w:.49*s,d:.42*s})),
+  ...window.gardenPosts.map(([x,z])=>({x,z,w:.24,d:.24})),
+  {x:-2.8,z:-4.1,w:1.44,d:1.44},
+  {x:-.4,z:-3.21,w:1.94,d:.68},
+  ...[-1.803,1.003].map(x=>({x,z:-3.21,w:.26,d:1.14})),
+  ...[6.85,9.15].map(x=>({x,z:-3.4,w:.42,d:.42})),
+  ...[4.72,6.48].map(x=>({x,z:-2.15,w:.2,d:.2})),
+  {x:15.6,z:-4.8,w:.32,d:.32},
+  {x:15.6,z:-5.78,w:2.08,d:.12},
+  ...[14.62,16.58].map(x=>({x,z:-3.82,w:.12,d:.12}))
+];
+
 const roomGrids=new WeakMap();
 function roomRoute(plan,from,to){
-  const scale=plan.expansion||1,step=.1*scale,clearance=.32*scale;
-  const width=230,height=160;
+  const scale=plan.expansion||1,step=.1*scale;
+  const [a,,w]=window.gardenBounds;
+  const west=Math.floor(a),north=Math.floor(window.gardenGate[2]);
+  const width=Math.ceil((a+w-west)*10),height=(10-north)*10;
   const size=width*height;
-  const point=i=>[(i%width+.5)*step-4*scale,(Math.floor(i/width)+.5)*step-6*scale];
+  const point=i=>[(i%width+.5)*step+west*scale,(Math.floor(i/width)+.5)*step+north*scale];
   let grid=roomGrids.get(plan);
+  const walker=roomWalker(plan);
   if(!grid){
-    const rooms=[...plan.rooms.filter(r=>r.id!=='hall'),{rect:[-4,-6,23,6].map(v=>v*scale)}];
-    const obstacles=plan.furniture.filter(f=>f.t!=='rug'&&Array.isArray(f.r)).concat(plan.obstacles||[]);
     const open=new Uint8Array(size);
-    const doorAt=(dir,wall,v)=>plan.doors.some(d=>{
-      if(d.dir!==dir)return false;
-      const [fixed,start]=dir==='h'?[d.y,d.x]:[d.x,d.y];
-      return Math.abs(fixed-wall)<.001&&v>start+clearance&&v<start+d.w-clearance;
-    });
-    for(let i=0;i<size;i++){
-      const [x,z]=point(i);
-      const room=rooms.find(({rect:[a,b,w,h]})=>x>=a&&z>=b&&x<a+w&&z<b+h);
-      if(!room)continue;
-      const [a,b,w,h]=room.rect;
-      if((x-a<clearance&&!doorAt('v',a,z))||(a+w-x<clearance&&!doorAt('v',a+w,z))||
-        (z-b<clearance&&!doorAt('h',b,x))||(b+h-z<clearance&&!doorAt('h',b+h,x)))continue;
-      if(obstacles.some(({r:[u,v,w,h]})=>x>u-clearance&&x<u+w+clearance&&z>v-clearance&&z<v+h+clearance))continue;
-      open[i]=1;
-    }
+    for(let i=0;i<size;i++)if(walker.at(...point(i)))open[i]=1;
     grid=open;roomGrids.set(plan,grid);
   }
   function near([x,z]){
     let best=-1,distance=.75**2;
     for(let i=0;i<size;i++){
       if(!grid[i])continue;
-      const dx=(i%width+.5)*step-4*scale-x,dz=(Math.floor(i/width)+.5)*step-6*scale-z;
+      const dx=(i%width+.5)*step+west*scale-x,dz=(Math.floor(i/width)+.5)*step+north*scale-z;
       const d=dx*dx+dz*dz;
       if(d<distance){best=i;distance=d;}
     }
@@ -68,9 +92,7 @@ function roomRoute(plan,from,to){
     const n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/(step*.24));
     for(let k=0;k<=n;k++){
       const f=n?k/n:0;
-      const x=Math.floor((a[0]+(b[0]-a[0])*f+4*scale)/step);
-      const z=Math.floor((a[1]+(b[1]-a[1])*f+6*scale)/step);
-      if(!grid[z*width+x])return false;
+      if(!walker.at(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f))return false;
     }
     return true;
   }
@@ -134,10 +156,11 @@ function roomFacing(h,t,projectX,previous){
 // Continuous eye-level movement. A step is shorter than the collision margin
 // even after a slow frame. The entry opens into the navigable garden strip.
 function roomWalker(plan){
-  const margin=.225,scale=plan.expansion||1;
-  const zones=plan.rooms.filter(r=>r.id!=='hall').concat({id:'garden',name:'花园',rect:[-2.8*scale,-5*scale,18*scale,5*scale]});
+  const scale=plan.expansion||1,margin=.2*scale;
+  const zones=plan.rooms.filter(r=>r.id!=='hall').concat({id:'garden',name:'花园',rect:window.gardenBounds.map(v=>v*scale)});
   const solids=plan.furniture.filter(o=>o.t!=='rug'&&Array.isArray(o.r)).concat(plan.obstacles||[]);
   const inside=(room,x,z)=>{
+    if(room.id==='garden')return inGarden(x,z,scale,margin);
     const [a,b,w,d]=room.rect;
     return x>=a&&z>=b&&x<=a+w&&z<=b+d;
   };
@@ -150,7 +173,7 @@ function roomWalker(plan){
     if(!room)return null;
     const [a,b,w,d]=room.rect;
     if((x<a+margin&&!door('v',a,z))||(x>a+w-margin&&!door('v',a+w,z))||
-       (z<b+margin&&!door('h',b,x))||(z>b+d-margin&&!door('h',b+d,x)))return null;
+       (room.id!=='garden'&&z<b+margin&&!door('h',b,x))||(z>b+d-margin&&!door('h',b+d,x)))return null;
     if(solids.some(({r:[u,v,width,depth]})=>{
       const dx=Math.max(u-x,0,x-u-width),dz=Math.max(v-z,0,z-v-depth);
       return dx*dx+dz*dz<margin*margin;
@@ -166,5 +189,19 @@ function roomWalker(plan){
     }
     return at(pos.x,pos.z);
   }
-  return {at,step};
+  // Follow cameras can start inside a bed or chair while the actor is seated.
+  // Keep the camera in the same room, independently of the actor's coordinates.
+  function viewpoint(x,z){
+    if(at(x,z))return [x,z];
+    const zone=zones.find(r=>inside(r,x,z));
+    if(!zone)return null;
+    const [a,b,w,d]=zone.rect;
+    let best=null,dist=Infinity;
+    for(let u=a+margin;u<a+w;u+=.1)for(let v=b+margin;v<b+d;v+=.1){
+      const delta=(u-x)**2+(v-z)**2;
+      if(delta<dist&&at(u,v)===zone){best=[u,v];dist=delta;}
+    }
+    return best;
+  }
+  return {at,step,viewpoint};
 }

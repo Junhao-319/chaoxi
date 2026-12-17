@@ -1,0 +1,106 @@
+body[data-scene] #app #topbar,body:not(.chat-mode) #app #mhead{
+ background:var(--ui-bar)!important;backdrop-filter:none!important;
+ box-shadow:none!important;border-bottom:1px solid #cbdadb24!important
+}
+body[data-scene] #app #topbar::after,#app #main #csend::after{content:none!important;animation:none!important}
+body[data-scene] #app .tu-range::-webkit-slider-thumb{background:var(--ui-action)!important;box-shadow:none!important;border:0!important}
+/* Preserve the painted shoreline. Only extend the value range under text. */
+#app .sea-scene .sea-poster{object-position:15.7% 50%!important}
+#app .sea-scene .sea-hint{display:none}
+#app .sea-scene:not(.tu-immersive) .shore:not(:has(.shore-talk[hidden])):before{
+ content:"";position:absolute;inset:0;pointer-events:none;
+ background:radial-gradient(ellipse 74% 57% at 4% 101%,#031020fa 5%,#051427dc 48%,transparent 96%),
+ linear-gradient(#07162894,transparent 24%);
+}
+#app #main .sea-scene :is(.shore-talk,.sea-controls,.bsh-top,.bsh-tip,.shore-title){
+ background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important;
+ animation:none!important;overflow:visible;color:#fffaf0;text-shadow:0 1px 4px #021023;
+}
+#app #main .sea-scene :is(.shore-talk,.sea-controls,.shore-play,.shore-title)::before,
+#app #main .sea-scene :is(.shore-talk,.sea-controls,.shore-play,.shore-title)::after{display:none!important}
+#app #main .sea-scene .shore-talk{padding:0;left:4%;bottom:5%;width:min(470px,50vw)}
+#app #main .shore .shore-who{font:600 17px/1.6 var(--tu-serif);color:#f4d7a6;letter-spacing:.1em}
+#app #main .shore .shore-line{font:400 clamp(16px,1.45vw,22px)/1.75 var(--tu-serif);color:white;min-height:3.5em;margin:4px 0}
+#app #main .shore .shore-tools{gap:16px;flex-wrap:wrap}
+#app #main .shore .shore-talk form{background:none;animation:none;border-bottom:1px solid #cfe5ef70}
+#app #main .shore .shore-talk form:focus-within{border-color:#f3d896}
+#app #main .sea-scene .sea-controls{display:flex;top:24px;bottom:auto;left:auto;right:3%;gap:12px;padding:0;align-items:center}
+#app #main .sea-scene .bay-settings:not([hidden]){position:absolute;right:0;top:100%;width:232px;padding:12px 16px;display:grid;background:#0c2033f7;box-shadow:none}
+#app #main .sea-scene .bay-settings .sea-volume{display:flex;justify-content:space-between;padding:8px 0}
+#app #main .sea-scene .bay-settings button{text-align:left;border-bottom:1px solid #bcddee21!important}
+#app #main .shore-title{left:4%;top:4%;padding:0;display:flex;align-items:center;gap:16px}
+#app #main .shore-title strong{font-size:clamp(22px,2vw,32px);border:0;padding:0}
+#app #main .shore-title small{display:block!important;margin:0;font-size:14px}
+#app #main .shore-title small:after{content:" ﹀";font-size:11px}
+#app .bay-routes{position:absolute;top:calc(4% + 46px);left:4%;display:flex;gap:24px;pointer-events:auto;align-items:center}
+#app #main .sea-scene :is(.bay-weather,.bay-routes button,.sea-controls button,.shore-tools button,.bsh-top button,.shore-show){
+ pointer-events:auto;cursor:pointer;color:#f4f6f6!important;background:none!important;box-shadow:none!important;
+ text-shadow:0 1px 4px #021020;border:none!important;border-radius:0!important;min-height:36px;min-width:0;
+ padding:4px 4px!important;font:500 15px/1.5 var(--tu-body);animation:none!important;
+ transition:color .18s,translate .18s;transform:none!important
+}
+#app #main .bay-routes button{display:inline-flex;align-items:center;gap:8px;font:600 17px/1.55 var(--tu-serif)!important}
+#app #main .bay-routes .bay-signal:before{content:"";width:17px;height:19px;background:currentColor;clip-path:polygon(48% 2%,86% 24%,70% 24%,70% 43%,81% 43%,81% 51%,68% 51%,81% 98%,20% 98%,31% 51%,18% 51%,18% 43%,29% 43%,29% 24%,12% 24%,48% 2%,48% 24%,40% 24%,40% 43%,61% 43%,61% 24%,48% 24%)}
+#app #main .sea-scene :is(.bay-routes,.shore-tools,.bsh-top,.sea-controls,.shore-title) button:is(:hover,:focus-visible,.active,[aria-expanded=true],[aria-pressed=true]){
+ color:#ffdda5!important;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px
+}
+#app #main .sea-scene:is(.sandbox-active,.silent-bay,.tu-immersive) :is(.bay-routes,.shore-title,.sea-controls),
+body:has(dialog.passage[open]) #app .bay-routes{display:none!important}
+#app #main .sea-scene.sandbox-active .shore-talk{visibility:hidden}
+#app #main .sea-scene.sandbox-active .shore:before{background:linear-gradient(#02132dd9,transparent 32%)}
+#app #main .bay-sandbox-hud{left:3%;right:3%;gap:0}
+#app #main .bsh-top{padding:0}
+#app #main :is(.bsh-tabs,.bsh-stats){gap:16px}
+#app #main .bsh-tip{align-self:start;text-align:left;padding:8px 0;font:16px/1.6 var(--tu-serif)}
+#app #main :is(.bsh-dust,.bsh-combo){border:none;background:none;color:#eed3a7}
+#app #main .bsh-key{align-self:start;pointer-events:auto}
+#app #main .bsh-key button{background:#0b2135;color:#f5e1ba;padding:8px 16px;border:1px solid #e6d9af55;margin-right:8px}
+#app button:enabled:active,dialog button:enabled:active{translate:0 1px;filter:brightness(.88)}
+#app button:focus-visible,dialog button:focus-visible{outline:2px solid #efd4a2;outline-offset:3px}
+#app #main .sea-scene .sea-controls{transform:none!important;z-index:7}
+#app #main .sea-scene .shore-title strong{color:#fff7e9!important}
+#app .bay-routes{z-index:4}
+#app #main .sea-scene button.bay-lantern{
+ position:absolute;z-index:3;top:var(--lamp-y,28.4%);left:15.7%;transform:translate(-50%,-35%);
+ width:54px;height:96px;pointer-events:auto;cursor:pointer;background:none;border:0;box-shadow:none
+}
+#app #main .sea-scene:is(.sandbox-active,.silent-bay,.tu-immersive) .bay-lantern,
+body:has(dialog.passage[open]) #app .bay-lantern{display:none!important}
+#app #main .shore .shore-stone{background:#dad3bf;box-shadow:none;width:10px;height:6px}
+#app #main .shore .shore-stone.pink{background:#d5a898}
+#app #main .shore .shore-meter i{animation-duration:1.44s}
+#app #main .shore .shore-tools button:disabled,#app #main .bay-routes button:disabled{opacity:.5;cursor:default}
+#app #main .shore .shore-talk .play-rack{border:0;background:#102332fa;box-shadow:none;border-radius:6px;max-height:min(42vh,360px);padding:12px 16px;gap:4px 16px;box-sizing:border-box}
+#app #main .shore .play-rack button:not(.passage-launch){border:none;background:none;border-radius:0;text-align:left;padding:8px 4px;font-size:14px;box-shadow:none}
+#app #main .shore .play-rack button:not(.passage-launch):hover{background:#c6e4db13;color:#f5d6a1}
+#app #main .shore .shore-talk.bottle-mode{padding:16px 24px;background:#f1ead8!important;color:#233737;text-shadow:none;max-height:76dvh;overflow:auto}
+#app #main .shore .shore-talk.bottle-mode :is(.shore-who,.shore-line,.shore-tools button,.sea-send,.shore-context){color:#294444!important;text-shadow:none}
+#app #main .shore .shore-talk.bottle-mode .shore-line{min-height:0;font-size:15px}
+#app #main .shore .shore-talk.bottle-mode :is(.shore-play,.shore-extra,.shore-hide){display:none}
+#app #main .shore .shore-talk.bottle-mode .shore-tools{position:absolute;right:20px;top:15px}
+#app #main .shore .bay-letter{background:repeating-linear-gradient(transparent 31px,#5d77773d 31px 32px);border:0;outline:none;width:100%;color:#192f34;font:17px/32px var(--tu-serif);height:min(28vh,192px);resize:none;padding:0}
+#app #main .shore .shore-talk.bottle-mode form{align-items:end;margin:12px 0}
+#app #main .shore .shore-talk.bottle-mode .sea-send{flex:none}
+dialog.tide-sheet.shore-table{width:min(720px,94vw);max-height:90dvh;background:#102738;border:1px solid #73898966;border-radius:12px;box-shadow:none}
+.shore-table .sheet-note{min-height:3em;color:#e9e5d5}
+.shore-table .pairs{grid-template-columns:repeat(5,1fr);gap:clamp(4px,1vw,12px)}
+.shore-table .pairs button{border:1px solid #f7ecd933;border-radius:6px;font-size:13px;min-width:0;background:#223f4c;color:#dae6e1;padding:8px 4px;transition:background .2s}
+.shore-table .pairs button[data-face=open]{background:#f5ebd6;color:#38352a}
+.shore-table .pairs button[data-pick]{background:#ceb991}
+.shore-table .pairs button[data-pick]::after{display:none}
+.shore-table .pairs svg{width:90%;margin:auto}
+.shore-table .bay-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:16px}
+.shore-table .bay-actions span{color:#eee0bf;margin-right:auto;font-size:14px}
+.shore-table .swell-course{background:linear-gradient(#07222c18,#142d3888),var(--coast) center 50% / cover;border-radius:6px;overflow:hidden}
+.shore-table .swell-course svg{display:block;width:100%}
+@media(max-width:740px){
+ #app #main .sea-scene .shore-talk{width:92%;bottom:3%}
+ #app #main .sea-scene .sea-controls{top:8px;right:4%;gap:8px}
+ #app #main .sea-scene .shore-title{top:10px;gap:8px}
+ #app #main .sea-scene .bay-routes{top:50px;gap:16px}
+ #app #main .sea-scene :is(.bay-weather small,.sea-controls button,.bsh-top button){font-size:12px}
+ #app #main .sea-scene :is(.bsh-tabs,.bsh-stats,.shore-tools){gap:8px}
+ #app #main .sea-scene .shore:before{background:linear-gradient(#03142bb8,transparent 25%,transparent 48%,#031425ed 89%)!important}
+}
+@media(prefers-reduced-motion:reduce){#app button:enabled:active,dialog button:enabled:active{translate:none}}
+

@@ -1,0 +1,508 @@
+{
+  "version": "0.4.9",
+  "installerSHA256": "BF4B4B90A76619C439D875071ED8D0917C4235FB05318A9623B19DF110AD905F",
+  "plugins": [
+    {
+      "id": "allmight",
+      "name": "万物插件（能力演示）",
+      "description": "演示全部系统级能力：读模型参数表 / 控窗口 / 注册菜单 / 注入对话 / 订阅事件",
+      "version": "1.0.0",
+      "permissions": [
+        "readState",
+        "model",
+        "window",
+        "menu",
+        "chat",
+        "setParam",
+        "playMotion",
+        "onEvent",
+        "notify"
+      ],
+      "autoStart": false
+    },
+    {
+      "id": "clock-mood",
+      "name": "按时辰换表情",
+      "description": "按当前时间段给桌宠切表情（早上开心 / 深夜累了），演示 sendEmotion + readState + config。",
+      "version": "1.0.0",
+      "permissions": [
+        "sendEmotion",
+        "readState",
+        "config"
+      ],
+      "autoStart": true
+    },
+    {
+      "id": "drink-water",
+      "name": "喝水提醒",
+      "description": "每隔一段时间弹一次系统通知，同时往聊天窗口推一句话。权限用到 notify / say / config / readState。",
+      "version": "1.0.0",
+      "permissions": [
+        "notify",
+        "say",
+        "config",
+        "readState"
+      ],
+      "autoStart": true
+    },
+    {
+      "id": "point-click",
+      "name": "指哪打哪",
+      "description": "三步闭眼：看屏幕找到目标 → 划过去瞄准 → 点下去 → 再截一张确认有没有生效。目标由视觉模型定位，坐标换算回屏幕像素。",
+      "version": "1.0.0",
+      "permissions": [
+        "screen",
+        "mouse",
+        "say",
+        "notify",
+        "config",
+        "menu",
+        "onEvent"
+      ],
+      "autoStart": false
+    },
+    {
+      "id": "screen-comment",
+      "name": "看屏幕吐槽",
+      "description": "定时截屏看你在干什么，然后主动过来找你说话。API 自己填，支持任意 OpenAI 兼容视觉端点。",
+      "version": "1.0.0",
+      "permissions": [
+        "screen",
+        "say",
+        "notify",
+        "config",
+        "menu",
+        "onEvent"
+      ],
+      "autoStart": true
+    },
+    {
+      "id": "screen-eye",
+      "name": "看屏幕 + 摸鼠标",
+      "description": "演示两个系统级能力：截取屏幕画面（screen）和控制鼠标（mouse）。右键菜单里可以让她「看一眼」或「把鼠标送到屏幕中央」。",
+      "version": "1.0.0",
+      "permissions": [
+        "screen",
+        "mouse",
+        "say",
+        "notify",
+        "config",
+        "menu",
+        "onEvent"
+      ],
+      "autoStart": true
+    },
+    {
+      "id": "wiggle",
+      "name": "发梢抖动（模组示例）",
+      "description": "演示 setParam / playMotion：每 8 秒让发梢抖一下，偶尔抬个手",
+      "version": "1.0.0",
+      "permissions": [
+        "setParam",
+        "playMotion",
+        "readState",
+        "notify"
+      ],
+      "autoStart": false
+    },
+    {
+      "id": "world-eye",
+      "name": "看世界",
+      "description": "定时用摄像头拍一张你眼前的世界，然后用自己的语气说一句。和「看屏幕吐槽」并列：一个看屏幕，一个看你身边。API 自己填，支持任意 OpenAI 兼容视觉端点。",
+      "version": "1.0.0",
+      "permissions": [
+        "camera",
+        "say",
+        "notify",
+        "config",
+        "menu",
+        "onEvent"
+      ],
+      "autoStart": true
+    }
+  ],
+  "modules": [
+    "ai.mjs",
+    "app.mjs",
+    "boot-window.mjs",
+    "bridge.mjs",
+    "camera.mjs",
+    "dsh-link.mjs",
+    "dsh-runner.mjs",
+    "face.mjs",
+    "firstrun.mjs",
+    "fps.mjs",
+    "fullscreen.mjs",
+    "llm.mjs",
+    "mcp.mjs",
+    "memory-folder.mjs",
+    "memory.mjs",
+    "menu.mjs",
+    "models.mjs",
+    "models.mjs",
+    "notes-folder.mjs",
+    "pet-mcp-server.mjs",
+    "pet.mjs",
+    "physics.mjs",
+    "plugin-host.mjs",
+    "plugins.mjs",
+    "screen.mjs",
+    "size.mjs",
+    "tts.mjs",
+    "tts.mjs",
+    "vision-api.mjs",
+    "window.mjs"
+  ],
+  "moc3": [
+    "b708e7953db9deeb5bf783643255dee1f3bf20d24786bc287e72d07e1b1052e6",
+    "b708e7953db9deeb5bf783643255dee1f3bf20d24786bc287e72d07e1b1052e6"
+  ],
+  "source": {
+    "IDLE.motion3.json": {
+      "sha256": "f0729db1dcd5792429501bbd683d90eb3155f2f7995b4907c92db6ca1a45f29e",
+      "curves": "acc1e9998b51ac9b31d14d63e467dff6c7c300e5c4b140ff7753e868cf031fef"
+    },
+    "举手切默认手.motion3.json": {
+      "sha256": "16150576534ace55b795a2f22a5571269b0f659306b853d9f6761c3e9b0d0982",
+      "curves": "86154e39dc0b8fdb0040f967624ecfa2066518746087a3f4e4164efcdf6aad30"
+    },
+    "待机.motion3.json": {
+      "sha256": "7ef14d5db1c6b0c317536ed4154bb07c4475d0223bc2e597bc49d18c98c90b40",
+      "curves": "d70891e3d57bf9043c7a1f81035e108dec2ec90edfefbdc290e188392f10d91f"
+    },
+    "情绪-害羞-1.motion3.json": {
+      "sha256": "f5a91ee37d3c76a7a91588a69dfbca7a1864059f95d46e87e67c4ffe874c5133",
+      "curves": "ad6401e2fcb9cad90ace8891c5b459d0c22efceca5879e39fd34455da75f320a"
+    },
+    "情绪-尴尬-1.motion3.json": {
+      "sha256": "d695607f7526a5e99aa0534d9287ec4e44395c25bf95edddc560c8d07fcb3459",
+      "curves": "4cdf6175653d0df62cdd93053360e8b0e81a2041eb72e0c6637893937d4bf57d"
+    },
+    "情绪-尴尬-2.motion3.json": {
+      "sha256": "6ccf8601fdee488ceddd798962dd73ca8fcb33efb24c18c1eb68969bad07ac87",
+      "curves": "0d1283bd543187da91e84da5f80bf468e441045028b099e1a8649f99ebcfc515"
+    },
+    "情绪-开心-1.motion3.json": {
+      "sha256": "640bdc5577c225b67cd31d2db328b7eee6443885e84bc3049664c717caa9ed8f",
+      "curves": "220486ecbd38d511d291f46a292740da736ac7dc4aa7be89b90e5cfd716076d2"
+    },
+    "情绪-心动-1.motion3.json": {
+      "sha256": "d92c0f41d12b9f335feef24c1a815ccb73ab10f148d8d45b6e257df6678f1679",
+      "curves": "e71d8b42f8814f05bf9a2617859d1d16ba836371958cae5b7aafda3bd9cfff9e"
+    },
+    "情绪-惊讶-1.motion3.json": {
+      "sha256": "07b53b1d06e1f284b72fd4cb53d8f8034e5e92aaeae588f2e82028569133d4bb",
+      "curves": "33c1e43c39fee01ea12aa921c48604bcf7c62c37d4511ffdd34c823d32728cf1"
+    },
+    "情绪-温柔-1.motion3.json": {
+      "sha256": "848b6cb1201a192afa54404b9e0a7cd1cf6cf8cfc290fa6a105966ba4c409acf",
+      "curves": "d652257a9c526ef4830a9d87a1c5de886f04575c56ebdedde8d6a4bbca73af0b"
+    },
+    "情绪-生气-1.motion3.json": {
+      "sha256": "918a43577547d983f11f4baeffd35f7c2c7b2723875b7668126d52f719ff379e",
+      "curves": "842814d7f2a1a6196f1775c5bbe6ded029079468b150fb9dc220d380c0507807"
+    },
+    "情绪-生气-2.motion3.json": {
+      "sha256": "1f811fa7939bee333b4beed3e98a880bfd0c6b452c9b2f21c8cb9683f4809658",
+      "curves": "f0da9f4ba39047cd0b1ad7801238e5fe5e807d18ecf7edc38422e50d4480300b"
+    },
+    "情绪-生气-3.motion3.json": {
+      "sha256": "01ffaa7d064ca19275f70d3053ba6c2f95d5cb7342624d37661e4443aa1ded71",
+      "curves": "0ba8c9fe8a690c97503db933cca0d4696e9efec03871a52a68c5aaacce01d949"
+    },
+    "情绪-调皮-1.motion3.json": {
+      "sha256": "0a5f89314dde0548e31df6c3f2af936777560721df21d640ae0c9fe9b08a3eb0",
+      "curves": "c76a9317e78b8d9359bf67d68ca351e083a41e9d2ae9aaa9eda73a9d39db77b3"
+    },
+    "情绪-难过-1.motion3.json": {
+      "sha256": "294d8b1a8116158c52daef2676a9cf08b73e7bc05e990bd8282a91ce932c353b",
+      "curves": "e58a9d379eca7888a8ceb873b2b922d89adb2540c733a117594fc2cca252f586"
+    },
+    "换装-中号.motion3.json": {
+      "sha256": "c480e966b318ce3117b885875724f88ad813060c8df213144caf93c9c0edb4b8",
+      "curves": "d1f32653a472459c9a00a7beb8edf85e00d8432249a038db36902db4acd48400"
+    },
+    "换装-全部还原.motion3.json": {
+      "sha256": "910d2a6bde0b796b7aecb04276578fe705550ab1dded7e642bebeac81fe85b88",
+      "curves": "7cfe57ff8f4940123194cd37ec8f3b1ccfc5dd506568b974f279d35e5ac44339"
+    },
+    "换装-大号.motion3.json": {
+      "sha256": "8f30474ee732c0ea8065a9f608188bbde0e43a1f870b39954f5daa864a383fbe",
+      "curves": "8ba50b8da7eb790bb88acc09a62536b0cc87872c267ea8798fda8351f906b0fb"
+    },
+    "换装-小号.motion3.json": {
+      "sha256": "95fd7ece32820ab3938ce6ec5203bdb30363c6fa18d5c3d59cfe849693d6950b",
+      "curves": "a0497cc8f000f369429f5d88f55207bdff6111ae1b48fd6861d9bb271ef50f87"
+    },
+    "换装-尾巴开关.motion3.json": {
+      "sha256": "e11be77d10b930d1c22ecae83bb38bb803b18efa1b2856560e2768e8d61b97ed",
+      "curves": "846e79c5b2f0db8cede10f8f3f06d035c825712e0877a335aa60c898964de968"
+    },
+    "换装-换回胸口衣服.motion3.json": {
+      "sha256": "d2ff6477628003b46d7aa349329d8706d76548f4875ac2fc03f4acff84f540b0",
+      "curves": "65cad0d129c830b0a061f85546f4a3e61d131f7c23abad3c5aaeabb17517a996"
+    },
+    "换装-放出尾巴.motion3.json": {
+      "sha256": "a3ec4caa70d549ad3aa2dcc49a91930b4eb7d29de1accbabda781ef50e29417c",
+      "curves": "03823d8478fdec6c6c6136bd36bd0f913a57124efe5e366bae99eb91c673057a"
+    },
+    "换装-短裙.motion3.json": {
+      "sha256": "cd7fb40d2c2ebaf630178db10c0ccf915f6dc87003deae444ef88d700cd76d1e",
+      "curves": "01b4ba6642ef3755b1781766d38f4c268f10cc9cb86818245e884ac810fe2d61"
+    },
+    "换装-穿鞋.motion3.json": {
+      "sha256": "4b7f8a12e2da4c0ca83a97fc70d710f2e2ae541b91a7fc1995f382557551f47b",
+      "curves": "dc692e134938ec31d09a5de9416c1c4d386a3819aa1038216020a50b10e3c522"
+    },
+    "换装-胸口衣服.motion3.json": {
+      "sha256": "02636a311bf17be4f38250232dfab6d3d50d1e1126507b83b566b3dcc11f9da1",
+      "curves": "a4e891465b36baf90a578472f82f6f4118a1296c9dfbc667fccc6cb5e59612c0"
+    },
+    "换装-脱鞋.motion3.json": {
+      "sha256": "5d7bd608848b762d2216d4f479aa4e80ad6be4cb5a98eda5ca3f7776eef2e29d",
+      "curves": "2b76a2a007faa2095240e789da2d6b9bd8361a87b45bf7c773908a81ee2a14a4"
+    },
+    "换装-长裙.motion3.json": {
+      "sha256": "894c3e2a11707419181174a66e49109fdd3e2caa0820e68b5ae3d9ccad6c98f8",
+      "curves": "d164740132bc3dfec8de6ddbff09c7a6c0669b72c5ff6c375f75ce66ba4c1919"
+    },
+    "摸头.motion3.json": {
+      "sha256": "b5c39b754bf197c53339274f826bbaf3b6db63084cb7767d3308394d5575e7b8",
+      "curves": "f68933909482b1e3b6cc62ce933f48832f300e7ae5b6a107325aa030ea15e5f8"
+    },
+    "正常说话-抚胸.motion3.json": {
+      "sha256": "cbf0f0fd8cbba45c762a5466128b6fad1a8c16e57add064348f05338d495567f",
+      "curves": "4ee51a1cc814b4ad91bf0ae30e9edce395811b1927808f05e262638d749796d3"
+    },
+    "正常说话-狗尾草.motion3.json": {
+      "sha256": "f3184aae747f775495bcab830b525b8cc66a96f307815ee3219658e04f9c03da",
+      "curves": "c39ba2ee1f9456bfc27d56c47d1dea64cd494c4859fa913fe80c1f8524b1a7c4"
+    },
+    "正常说话-食指.motion3.json": {
+      "sha256": "361d6b25b2c75d8298e619ff0ddb8f8747ef94b6231aee2061c4e71498c2c037",
+      "curves": "7d036cb60aa778426e5dbb0d1a8e8e59d17b94c5ca4faa1c8a4e8e405662c254"
+    },
+    "狗尾草切回默认手.motion3.json": {
+      "sha256": "11c67c212c6c54913b0e29e19da9ad11e686e1c7bc38eaa1162423bec2652f6c",
+      "curves": "7f14d4e3666a6695038eb70a8aa39ca46998133da0bc0ce7d4d2dad3f7a570a3"
+    },
+    "狗尾草切换出来.motion3.json": {
+      "sha256": "e2c664f4fa9343dc09aa4696a8808490033d32515f6c6e3f10fcf1a217e093af",
+      "curves": "3846fc57105e53e696ef178ce24bff97e38682905e03fade5dcc44b675945ea8"
+    },
+    "竖手指切出来动画.motion3.json": {
+      "sha256": "a2ce2e5e35568a16c40eb7bf3d1427b5a866de79e054acdeb647a8ad262be63e",
+      "curves": "946bc31c7061b678345fa5f9787cc2427482637dbce32beb1a28ec8588f5c0f6"
+    },
+    "竖手指切回默认.motion3.json": {
+      "sha256": "150ca41ed715ed16ccab17aa6ec070fb00944f01620284046f7750b3cafe5278",
+      "curves": "5cc05bee0cbb6a65c4d1ecb6bebeeac439fc3dc20723ab8ba2cc0af5b550f8a9"
+    },
+    "脱捕.motion3.json": {
+      "sha256": "078151ba18de53fa92d2919109819de0eb06ae1972247155df61c565f9577b0c",
+      "curves": "deb39ad89927c10926e143f66b571a7cfa8aff5033c08deb74ebbde3da4b2698"
+    },
+    "跳舞-左右摇.motion3.json": {
+      "sha256": "0a1425d464e57d9a25dc906e008352a1ff3112d74832dfa74540c9584540b7ce",
+      "curves": "0f3c8549362ce9043e6fb1165e1b3a62917f89a3cab7a94b0e359868bceece35"
+    },
+    "跳舞-律动.motion3.json": {
+      "sha256": "ad22d16ee85675d40e441693be4d36aea5f396ce1732f3efe2c51bfdbc17b430",
+      "curves": "5fc889be344d39c9afba2041f0d1dc38674680df75d0452b5538e783c741d5a8"
+    },
+    "默认手切举手.motion3.json": {
+      "sha256": "14825034fe46cb2bb559ad17a2e3a400a34bd62463dda110417858465482d68e",
+      "curves": "702463ca912073cbee03d96a25b56eb9df89d3a80d12aceab1ed2abb5ece4081"
+    }
+  },
+  "chaoxi": {
+    "IDLE.motion3.json": {
+      "sha256": "f0729db1dcd5792429501bbd683d90eb3155f2f7995b4907c92db6ca1a45f29e",
+      "curves": "acc1e9998b51ac9b31d14d63e467dff6c7c300e5c4b140ff7753e868cf031fef"
+    },
+    "举手切默认手.motion3.json": {
+      "sha256": "16150576534ace55b795a2f22a5571269b0f659306b853d9f6761c3e9b0d0982",
+      "curves": "86154e39dc0b8fdb0040f967624ecfa2066518746087a3f4e4164efcdf6aad30"
+    },
+    "待机.motion3.json": {
+      "sha256": "eed23ccad15f1a651b9a391b683229217ca3b8ea973242db4ec76d04b9b3c158",
+      "curves": "8ed7254f8e21c268a17c20767c9d5d861117a869ed9e5b3e3f395e0b7d64ade9"
+    },
+    "情绪-害羞-1.motion3.json": {
+      "sha256": "a207496ec573f8e533f418707947228dbbec11d74997c8e70ea98ef399c6823e",
+      "curves": "221073128b60ebe368c1c058f1ece1928765f6d2c50d9c9bd43d2e0fb773301f"
+    },
+    "情绪-尴尬-1.motion3.json": {
+      "sha256": "a152465826d53248232f6400e9cf4a76bfe58edc9fb4a3cb6dc573e88fa9004c",
+      "curves": "fb272a5f2c7138bc6b02f40f967153a709cc3b7439ff21b23da0456ad1e14c87"
+    },
+    "情绪-尴尬-2.motion3.json": {
+      "sha256": "aafe4ad0ed1c84ece6a336a25c5a0f8feeabdc7dd6c572b8b799fde1658dd0fd",
+      "curves": "c9ce2c8f149bac46959158bbac868e8172267f81d7fc7a6d5eb6dbe555e0f592"
+    },
+    "情绪-开心-1.motion3.json": {
+      "sha256": "e93b726cae2327407b2e812e1d3fd98d60fc1613bab020a6bb6cc96a9af42318",
+      "curves": "bd52c322b7b740ff646c1c40bee127a2680cf7404c7fb127d197de300342724b"
+    },
+    "情绪-心动-1.motion3.json": {
+      "sha256": "981387a2f61ec2db2d486b69ac3df56b1b41c12dea5224b0c55664ff1bc0d712",
+      "curves": "3fc1fff770aba925b9d537a97c07450952a350274fced7b44099a783890ba882"
+    },
+    "情绪-惊讶-1.motion3.json": {
+      "sha256": "62873eb50ee528abbb76dc5a6d102127957197aa7c9fa59d13a27e010bfa5293",
+      "curves": "194453986c6fd1d191bb0e20978d124651a61b21f9fedef97183c2c03fbff5b7"
+    },
+    "情绪-温柔-1.motion3.json": {
+      "sha256": "b513ec7eaf707a65422979b58582d29983a0d70698a57db06a80abe627e0557a",
+      "curves": "bab4a4ffb96a70e9cc6c755f72de0f377f7237cb1900227e1bd21cf9926c481a"
+    },
+    "情绪-生气-1.motion3.json": {
+      "sha256": "aff48780b7f3b737af95b55c7984648f1833466a3c195a7e685b05c7d39e52c1",
+      "curves": "1d52448a64508c4f2442f38a25cd8b7b4f34fd81e73998db38fc13f1f3b91c9c"
+    },
+    "情绪-生气-2.motion3.json": {
+      "sha256": "8b123d3fac80094e236074b91c75fdf9c7286400f8e6547f991606009f4962a2",
+      "curves": "ab646fc37e4d71954e4e53dfbd5c2462b8373a1152ff735ac8202a91d6cad71a"
+    },
+    "情绪-生气-3.motion3.json": {
+      "sha256": "db4beade6f9012a8d4575d06339665a9fc7bd3f8a3ce3b553d3f33651cea2139",
+      "curves": "cec06184c28510faa2d18620bc494214f4e1dc196b7bae2dc671d6a09ea08fce"
+    },
+    "情绪-调皮-1.motion3.json": {
+      "sha256": "eb3ae8b4f8603aeae5757205de57b4a6619a04d2de1321f23dbbc7543f897593",
+      "curves": "53e76b1d786783483b9cda0069d139ec8d45b4e0aeaa1e15f1dc80f52a5c4434"
+    },
+    "情绪-难过-1.motion3.json": {
+      "sha256": "3c6d1b24e3209d47ebee30161acdfcd60c4c8e1f29d70c145c854bc0775903b0",
+      "curves": "5861c11a4e01bb909a0848547d255a45d65f6f84e630234edf1dc0bf98b8d1e9"
+    },
+    "换装-中号.motion3.json": {
+      "sha256": "d20c2017c41385d8167e8e11b586a0dfa59d69e78ee7ca135bc0924cbe300022",
+      "curves": "e857a4a4bb621358edc864e7f1b988285c16fac5de704ac19f577fadf03354a9"
+    },
+    "换装-全部还原.motion3.json": {
+      "sha256": "a9bdb2ad7fe3b97369c2cb34ab74a6c2d2427bd8ccd4a834b147e81d9ac530d4",
+      "curves": "cc926b1b55dac73fa6ed97ac512745a5438dda9bc238654be26a32c9c5252938"
+    },
+    "换装-大号.motion3.json": {
+      "sha256": "f71297ec6dd17e119304da4f8d9afdc602d847d6fbe0f93d995f5df6d3e8c7a4",
+      "curves": "e7f4d517b8f94dac40cca57bc463cc6902f796c7dd87afecd938bd03e9fc9c51"
+    },
+    "换装-小号.motion3.json": {
+      "sha256": "a01df098ec65b6aafbd5c2db0a7332d7218fef9edd333d94b719c8615b11f8db",
+      "curves": "0b795013d466505cdf7fb1ee4e0bf2719d57df0633cc7da8e44d4f410011fd33"
+    },
+    "换装-尾巴开关.motion3.json": {
+      "sha256": "fb3961c56ce845f798e6d54749cdfbc9bd2ba2ee943b205167c27471d5eb7700",
+      "curves": "44ae74aa7163010f241e92182c3a5b5bed82092be82dd7cb41de07f739bce781"
+    },
+    "换装-换回胸口衣服.motion3.json": {
+      "sha256": "d1a5cbac2179e89f25ae637203dcd44e23f6830b1755a12194f5af33bcf4de81",
+      "curves": "673f832c8253a6b21d1c9e9370a51543557a107292ce389c815a90a28691e69b"
+    },
+    "换装-放出尾巴.motion3.json": {
+      "sha256": "aa857e1dd753f5bb12ee11f605c05f5e7cf2b7236e99ecd48cbb2ae4738e4bcf",
+      "curves": "8472a625d9c827eb484c7d109bbb601fe14af7047cb41f069f69ad6f6b754947"
+    },
+    "换装-短裙.motion3.json": {
+      "sha256": "9235544ee70803de0b14e28b3d13be9a0e48ca9d562392c7be4cca65ce5e974f",
+      "curves": "ac6587f7db8dd628b5356b1634b3bfc736aa7fb70aeb6a866a175fa61b45281b"
+    },
+    "换装-穿鞋.motion3.json": {
+      "sha256": "7a7e6a7e02f10e357019e68a0686b3a3ae573e8a79378a739a250207160ab75a",
+      "curves": "7d4286beb2457a1731cc366eed3cbfb61d03ec06568584d83b82ec06094feb6d"
+    },
+    "换装-胸口衣服.motion3.json": {
+      "sha256": "d3d4d98af4192a25fbbac286b2adfffbf826be596f1a9f3f3f4eedfc317e4a49",
+      "curves": "46c4e1dc0f7de71212569b1fab2dce12102b92ad6adad6201462b42960619920"
+    },
+    "换装-脱鞋.motion3.json": {
+      "sha256": "595e0f17a0dbfa5eaa0e6a2e4bf85ffd9c009fd25d5f56458bbc0f9f91a5811f",
+      "curves": "7caabd5561440e607ac5505e3ea7e3810e34f40f3314110b4f16af82084fefcb"
+    },
+    "换装-长裙.motion3.json": {
+      "sha256": "bac5d49bb7febd0b88df6ed634c7f717d3fe90bd9d6ee311c7b831345850c835",
+      "curves": "8f1628d89f8bd438ae3d0aade86a4db68ce34f4220c8be8472b30d010987cf1b"
+    },
+    "摸头.motion3.json": {
+      "sha256": "5dfbb5952c4355237ca11b7c62249447fa780707403cc828fc4f731dc7b9c3e0",
+      "curves": "7911d5a2059153be2f82dffd177c1b1666f7a8a9d0c0ef6bdafd54efff0fdd21"
+    },
+    "正常说话-抚胸.motion3.json": {
+      "sha256": "b889b4b68e3f4fdc3f04a7ba2f31295d936b5148ea20b90469f7c1d87cca9101",
+      "curves": "8bd17af1cff0a8f3360d00333dbf5f97f551f8737d4e8f9a5e93677543e3c380"
+    },
+    "正常说话-狗尾草.motion3.json": {
+      "sha256": "1ba841df11f8b7360d47043d1935474196f3fdd2502564f5b93523fa9ea53eba",
+      "curves": "776a64b9662b82a9dd17333ea5658e23da31ebaeb5048c5469556a74e79d5558"
+    },
+    "正常说话-食指.motion3.json": {
+      "sha256": "0289ceeb8cb708e04f5d7d5d2e334cd62b53a24ec03804d0b7eff1459a13985d",
+      "curves": "a7da465bd60625d25eda12c448a5fdaf473cdfce974132f78da074e641852d2d"
+    },
+    "狗尾草切回默认手.motion3.json": {
+      "sha256": "11c67c212c6c54913b0e29e19da9ad11e686e1c7bc38eaa1162423bec2652f6c",
+      "curves": "7f14d4e3666a6695038eb70a8aa39ca46998133da0bc0ce7d4d2dad3f7a570a3"
+    },
+    "狗尾草切换出来.motion3.json": {
+      "sha256": "e2c664f4fa9343dc09aa4696a8808490033d32515f6c6e3f10fcf1a217e093af",
+      "curves": "3846fc57105e53e696ef178ce24bff97e38682905e03fade5dcc44b675945ea8"
+    },
+    "竖手指切出来动画.motion3.json": {
+      "sha256": "a2ce2e5e35568a16c40eb7bf3d1427b5a866de79e054acdeb647a8ad262be63e",
+      "curves": "946bc31c7061b678345fa5f9787cc2427482637dbce32beb1a28ec8588f5c0f6"
+    },
+    "竖手指切回默认.motion3.json": {
+      "sha256": "150ca41ed715ed16ccab17aa6ec070fb00944f01620284046f7750b3cafe5278",
+      "curves": "5cc05bee0cbb6a65c4d1ecb6bebeeac439fc3dc20723ab8ba2cc0af5b550f8a9"
+    },
+    "脱捕.motion3.json": {
+      "sha256": "44508530e677d961fc76f83449f9d78c333be8bf3c362b60a92651d603efb42f",
+      "curves": "600823202f12f004492eceb852165db3b762b7d0c94c9a7e2fe1cecc006bcf98"
+    },
+    "跳舞-左右摇.motion3.json": {
+      "sha256": "0a1425d464e57d9a25dc906e008352a1ff3112d74832dfa74540c9584540b7ce",
+      "curves": "0f3c8549362ce9043e6fb1165e1b3a62917f89a3cab7a94b0e359868bceece35"
+    },
+    "跳舞-律动.motion3.json": {
+      "sha256": "ad22d16ee85675d40e441693be4d36aea5f396ce1732f3efe2c51bfdbc17b430",
+      "curves": "5fc889be344d39c9afba2041f0d1dc38674680df75d0452b5538e783c741d5a8"
+    },
+    "默认手切举手.motion3.json": {
+      "sha256": "14825034fe46cb2bb559ad17a2e3a400a34bd62463dda110417858465482d68e",
+      "curves": "702463ca912073cbee03d96a25b56eb9df89d3a80d12aceab1ed2abb5ece4081"
+    }
+  },
+  "differentCurves": [
+    "待机.motion3.json",
+    "情绪-害羞-1.motion3.json",
+    "情绪-尴尬-1.motion3.json",
+    "情绪-尴尬-2.motion3.json",
+    "情绪-开心-1.motion3.json",
+    "情绪-心动-1.motion3.json",
+    "情绪-惊讶-1.motion3.json",
+    "情绪-温柔-1.motion3.json",
+    "情绪-生气-1.motion3.json",
+    "情绪-生气-2.motion3.json",
+    "情绪-生气-3.motion3.json",
+    "情绪-调皮-1.motion3.json",
+    "情绪-难过-1.motion3.json",
+    "换装-中号.motion3.json",
+    "换装-全部还原.motion3.json",
+    "换装-大号.motion3.json",
+    "换装-小号.motion3.json",
+    "换装-尾巴开关.motion3.json",
+    "换装-换回胸口衣服.motion3.json",
+    "换装-放出尾巴.motion3.json",
+    "换装-短裙.motion3.json",
+    "换装-穿鞋.motion3.json",
+    "换装-胸口衣服.motion3.json",
+    "换装-脱鞋.motion3.json",
+    "换装-长裙.motion3.json",
+    "摸头.motion3.json",
+    "正常说话-抚胸.motion3.json",
+    "正常说话-狗尾草.motion3.json",
+    "正常说话-食指.motion3.json",
+    "脱捕.motion3.json"
+  ]
+}

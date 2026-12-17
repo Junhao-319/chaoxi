@@ -1,3 +1,5 @@
+import {shells,waves} from './shore-play.mjs';
+import {nightPassage} from './night-passage.mjs';
 // Small shared activities. Contents of wishes, drawings and photos never leave the device.
 // Take a single full-body frame at photo resolution. No live viewport offset
 // or zoom is inherited. Restore PIXI synchronously before the next display frame.
@@ -31,7 +33,7 @@ function fullFigure(avatar){
     app.renderer.resize(width,height);model.position.copyFrom(pos);model.scale.copyFrom(scale);app.render();
   }
 }
-export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,hush,remember,renderWater,reduced}) {
+export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,hush,remember,renderWater,reduced,sandbox}) {
   const shell=scene.querySelector('.shore'), tools=shell.querySelector('.shore-tools');
   const make=(tag,cls,text)=>{
     const n=document.createElement(tag); n.className=cls||'';
@@ -51,7 +53,30 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
     if(!menu.contains(e.target)&&e.target!==trigger)close();
   });
   function close(){menu.hidden=true;trigger.setAttribute('aria-expanded','false');}
+  function heading(label){const h=make('div','play-rack-title',label);menu.append(h);}
   function play(label,fn){menu.append(button(label,()=>{close();fn();}));}
+  function launchPassage(){
+    close();
+    nightPassage({react,disturb,remember});
+  }
+  const shortcut=button('两个人的灯塔',launchPassage,'shore-passage');
+  shortcut.setAttribute('aria-haspopup','dialog');
+  const routes=make('nav','bay-routes');
+  routes.setAttribute('aria-label','灯塔游戏');
+  const signal=button('灯塔信号',()=>{close();sandbox?.enterMode('lighthouse');},'bay-signal');
+  routes.append(shortcut,signal);
+  const lamp=button('',()=>signal.click(),'bay-lantern');
+  lamp.setAttribute('aria-label','从灯室开始灯塔信号');
+  lamp.title='灯塔信号';
+  shell.querySelector('.shore-title').after(routes,lamp);
+  play('两个人的灯塔',launchPassage);
+  menu.lastElementChild.className='passage-launch';
+  heading('海边随玩');
+  play('星海连星',()=>sandbox?.enterMode('stargaze'));
+  play('退潮赶海',()=>sandbox?.enterMode('tidepool'));
+  play('灯塔信号',()=>sandbox?.enterMode('lighthouse'));
+  play('海湾手账',()=>sandbox?.openJournal());
+  heading('海边互动');
   function open(title,subtitle){
     const d=Tide.openDialog(title);
     const note=make('p','sheet-note',subtitle);
@@ -68,15 +93,19 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
     const c=make('canvas','sand-pad');
     c.width=840;c.height=530;
     const g=c.getContext('2d');
-    let point=null,marks=0,timer=0,xsum=0,joined=false;
+    const undo=[];
+    let owner=null,point=null,marks=0,timer=0,xsum=0,joined=false;
     function reset(){
-      cancelAnimationFrame(timer);
-      g.fillStyle='#f4cf96';g.fillRect(0,0,c.width,c.height);
+      cancelAnimationFrame(timer);timer=0;
+      undo.length=0;
+      g.shadowColor='transparent';
+      const sand=g.createLinearGradient(0,0,120,530);
+      sand.addColorStop(0,'#b1a58a');sand.addColorStop(.26,'#dfc39b');sand.addColorStop(1,'#f3d9b2');g.fillStyle=sand;g.fillRect(0,0,c.width,c.height);
       for(let n=0;n<7500;n++){
         g.fillStyle=n%2?'#79391728':'#fff8d965';
         g.fillRect(Math.random()*840,Math.random()*530,1+Math.random()*2,2);
       }
-      marks=xsum=0;point=null;joined=false;
+      marks=xsum=0;owner=point=null;joined=false;
       note.textContent='你先画。留块空地给我，我也想添两笔。';
     }
     function stroke(a,b,color){
@@ -85,16 +114,25 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
       g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();
     }
     function coords(e){const r=c.getBoundingClientRect();return [(e.clientX-r.left)*840/r.width,(e.clientY-r.top)*530/r.height];}
-    c.onpointerdown=e=>{if(!e.isPrimary)return;c.setPointerCapture(e.pointerId);point=coords(e);};
+    function snapshot(){
+      undo.push({pixels:g.getImageData(0,0,840,530),marks,xsum,joined});
+      if(undo.length>8)undo.shift();
+    }
+    c.onpointerdown=e=>{
+      if(point||timer||!e.isPrimary||e.button!==0)return;
+      owner=e.pointerId;
+      c.setPointerCapture(e.pointerId);snapshot();point=coords(e);
+      stroke(point,[point[0]+.1,point[1]],'#946943');marks++;xsum+=point[0];
+    };
     c.onpointermove=e=>{
-      if(!point||!e.isPrimary)return;
+      if(!point||owner!==e.pointerId)return;
       const p=coords(e);stroke(point,p,'#9c683e');point=p;xsum+=p[0];marks++;
     };
-    c.onpointerup=c.onpointercancel=()=>{point=null;};
+    c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(e.pointerId===owner)owner=point=null;};
     function draw(){
       if(!marks){note.textContent='先用手指或鼠标画几笔呀。';return;}
-      if(joined)return;
-      joined=true;
+      if(joined||point)return;
+      snapshot();joined=true;
       const x=xsum/marks>420?200:640;
       let prev=[x,225],i=0;
       note.textContent='那我在旁边画颗心。';
@@ -105,82 +143,21 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
           stroke(prev,p,'#c05455');prev=p;
         }
         if(i<126)timer=requestAnimationFrame(step);
-        else{log('sand','刚一起在沙滩上画了画');effect('就留在这儿，看看下一波浪能不能把它冲掉。','脸红');}
+        else{timer=0;log('sand','刚一起在沙滩上画了画');effect('就留在这儿，看看下一波浪能不能把它冲掉。','脸红');}
       };
       step();
     }
     d.addEventListener('close',()=>cancelAnimationFrame(timer));
     const row=make('div','bay-actions');
-    row.append(button('重画',reset),button('换小鱼丸画',draw,'accent'));
+    row.append(button('撤回一笔',()=>{
+      const s=undo.pop();if(!s)return;
+      cancelAnimationFrame(timer);timer=0;owner=point=null;g.putImageData(s.pixels,0,0);({marks,xsum,joined}=s);
+      note.textContent='再添一笔？';
+    }),button('重画',reset),button('换小鱼丸画',draw,'accent'));
     reset();d.append(c,row);
   });
-  play('捡贝壳',()=>{
-    const {d,note}=open('捡贝壳','潮水退了。你挑一个，另一个我来挑。');
-    const row=make('div','shells');
-    const variants=[['云母贝','#ffbdba'],['海蓝贝','#90e4fe'],['日光贝','#f9de8c'],['紫蝶贝','#d2b9ff'],['薄荷贝','#9de7cc']];
-    let picked=false;
-    for(let i=variants.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[variants[i],variants[j]]=[variants[j],variants[i]];}
-    const box=make('p','sheet-note');
-    let jar=[];
-    try{jar=JSON.parse(localStorage.getItem('tide:shells'))||[];}catch{}
-    const count=()=>{box.textContent=jar.length?'玻璃罐里有 '+jar.join('、'):'玻璃罐还是空的';};
-    for(const [i,[name,color]] of variants.slice(0,3).entries()){
-      const b=button('',()=>{
-        if(picked)return;
-        picked=true;
-        const j=(i+1+Math.floor(Math.random()*2))%3;
-        const hers=variants[j][0];
-        b.dataset.pick='你';
-        row.children[j].dataset.pick='小鱼丸';
-        jar=[...new Set([...jar,name,hers])];
-        try{localStorage.setItem('tide:shells',JSON.stringify(jar));count();}catch{box.textContent='这次没能保存收藏';}
-        log('shell','刚一起捡了贝壳',{picked:name,kept:hers});
-        note.textContent='你挑的'+name+'，跟我的'+hers+'放在一起正好。';
-        effect(note.textContent,'脸红');
-      });
-      b.style.setProperty('--pearl',color);
-      b.innerHTML='<svg viewBox="0 0 100 90" fill="var(--pearl)" stroke="#fff9" stroke-width="2"><path d="M40 77 9 42Q-1 25 17 23Q19 10 34 13Q50 -4 66 13Q81 10 83 23Q101 25 91 42L60 77Q72 88 50 82Q28 88 40 77Z"/><path d="M17 23 45 75 34 13 49 75 50 8 52 75 66 13 56 75 83 23" fill="none"/></svg>';
-      b.append(name);row.append(b);
-    }
-    count();d.append(row,box);
-  });
-  play('追浪花',()=>{
-    const {d,note}=open('追浪花','浪花到脚边时按「跳」。我跟你一起！');
-    const board=make('div','wave-board');
-    const wave=make('i','wave-edge'),you=make('span','','你'),her=make('span','','小鱼丸');
-    board.append(wave,you,her);
-    const jump=button('开始',()=>{
-      if(!anim){
-        jump.textContent='跳！';
-        anim=wave.animate([{transform:'translateY(0)'},{transform:'translateY(-155px)'}],{duration:2300,fill:'forwards',easing:'ease-in'});
-        const pull=Math.random()<.4;
-        signal=setTimeout(()=>{
-          if(!anim || !d.open)return;
-          note.textContent=pull?'抓紧！我拉你过去！':'来了，跳！';
-          her.animate([{translate:'0 0'},{translate:pull?'-29px -30px':'0 -41px'},{translate:'0 0'}],{duration:reduced.matches?1:490});
-          window.tideTone?.('drop',1.2);
-          if(pull)finish(true,true);
-        },1860);
-        anim.onfinish=()=>finish(false);
-        return;
-      }
-      const pos=anim.currentTime/2300;
-      finish(pos>.71&&pos<.96);
-    },'accent');
-    let anim,signal;
-    function finish(win,pull=false){
-      clearTimeout(signal);
-      anim.onfinish=null;anim.cancel();anim=null;
-      for(const n of [you,her])n.animate([{translate:'0 0'},{translate:'0 -44px'},{translate:'0 0'}],{duration:reduced.matches?1:470});
-      jump.textContent='再来一次';
-      log('wave','刚在海边一起躲浪花',{safe:win});
-      note.textContent=pull?'还好我拽了你一下。差一点就淋湿了。':win?'躲过去啦！刚才差点踩到你。':'……袜子湿了。回去的路上你得陪我晾干。';
-      effect(note.textContent,win?'脸红':'＞＜',win?'star':'drop');
-      disturb(.35,.71,1);
-    }
-    d.addEventListener('close',()=>{clearTimeout(signal);anim?.cancel();});
-    d.append(board,jump);
-  });
+  play('捡贝壳',()=>shells({...open('捡贝壳',''),log,effect}));
+  play('追浪花',()=>waves({...open('追浪花','让金色纸船领航。浪尖来到浅色水道时，抬起你的纸船。'),log,effect,disturb,reduced}));
   play('流星许愿',()=>{
     const {d}=open('一起许愿','愿望只有你能看到，保存在这台设备上。');
     const field=make('textarea');field.placeholder='把愿望写在这里…';field.maxLength=250;
@@ -190,8 +167,9 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
       try{localStorage.setItem('tide:wish',field.value.trim());}catch{field.value=field.value.trim();return;}
       log('wish','刚一起看流星许了愿',{herWish:Math.floor(Math.random()*3)});
       d.close();
-      spark(.57,.17,'shoot');after(()=>spark(.32,.29,'shoot'),370);
-      effect('我也许好了。等实现了再告诉你。','脸红','star');
+      if(sandbox) sandbox.triggerMeteorShower(22,true);
+      else spark(.57,.17,'shoot');
+      effect('我也许好了。你看，整片海湾都在替我们下流星雨。','脸红','star');
     },'accent'));
   });
   play('海边合照',()=>{
@@ -222,9 +200,9 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
       if(avatar.dancing || avatar.pet?.active){
         note.textContent='等手上的动作结束再拍吧。';return;
       }
-      let owned=false,previous=avatar.expressionHold;
+      let img,hold,owned=false,previous=avatar.expressionHold;
       const buttons=d.querySelectorAll('.photo-options button,.accent');
-      for(const b of buttons)b.disabled=true;
+      file.disabled=true;for(const b of buttons)b.disabled=true;
       const pause=ms=>new Promise(done=>setTimeout(done,ms));
       const selected=light||document.documentElement.dataset.light;
       try{
@@ -257,11 +235,13 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
           await pause(900);
         }
         if(!d.open)return;
-        if(expression)avatar.expressionHold={key:expression,until:Infinity,photo:true};
+        if(expression)avatar.expressionHold=hold={key:expression,until:Infinity,photo:true};
         if(expression)await pause(420);
-        const img=file.files[0]?await createImageBitmap(file.files[0]):null;
-        if(!d.open){img?.close();return;}
+        if(!d.open)return;
+        img=file.files[0]?await createImageBitmap(file.files[0]):null;
+        if(!d.open||!scene.isConnected)return;
         const area=scene.getBoundingClientRect();
+        if(area.width<100||area.height<100)throw Error();
         const output=document.createElement('canvas');
         const scale=Math.min(2,1800/Math.max(area.width,area.height));
         output.width=Math.round(area.width*scale);output.height=Math.round(area.height*scale);
@@ -269,7 +249,7 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
         if(background){
           const r=Math.max(area.width/background.width,area.height/background.height);
           const w=background.width*r,h=background.height*r;
-          g.drawImage(background,(area.width-w)*.25,(area.height-h)*.5,w,h);
+          g.drawImage(background,(area.width-w)*.157,(area.height-h)*.5,w,h);
         }else renderWater(g,area);
         const person=fullFigure(avatar);
         const fit=Math.min((area.height*.86-36)/person.h,area.width*(img?.49:.74)/person.w);
@@ -284,11 +264,12 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
           g.save();g.beginPath();g.arc(area.width*.26,area.height*.42,wh*.5,0,Math.PI*2);
           g.strokeStyle='#fff';g.lineWidth=7;g.stroke();g.clip();
           g.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,area.width*.26-wh/2,area.height*.42-wh/2,wh,wh);
-          g.restore();img.close();
+          g.restore();img.close();img=null;
         }
         g.fillStyle='white';g.font='600 17px sans-serif';g.shadowColor='#132855';g.shadowBlur=5;
         g.fillText('灯塔湾   '+new Date().toLocaleDateString(),20,area.height-22);
         const blob=await new Promise(resolve=>output.toBlob(resolve,'image/jpeg',.93));
+        if(!d.open)return;
         if(!blob)throw Error();
         await Tide.savePhoto(blob);
         if(d.open)log('photo','刚在灯塔湾拍了合照',{light:selected});
@@ -297,7 +278,8 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
         Tide.album();
       }catch{note.textContent='没能保存合照，请检查图片格式或剩余空间。';}
       finally{
-        if(avatar.expressionHold?.photo)avatar.expressionHold=previous;
+        img?.close();file.disabled=false;
+        if(hold&&avatar.expressionHold===hold)avatar.expressionHold=previous;
         if(owned && !avatar.dancing)avatar.stopAllActions({keepExpression:true});
         for(const b of buttons)b.disabled=false;
         take.textContent='拍下这一刻';
@@ -305,6 +287,7 @@ export function activities(scene,{on,after,react,say,spark,disturb,show,refresh,
     },'accent');
     d.append(poses,row,lights,timer,file,take);
   });
+  heading('回忆与氛围');
   play('海边相册',Tide.album);
   play('海边回忆',Tide.journal);
   play('安静陪伴',()=>hush(true));

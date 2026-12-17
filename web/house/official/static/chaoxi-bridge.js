@@ -30,7 +30,7 @@
   function move(x,z){
     const h=snapshot().her;
     if(h.asleep||!h.inHouse)return {ok:false,msg:h.asleep?'她睡着了，先让她休息吧':'她现在不在家'};
-    const target=(z<0&&z>-6*expansion&&x>-4*expansion&&x<19*expansion?{id:"garden",name:"花园"}:null)||plan.rooms.find(r=>{const [a,b,w,d]=r.rect;return x>a&&z>b&&x<a+w&&z<b+d;});
+    const target=(z<0&&inGarden(x,z,expansion)?{id:"garden",name:"花园"}:null)||plan.rooms.find(r=>{const [a,b,w,d]=r.rect;return x>a&&z>b&&x<a+w&&z<b+d;});
     if(!target)return {ok:false,msg:'点一下房间里的地面吧'};
     const now=Date.now()/1000;
     const from=roomPosition(h.route,h.route_at,h.speed,now);
@@ -158,7 +158,8 @@
         if(item.t==='counter')item.r=[11.41,7.35,.73,2.33];
         if(item.t==='sink')item.r=[11.43,7.7,.68,.8];
       }
-      plan.obstacles=[{r:[2.92,6.38,.42,.42]},{r:[-2,-3.75,3.2,1.08]},{r:[11.26,-4,3.08,1.3]},{r:[2,-3.9,.8,.8]},{r:[6.65,-3.6,.4,.4]},{r:[8.95,-3.6,.4,.4]}];
+      plan.obstacles=[{r:[2.92,6.38,.42,.42]}];
+      for(const {x,z,w,d} of window.gardenSolids)plan.obstacles.push({r:[x-w/2,z-d/2,w,d]});
       plan.expansion=expansion;
       const stretch=a=>a.map(v=>Math.round(v*expansion*1e6)/1e6);
       plan.size=stretch(plan.size);plan.slab=stretch(plan.slab);

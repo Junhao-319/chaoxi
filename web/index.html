@@ -14,23 +14,27 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<link rel="preload" href="app.css?v=2.8.3" as="style">
+<link rel="preload" href="app.css?v=2.8.5-r26" as="style">
 <style id="boot-dark">html,body{background:#101323;color:#f0f2ff;margin:0}#app{background:#101323}</style>
 <link rel="preload" href="her-temp.webp" as="image">
 <link rel="stylesheet" href="palette.css?v=2.8.3">
-<link rel="stylesheet" href="app.css?v=2.8.3">
-<link rel="stylesheet" href="tide.css?v=2.8.3">
-<link rel="stylesheet" href="companion.css?v=2.8.3">
+<link rel="stylesheet" href="app.css?v=2.8.5-r26">
+<link rel="stylesheet" href="tide.css?v=2.8.5-r23">
+<link rel="stylesheet" href="companion.css?v=2.8.5-r23">
 <link rel="stylesheet" href="sky.css?v=2.8.3">
 <link rel="stylesheet" href="bay.css?v=2.8.3">
-<link rel="stylesheet" href="coast.css?v=2.8.3">
-<link rel="stylesheet" href="editorial.css?v=2.8.3">
+<link rel="stylesheet" href="coast.css?v=2.8.5-r23">
+<link rel="stylesheet" href="editorial.css?v=2.8.5-r26">
+<link rel="stylesheet" href="tide-ui.css?v=2.8.5-r27">
+<link rel="stylesheet" href="passage.css?v=2.8.5-r24">
+<link rel="stylesheet" href="inlet.css?v=2.8.5-ui">
+<link rel="stylesheet" href="harbor.css?v=2.8.5-r23">
 </head>
 <body>
 <div id="app">
 
   <header id="topbar">
-    <a class="app-brand" href="#/chat" aria-label="潮汐聊天"><span class="tide-mark" aria-hidden="true"></span><strong>潮汐</strong></a>
+    <a class="app-brand" href="#/home" aria-label="潮汐首页"><img class="brand-icon" src="icon-192.png" width="32" height="32" alt=""><strong>潮汐</strong></a>
     <nav id="nav" aria-label="潮汐功能"></nav>
     <div class="app-status"><div id="netstat" class="netstat">连接中…</div><div id="ver"></div></div>
   </header>
@@ -60,14 +64,18 @@
   </main>
 
 </div>
-<script src="star.js?v=20261210-lysmor-house"></script>
-<script src="feedback.js?v=2.8.3"></script>
-<script src="companion.js?v=2.8.3"></script>
-<script src="pcm.js?v=2.8.3"></script>
-<script src="voice.js?v=2.8.3"></script>
-<script src="motion.js?v=2.8.3"></script>
+<script src="star.js?v=2.8.5-r26"></script>
+<script src="coast-air.js"></script>
+<script src="voyage.js"></script>
+<script src="feedback.js?v=2.8.5-ui"></script>
+<script src="stage-cues.js?v=2.8.5-r24"></script>
+<script src="companion.js?v=2.8.5-r26"></script>
+<script src="pcm.js?v=2.8.5-r26"></script>
+<script src="voice.js?v=2.8.5-r26"></script>
+<script src="motion.js?v=20261215-controls"></script>
 <script src="presence.js?v=2.8.3"></script>
-<script src="app.js?v=2.8.3"></script>
+<script src="tide-ui.js?v=2.8.5-r26"></script>
+<script src="app.js?v=2.8.5-r26"></script>
 <script>
 /* 不再用 service worker：外壳每次走网络，永远是最新的。
    这里只把以前注册过的那几个清掉，并且不重载页面（否则会来回刷屏）。 */

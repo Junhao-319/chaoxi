@@ -36,7 +36,6 @@ body.chat-mode #stagePane,body.chat-mode #mhead,body.chat-mode #view {border-col
 .chatbox .ctm,.chatbox .cday {color:#bcccee}
 .chatbox .cav.her::after {background:#60f9cd}
 #ccard .cc-life {color:#b2e9ff}
-.chatwrap .cquick .voice-ask[aria-pressed=true] {color:#11264d;background:#95edff}
 #ccard .cctop {padding:8px 18px;color:#c3daf8}
 #ccard .cctxt::before {content:"今日穿搭";margin-right:10px;color:#86e6ff}
 #ccard .cctxt::after {content:"查看状态";position:absolute;right:42px;color:#d7e5ff}
@@ -45,13 +44,12 @@ body.chat-mode #stagePane,body.chat-mode #mhead,body.chat-mode #view {border-col
 #ccard {position:relative;margin:0;border:0;border-radius:0}
 #ccard .cctop:hover {background:#90deff0c}
 #ccard.open .ccbody {animation:tide-in .18s var(--ease-out)}
-.chatwrap .cquick .voice-ask {color:#9eefff;background:#26466c;border-color:#79def64d}
 .chatwrap .cemo {display:grid;place-items:center}
 .chatwrap #cin {background:#152747;border:1px solid #94b6ff52}
 .chatwrap #cin:focus {border-color:var(--foam);box-shadow:0 0 0 3px #6fdfff1a}
 .chatwrap #csend,.chatwrap #csend:hover {background:linear-gradient(120deg,#84ecff,#90bcff);font-weight:650}
 .chatwrap #csend:hover {filter:brightness(1.08)}
-.chatwrap .chatbar,.chatwrap .cquick,.chatwrap .chatquick,#ccard {background:#1c2b4f}
+.chatwrap .chatbar,#ccard {background:#1c2b4f}
 .hero {background:linear-gradient(90deg,#1b3463 5%,#253c6cce 40%,#413b7944),var(--coast) center 48%/cover}
 .hero .hd,.hero .hi {color:#eef6ff}
 .tile,.entry,.article .acontent,.mem,.focus,.ofit,.fit-custom,.qcard,.about-card {background:#22345b;border-color:#8ea8ef42}

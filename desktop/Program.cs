@@ -11,6 +11,9 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
+[assembly: AssemblyVersion("2.8.5.0")]
+[assembly: AssemblyFileVersion("2.8.5.0")]
+
 namespace Cabinet
 {
     // 入口类刻意不引用 WebView2 类型：
@@ -402,9 +405,11 @@ namespace Cabinet
                 var response = ctx.Response;
                 response.ContentType = Mime(name);
                 bool media = name.EndsWith(".webm", StringComparison.OrdinalIgnoreCase);
-                bool vendor = name.StartsWith("stage-assets/original/vendor/");
+                bool vendor = name.StartsWith("stage-assets/original/vendor/")
+                    || (name.StartsWith("house/official/static/") && name.EndsWith(".js"));
                 response.Headers["Cache-Control"] = vendor ? "no-cache" :
-                    (name.StartsWith("stage-assets/model/") && !name.EndsWith(".json")
+                    ((name.StartsWith("stage-assets/model/") && !name.EndsWith(".json"))
+                    || name.StartsWith("house/official/static/models/")
                     ? "public, max-age=86400" : "no-store");
                 if (vendor)
                 {
@@ -485,6 +490,10 @@ namespace Cabinet
             if (p.EndsWith(".webp")) return "image/webp";
             if (p.EndsWith(".svg")) return "image/svg+xml";
             if (p.EndsWith(".webm")) return "video/webm";
+            if (p.EndsWith(".wav")) return "audio/wav";
+            if (p.EndsWith(".mp3")) return "audio/mpeg";
+            if (p.EndsWith(".gltf")) return "model/gltf+json; charset=utf-8";
+            if (p.EndsWith(".glb")) return "model/gltf-binary";
             return "application/octet-stream";
         }
 
@@ -508,6 +517,223 @@ namespace Cabinet
     {
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT { public int left, top, right, bottom; }
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NCCALCSIZE_PARAMS { public RECT r0, r1, r2; public IntPtr lppos; }
+
+        private readonly System.Diagnostics.Stopwatch dragClock = new System.Diagnostics.Stopwatch();
+        private Point dragPoint;
+        private bool movingWindow;
+        private double dragDistance, dragPeak;
+
+        private void SampleDrag(bool finished)
+        {
+            if (!dragClock.IsRunning) return;
+            long elapsed = dragClock.ElapsedMilliseconds;
+            if (!finished && elapsed < 16) return;
+            Point pt = Cursor.Position;
+            int dx = pt.X - dragPoint.X, dy = pt.Y - dragPoint.Y;
+            dragPoint = pt;
+            if (finished) dragClock.Stop(); else dragClock.Restart();
+            double distance = Math.Sqrt((double)dx * dx + (double)dy * dy);
+            double rate = 1000.0 / Math.Max(16L, elapsed);
+            dragDistance += distance;
+            dragPeak = Math.Max(dragPeak, distance * rate);
+            try
+            {
+                if (web == null || web.IsDisposed || web.CoreWebView2 == null) return;
+                if (distance > 0)
+                    web.CoreWebView2.PostWebMessageAsString("move:" + (int)(dx * rate) + ":" + (int)(dy * rate));
+                if (finished && dragDistance > 0)
+                    web.CoreWebView2.PostWebMessageAsString(dragDistance >= 420 && dragPeak >= 950 ? "move:large" : "move:end");
+            }
+            catch (InvalidOperationException) { }
+            catch (COMException) { }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_ENTERSIZEMOVE = 0x0231, WM_MOVING = 0x0216, WM_EXITSIZEMOVE = 0x0232;
+            if (m.Msg == WM_ENTERSIZEMOVE)
+            {
+                movingWindow = false;
+                dragPoint = Cursor.Position;
+                dragDistance = dragPeak = 0;
+                dragClock.Restart();
+            }
+            else if (m.Msg == WM_MOVING) { movingWindow = true; SampleDrag(false); }
+            else if (m.Msg == WM_EXITSIZEMOVE)
+            {
+                if (movingWindow) SampleDrag(true);
+                else dragClock.Stop();
+            }
+            const int WM_NCCALCSIZE = 0x0083;
+            const int WM_NCHITTEST = 0x0084;
+            if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
+            {
+                if (WindowState == FormWindowState.Maximized)
+                {
+                    var p = (NCCALCSIZE_PARAMS)Marshal.PtrToStructure(m.LParam, typeof(NCCALCSIZE_PARAMS));
+                    int pad = SystemInformation.FrameBorderSize.Width + SystemInformation.BorderSize.Width + 3;
+                    p.r0.left += pad; p.r0.top += pad; p.r0.right -= pad; p.r0.bottom -= pad;
+                    Marshal.StructureToPtr(p, m.LParam, false);
+                }
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
+            {
+                base.WndProc(ref m);
+                Point pt = PointToClient(Cursor.Position);
+                const int g = 6;
+                bool l = pt.X < g, r = pt.X >= ClientSize.Width - g, t = pt.Y < g, b = pt.Y >= ClientSize.Height - g;
+                if (t && l) { m.Result = (IntPtr)13; return; }
+                if (t && r) { m.Result = (IntPtr)14; return; }
+                if (b && l) { m.Result = (IntPtr)16; return; }
+                if (b && r) { m.Result = (IntPtr)17; return; }
+                if (l) { m.Result = (IntPtr)10; return; }
+                if (r) { m.Result = (IntPtr)11; return; }
+                if (t) { m.Result = (IntPtr)12; return; }
+                if (b) { m.Result = (IntPtr)15; return; }
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        private bool petMode;
+        private readonly System.Windows.Forms.Timer displayWatch = new System.Windows.Forms.Timer();
+        private string powerHint;
+        [DllImport("user32.dll")]
+        private static extern bool GetClientRect(IntPtr handle, out RECT rect);
+        [DllImport("user32.dll")]
+        private static extern bool ClientToScreen(IntPtr handle, ref Point origin);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr handle, StringBuilder name, int size);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDesktopWindow();
+
+        private bool CoversScreen(IntPtr foreground, Rectangle screen)
+        {
+            if (foreground == IntPtr.Zero || foreground == Handle ||
+                foreground == GetShellWindow() || foreground == GetDesktopWindow()) return false;
+            // A maximized window's resize borders can extend beyond the work area.
+            RECT client;
+            Point origin = Point.Empty;
+            if (!GetClientRect(foreground, out client) || !ClientToScreen(foreground, ref origin) ||
+                !new Rectangle(origin.X, origin.Y, client.right, client.bottom).Contains(screen)) return false;
+            var name = new StringBuilder(256);
+            if (GetClassName(foreground, name, name.Capacity) == 0) return false;
+            return name.ToString() != "WorkerW" && name.ToString() != "Progman";
+        }
+
+        private static Rectangle FitWindow(Rectangle bounds, Rectangle area)
+        {
+            int w = Math.Min(bounds.Width, area.Width), h = Math.Min(bounds.Height, area.Height);
+            return new Rectangle(Math.Max(area.Left, Math.Min(bounds.Left, area.Right - w)),
+                Math.Max(area.Top, Math.Min(bounds.Top, area.Bottom - h)), w, h);
+        }
+
+        private void CheckDisplay(object sender, EventArgs args)
+        {
+            if (IsDisposed || !Visible || web == null || web.CoreWebView2 == null) return;
+            if (WindowState == FormWindowState.Normal && !Capture &&
+                !Screen.FromControl(this).WorkingArea.IntersectsWith(Bounds))
+                Bounds = FitWindow(Bounds, Screen.FromControl(this).WorkingArea);
+            bool covered = CoversScreen(GetForegroundWindow(), Screen.FromControl(this).Bounds);
+            if (petMode && TopMost == covered) TopMost = !covered;
+            string hint = covered ? "fullscreen" :
+                SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline ? "battery" : "normal";
+            if (powerHint == hint || !IsLocalPage(web.CoreWebView2.Source)) return;
+            web.CoreWebView2.PostWebMessageAsString("display:" + hint);
+            powerHint = hint;
+        }
+        private Rectangle mainBounds;
+        private Rectangle petBounds;
+        private bool mainMaximized;
+
+        private void SetPetMode(bool enabled)
+        {
+            if (petMode == enabled) return;
+            if (enabled)
+            {
+                mainMaximized = WindowState == FormWindowState.Maximized;
+                mainBounds = mainMaximized ? RestoreBounds : Bounds;
+                Rectangle area = Screen.FromControl(this).WorkingArea;
+                WindowState = FormWindowState.Normal;
+                MinimumSize = new Size(184, 300);
+                if (petBounds.IsEmpty)
+                    petBounds = new Rectangle(area.Right - 328, area.Bottom - 532, 304, 508);
+                Bounds = FitWindow(petBounds, Screen.FromRectangle(petBounds).WorkingArea);
+                TransparencyKey = Color.FromArgb(16, 28, 37);
+                TopMost = true;
+            }
+            else
+            {
+                petBounds = Bounds;
+                TopMost = false;
+                TransparencyKey = Color.Empty;
+                MinimumSize = new Size(460, 620);
+                if (!mainBounds.IsEmpty) Bounds = FitWindow(mainBounds, Screen.FromRectangle(mainBounds).WorkingArea);
+                if (mainMaximized) WindowState = FormWindowState.Maximized;
+            }
+            petMode = enabled;
+            CheckDisplay(null, EventArgs.Empty);
+            web.CoreWebView2.PostWebMessageAsString(enabled ? "pet:on" : "pet:off");
+        }
+
+        private bool voyageOpen;
+        private async void LaunchVoyage(string request)
+        {
+            string prefix="voyage:";
+            Guid id;
+            if(request.Length>32 && request[32]==':' && Guid.TryParseExact(request.Substring(0,32),"N",out id)){
+                prefix+=request.Substring(0,33);
+                request=request.Substring(33);
+            }
+            string result="busy";
+            if (!voyageOpen) {
+                voyageOpen=true;
+                try { result=await System.Threading.Tasks.Task.Run(()=>Voyage.Play(request)); }
+                catch(Exception) { result="start"; }
+                finally { voyageOpen=false; }
+            }
+            try {
+                if(IsDisposed || web.IsDisposed || web.CoreWebView2==null || !IsLocalPage(web.CoreWebView2.Source))return;
+                if(result!="busy" && !petMode && Visible){
+                    if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+                    Activate();
+                }
+                if(prefix=="voyage:" && (result=="start" || result=="exit"))result="error";
+                web.CoreWebView2.PostWebMessageAsString(prefix+result);
+            } catch(InvalidOperationException) {} catch(System.Runtime.InteropServices.COMException) {}
+        }
+        private void WindowChromeMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            if (!IsLocalPage(e.Source)) return;
+            try
+            {
+                string msg = e.TryGetWebMessageAsString();
+                // Leave WebView2's event callback before entering Windows' modal move loop.
+                if (msg == "win:drag") BeginInvoke((Action)delegate {
+                    if (IsDisposed || (Control.MouseButtons & MouseButtons.Left) == 0) return;
+                    ReleaseCapture(); SendMessage(Handle, 0x00A1, (IntPtr)2, IntPtr.Zero);
+                });
+                else if (msg == "win:pet") SetPetMode(true);
+                else if (msg == "win:restore") SetPetMode(false);
+                else if (msg.StartsWith("voyage:",StringComparison.Ordinal)) LaunchVoyage(msg.Substring(7));
+                else if (msg == "win:min") WindowState = FormWindowState.Minimized;
+                else if (msg == "win:max") WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+                else if (msg == "win:close") Close();
+            }
+            catch { }
+        }
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -518,9 +744,9 @@ namespace Cabinet
                 if (DwmSetWindowAttribute(Handle, 20, ref dark, 4) != 0)
                     DwmSetWindowAttribute(Handle, 19, ref dark, 4);
                 int round = 2;
-                int border = ColorTranslator.ToWin32(Color.FromArgb(57, 69, 99));
-                int caption = ColorTranslator.ToWin32(Color.FromArgb(21, 26, 46));
-                int text = ColorTranslator.ToWin32(Color.FromArgb(235, 242, 252));
+                int border = ColorTranslator.ToWin32(Color.FromArgb(62, 66, 82));
+                int caption = ColorTranslator.ToWin32(Color.FromArgb(12, 19, 36));
+                int text = ColorTranslator.ToWin32(Color.FromArgb(244, 236, 220));
                 DwmSetWindowAttribute(Handle, 33, ref round, 4);
                 DwmSetWindowAttribute(Handle, 34, ref border, 4);
                 DwmSetWindowAttribute(Handle, 35, ref caption, 4);
@@ -533,19 +759,16 @@ namespace Cabinet
         private readonly System.Windows.Forms.Timer captionTimer=new System.Windows.Forms.Timer();
         private bool brightCaption, quietCaption;
         private void TintCaption() {
+            captionTimer.Stop();
             if(!Visible||!IsHandleCreated||WindowState==FormWindowState.Minimized)return;
-            double phase=quietCaption?0:DateTime.UtcNow.TimeOfDay.TotalSeconds*1.25663706;
-            double t=.5+.5*Math.Sin(phase), shine=.5+.5*Math.Cos(phase);
-            int cap=ColorTranslator.ToWin32(brightCaption
-                ? Color.FromArgb((int)(19+15*t),(int)(57+30*shine),(int)(108+31*shine))
-                : Color.FromArgb((int)(10+19*t),(int)(22+27*shine),(int)(53+48*shine)));
-            int edge=ColorTranslator.ToWin32(Color.FromArgb((int)(87+147*shine),(int)(126+56*shine),(int)(238-118*shine)));
-            int text=ColorTranslator.ToWin32(Color.FromArgb(251,246,234));
+            int cap=ColorTranslator.ToWin32(Color.FromArgb(12,19,36));
+            int edge=ColorTranslator.ToWin32(Color.FromArgb(62,66,82));
+            int text=ColorTranslator.ToWin32(Color.FromArgb(244,236,220));
             try{
-                if(DwmSetWindowAttribute(Handle,35,ref cap,4)!=0){captionTimer.Stop();return;}
+                DwmSetWindowAttribute(Handle,35,ref cap,4);
                 DwmSetWindowAttribute(Handle,34,ref edge,4);
                 DwmSetWindowAttribute(Handle,36,ref text,4);
-            }catch(DllNotFoundException){captionTimer.Stop();}catch(EntryPointNotFoundException){captionTimer.Stop();}
+            }catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
         }
 
         private void InitTray()
@@ -622,10 +845,7 @@ namespace Cabinet
                 int w = int.Parse(p[2]), h = int.Parse(p[3]);
                 if (w < 400 || h < 400) return;
                 Rectangle r = new Rectangle(x, y, w, h);
-                bool visible = false;
-                foreach (Screen sc in Screen.AllScreens)
-                    if (sc.WorkingArea.IntersectsWith(r)) visible = true;
-                if (!visible) return;
+                r = FitWindow(r, Screen.FromRectangle(r).WorkingArea);
                 StartPosition = FormStartPosition.Manual;
                 Bounds = r;
             }
@@ -638,7 +858,7 @@ namespace Cabinet
             {
                 string f = BoundsFile();
                 if (f == null) return;
-                Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                Rectangle r = petMode ? mainBounds : (WindowState == FormWindowState.Normal ? Bounds : RestoreBounds);
                 File.WriteAllText(f, string.Format("{0},{1},{2},{3}",
                     r.X, r.Y, r.Width, r.Height));
             }
@@ -678,6 +898,18 @@ namespace Cabinet
                 seenCategory=category;
             }catch{}
         }
+        // Queried only while the local developer panel is open. FILETIME is in 100 ns units.
+        [DllImport("kernel32.dll")]
+        static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+        private void ReadCpu(object sender, CoreWebView2WebMessageReceivedEventArgs e) {
+            if (!IsLocalPage(e.Source)) return;
+            try {
+                if (e.TryGetWebMessageAsString() != "tide:cpu") return;
+                long idle, kernel, user;
+                if (GetSystemTimes(out idle, out kernel, out user))
+                    web.CoreWebView2.PostWebMessageAsString("tide:cpu:"+idle+":"+(kernel+user));
+            } catch (InvalidOperationException) { }
+        }
         private void PresenceMessage(object sender,CoreWebView2WebMessageReceivedEventArgs e) {
             if(!IsLocalPage(e.Source))return;
             try{
@@ -703,15 +935,20 @@ namespace Cabinet
 
         public MainForm()
         {
-            Text = "潮汐 2.8.3 · 小鱼丸";
+            Text = "潮汐 2.8.5 · 小鱼丸";
             Width = 1180;
             Height = 860;
             MinimumSize = new Size(460, 620);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(16, 19, 35);
             Font = new Font("Microsoft YaHei UI", 9f);
+#if CHAOXI_SMOKE
+            Size = new Size(1228, 1100);
+            FormClosing += delegate { StopListening(); };
+#else
             TryRestoreBounds();
             FormClosing += delegate { StopListening(); SaveBounds(); };
+#endif
             Deactivate += delegate {
                 if (askingMicPermission) return;
                 StopListening();
@@ -733,6 +970,9 @@ namespace Cabinet
             Resize += delegate { if(WindowState==FormWindowState.Minimized) StopListening(); };
 #if !CHAOXI_SMOKE
             InitTray();
+            displayWatch.Interval=900;
+            displayWatch.Tick+=CheckDisplay;
+            displayWatch.Start();
             pulse.Interval=15000;
             pulse.Tick+=PulseTick;
             pulse.Start();
@@ -757,6 +997,7 @@ namespace Cabinet
             if (initializing) return;
             initializing = true;
             ShowStartupPanel("正在打开潮汐", "正在启动聊天界面。", false);
+            Exception firstError = null;
             try
             {
                 string userDataFolder = Path.Combine(Boot.CacheRoot, "UserData");
@@ -775,9 +1016,34 @@ namespace Cabinet
             }
             catch (Exception error)
             {
-                if (!IsDisposed) ShowError("潮汐初始化失败", error.Message);
+                firstError = error;
             }
-            finally { initializing = false; }
+            if (firstError != null)
+            {
+                LogStartupError("潮汐初始化失败(主目录)", firstError.ToString());
+#if !CHAOXI_SMOKE
+                try
+                {
+                    string fallbackFolder = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Chaoxi", "Cache", "UserData-v2");
+                    Directory.CreateDirectory(fallbackFolder);
+                    var fallbackEnv = await CoreWebView2Environment.CreateAsync(null, fallbackFolder, null);
+                    await web.EnsureCoreWebView2Async(fallbackEnv);
+                    initializing = false;
+                    return;
+                }
+                catch (Exception fallbackError)
+                {
+                    LogStartupError("潮汐初始化失败(备用目录)", fallbackError.ToString());
+                    if (!IsDisposed) ShowError("潮汐初始化失败", fallbackError.Message);
+                    initializing = false;
+                    return;
+                }
+#endif
+                if (!IsDisposed) ShowError("潮汐初始化失败", firstError.Message);
+            }
+            initializing = false;
         }
 
         private void BuildErrorPanel()
@@ -834,13 +1100,18 @@ namespace Cabinet
         {
             if (!e.IsSuccess)
             {
-                ShowError("WebView2 初始化失败", "试试重装 Edge WebView2 Runtime。");
+                string detail = e.InitializationException != null ? e.InitializationException.Message : "试试重装 Edge WebView2 Runtime。";
+                LogStartupError("WebView2 初始化失败", e.InitializationException != null ? e.InitializationException.ToString() : detail);
+                ShowError("WebView2 初始化失败", detail);
                 return;
             }
             try
             {
                 CoreWebView2Settings s = web.CoreWebView2.Settings;
                 s.UserAgent = s.UserAgent + " ChaoxiWindows";
+                web.CoreWebView2.WebMessageReceived += ReadCpu;
+                web.CoreWebView2.WebMessageReceived += WindowChromeMessage;
+                web.CoreWebView2.NavigationStarting += delegate { powerHint=null; if (petMode) SetPetMode(false); };
 #if CHAOXI_SMOKE
                 web.CoreWebView2.WebMessageReceived += delegate(object source, CoreWebView2WebMessageReceivedEventArgs message) {
                     string request=message.TryGetWebMessageAsString();
@@ -960,6 +1231,8 @@ namespace Cabinet
                 return;
             }
             HideError();
+            powerHint = null;
+            CheckDisplay(null, EventArgs.Empty);
 #if CHAOXI_SMOKE
             WriteSmokeReport();
 #endif
@@ -974,12 +1247,24 @@ namespace Cabinet
             smokeStarted = true;
             try
             {
-                if (args[1] == "--stage-benchmark")
+                if (args[1] == "--stage-benchmark" && Environment.GetEnvironmentVariable("CHAOXI_CAPTURE_ACTIONS")=="1")
+                    await web.ExecuteScriptAsync("window.__captureActions=true;");
+                else if (args[1] == "--stage-benchmark")
                     await web.ExecuteScriptAsync("window.__stageBenchmark=true;");
                 else
                     web.CoreWebView2.WebMessageReceived += async delegate(object sender, CoreWebView2WebMessageReceivedEventArgs message)
                     {
                         string name = message.TryGetWebMessageAsString();
+                        if (name=="test-desktop") {
+                            await web.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride","{\"width\":1228,\"height\":1100,\"deviceScaleFactor\":1,\"mobile\":false}");
+                            return;
+                        }
+                        if (name=="test-narrow" || name=="test-wide") {
+                            if(name=="test-narrow")
+                                await web.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride","{\"width\":390,\"height\":745,\"deviceScaleFactor\":1,\"mobile\":false}");
+                            else await web.CoreWebView2.CallDevToolsProtocolMethodAsync("Emulation.clearDeviceMetricsOverride","{}");
+                            return;
+                        }
                         if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^flow-[0-9]{2}$") && name != "bubble-night-preview" && name != "bubble-day-preview" && name != "chat-night-preview" && name != "skip-preview" && name != "chat-play-preview" && name != "photo-preview" && name != "bed-preview" && name != "kitchen-preview" && name != "study-preview" && name != "lounge-preview" && name != "bath-preview" && name != "laundry-preview" && name != "curtain-preview" && name != "roof-preview" && name != "swing-preview" && name != "garden-preview" && name != "floor-preview" && name != "weather-preview" && name != "wardrobe-preview" && name != "voice-preview" && name != "habit-preview" && name != "night-preview" && name != "narrow-preview" && name != "chat-preview" && name != "star-preview" && name != "sea-preview" && name != "house-preview" &&
                             name != "uterus-preview" && name != "life-preview" && name != "console-preview" && name != "overview-preview") return;
                         try
@@ -1017,6 +1302,19 @@ namespace Cabinet
         }
 #endif
 
+        private static void LogStartupError(string title, string detail)
+        {
+            try
+            {
+                Directory.CreateDirectory(Boot.CacheRoot);
+                File.AppendAllText(
+                    Path.Combine(Boot.CacheRoot, "startup-error.log"),
+                    DateTime.Now.ToString("s") + " [" + title + "] LocalOk=" + Boot.LocalOk + "\r\n" + detail + "\r\n---\r\n",
+                    Encoding.UTF8);
+            }
+            catch (Exception) { }
+        }
+
         private void ShowError(string title, string desc)
         {
             ShowStartupPanel(title, desc, true);
@@ -1049,6 +1347,7 @@ namespace Cabinet
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             try { if (web != null) web.Dispose(); } catch (Exception) { }
+            displayWatch.Dispose();
             pulse.Dispose(); if(tray!=null)tray.Dispose();
             captionTimer.Dispose();
             base.OnFormClosed(e);

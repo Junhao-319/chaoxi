@@ -22,10 +22,10 @@ var StarMap = (function () {
     const light = sprite.getContext('2d');
     const halo = light.createRadialGradient(32, 32, 0, 32, 32, 32);
     halo.addColorStop(0, '#fff');
-    halo.addColorStop(.064, 'rgba(249, 253, 255, .97)');
-    halo.addColorStop(.13, `rgba(${color}, .81)`);
-    halo.addColorStop(.23, `rgba(${color}, .34)`);
-    halo.addColorStop(.48, `rgba(${color}, .085)`);
+    halo.addColorStop(.08, `rgba(${color}, .98)`);
+    halo.addColorStop(.18, `rgba(${color}, .86)`);
+    halo.addColorStop(.32, `rgba(${color}, .38)`);
+    halo.addColorStop(.55, `rgba(${color}, .11)`);
     halo.addColorStop(1, `rgba(${color}, 0)`);
     light.fillStyle = halo;
     light.fillRect(0, 0, 64, 64);
@@ -51,7 +51,6 @@ var StarMap = (function () {
     dispose();
     const ctx = canvas.getContext('2d');
     const wrap = canvas.parentElement;
-    const nebula = wrap.querySelector('.star-nebula');
     const pointers = new Map();
     const enabled = new Set(Object.keys(kinds));
     const sprites = Object.fromEntries(Object.entries(kinds).map(([key, kind]) => [key, {
@@ -65,7 +64,25 @@ var StarMap = (function () {
     let yaw = -.22, pitch = .21, yawSpeed = 0, pitchSpeed = 0;
     let selected = null, hover = null, gestureMoved = false, projected = [], focusKey = null;
     let gestureStart = null, lastDrag = 0;
-    let nebulaTransform = '';
+    const hint = document.createElement('div');
+    hint.className = 'star-hint';
+    hint.hidden = true;
+    wrap.append(hint);
+    let camera = null, pointed = null;
+    function moveCamera(to) {
+      camera = {from:{zoom,panX,panY}, to, start:performance.now()};
+      redraw();
+    }
+    function advance(now) {
+      if (!camera) return;
+      const {from,to,start} = camera;
+      const t = reduced.matches ? 1 : Math.min(1, Math.max(0,now-start)/200);
+      const mix = 1 - (1-t)**3;
+      zoom = from.zoom + (to.zoom-from.zoom)*mix;
+      panX = from.panX + (to.panX-from.panX)*mix;
+      panY = from.panY + (to.panY-from.panY)*mix;
+      if (t === 1) camera = null;
+    }
 
     // Stable local chains. They are display geometry only, never saved as memory links.
     const links=[];
@@ -126,13 +143,13 @@ var StarMap = (function () {
 
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const drift = random(1724);
-    const field = Array.from({length: 255}, () => {
+    const field = Array.from({length: 140}, () => {
       const depth = drift();
       const luminosity = Math.pow(drift(), 4);
       return {
         phase: drift() * turn, orbit: .10 + drift() * .99,
-        depth: (depth - .55) * .86, speed: .027 + drift() * .072 + depth * .032,
-        brightness: .14 + luminosity * .72, radius: 2 + 7 * luminosity + depth * 2,
+        depth: (depth - .55) * .86, speed: .006 + drift() * .01 + depth * .005,
+        brightness: .10 + luminosity * .32, radius: 1 + 3 * luminosity + depth,
         sprite: haze[Math.floor(drift()*haze.length)][luminosity > .90 ? 'bright' : 'small']
       };
     });
@@ -140,8 +157,11 @@ var StarMap = (function () {
 
     function nextFrame(now) {
       frame = 0;
-      const moving = !paused && !document.hidden;
-      if (now - lastFrame >= 31 || !moving) {
+      const power = document.documentElement.dataset.power;
+      if (document.hidden || power === 'fullscreen') return;
+      const moving = !paused;
+      const interactive = camera || pointers.size || focusKey;
+      if (interactive || !lastFrame || now - lastFrame >= (power === 'battery' ? 65 : 31) || !moving) {
         if (moving && pointers.size === 0) {
           yaw += yawSpeed;
           pitch = Math.max(-1.42, Math.min(1.42, pitch + pitchSpeed));
@@ -150,9 +170,10 @@ var StarMap = (function () {
         }
         if (moving && lastFrame) seconds += Math.min(70, now - lastFrame) / 1000;
         lastFrame = now;
+        advance(now);
         draw(seconds);
       }
-      if (moving && !frame) frame = requestAnimationFrame(nextFrame);
+      if ((moving || camera) && !frame) frame = requestAnimationFrame(nextFrame);
     }
 
     function draw(seconds) {
@@ -172,43 +193,19 @@ var StarMap = (function () {
         return {x:cx+(turnX-cx)*size*zoom+panX, y:centerY+(turnY-centerY)*size*zoom+panY, size};
       }
       function projectNode(node) {
-        const phase = node.x * .045 + node.y * .013;
-        const t = seconds * .42 + phase;
-        const amplitude = Math.min(19, width * .031);
-        return {entry:node.entry,...project(node.x+Math.sin(t)*amplitude,
-          node.y+Math.cos(t*.8)*amplitude*.7,node.z)};
+        return {entry:node.entry,...project(node.x,node.y,node.z)};
       }
       if (focusKey) {
         const node = byId.get(focusKey);
         if (node) {
           const target = projectNode(node);
-          panX += width * (width < 620 ? .5 : .43) - target.x;
-          panY += height * .43 - target.y;
+          const compact = width < 620;
+          const x = width * (compact ? .5 : .4), y = height * (compact ? .30 : .43);
+          moveCamera({zoom,panX:panX+x-target.x,panY:panY+y-target.y});
+          if (reduced.matches) advance(0);
         }
         focusKey = null;
       }
-      const transform = 'translate(' + (Math.sin(yaw) * 15 + Math.tanh(panX / width) * 13).toFixed(2) +
-        'px,' + (Math.sin(pitch) * 12 + Math.tanh(panY / height) * 12).toFixed(2) + 'px) scale(1.16)';
-      if (transform !== nebulaTransform) {
-        nebula.style.transform = transform;
-        nebulaTransform = transform;
-      }
-      const ring = Math.min(width*.42,height*.58);
-      ctx.setLineDash([2,6]);
-      [0.67,1,1.36].forEach((ratio,index) => {
-        ctx.beginPath();
-        for (let i=0;i<=72;i++) {
-          const a = turn*i/72;
-          const r = ring*ratio;
-          const dot = project(cx+Math.cos(a)*r,centerY+Math.sin(a)*r*.36,Math.sin(a)*r*.47);
-          if (i === 0) ctx.moveTo(dot.x,dot.y);
-          else ctx.lineTo(dot.x,dot.y);
-        }
-        ctx.strokeStyle = index === 1 ? 'rgba(142,210,226,.17)' : 'rgba(142,177,221,.07)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      });
-      ctx.setLineDash([]);
       for (const star of field) {
         const angle = star.phase + seconds * star.speed;
         const trackX = Math.cos(angle) * star.orbit * orbitWidth;
@@ -227,6 +224,16 @@ var StarMap = (function () {
         screen.set(p.entry._id, p);
         return p;
       });
+      hover = pointed && !camera && !pointers.size ? pick(pointed.x,pointed.y) : null;
+      const label = hover && hover !== selected ? hover : null;
+      if (hint.hidden !== !label) hint.hidden = !label;
+      if (label) {
+        const star = screen.get(label._id);
+        const text = [label.title, label.day].filter(Boolean).join(' · ');
+        if (hint.textContent !== text) hint.textContent = text;
+        hint.style.left = Math.min(width-8-hint.offsetWidth,Math.max(8,star.x+16))+'px';
+        hint.style.top = (star.y < 108 ? star.y+20 : star.y-hint.offsetHeight-16)+'px';
+      }
       const target=hover||selected, drawn=[];
       const reach=Math.min(width*.34,height*.36)*Math.min(1.6,Math.sqrt(zoom));
       const side=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
@@ -237,8 +244,8 @@ var StarMap = (function () {
         if(d<12||d>=reach)return;
         if(drawn.some(([u,v])=>side(u,v,a)*side(u,v,b)<0&&side(a,b,u)*side(a,b,v)<0))return;
         const strength=Math.min(1,(reach-d)/(reach*.32),(d-12)/15);
-        ctx.strokeStyle='rgba('+kinds[left.kind].color+','+strength*(active?.83:target?.105:.36)+')';
-        ctx.lineWidth=active?1.35:.9;
+        ctx.strokeStyle='rgba('+kinds[left.kind].color+','+strength*(active ? .52 : target ? .09 : .23)+')';
+        ctx.lineWidth=active ? 1.1 : .85;
         ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
         drawn.push([a,b]);
       };
@@ -253,20 +260,30 @@ var StarMap = (function () {
         }
       }
       for(const [a,b] of links)if(a!==target&&b!==target)line(a,b,false);
-      projected.sort((a,b) => a.size-b.size).forEach(({entry, x, y, size}) => {
-        if (x < -60 || x > width+60 || y < -60 || y > height+60) return;
+      projected.sort((a,b) => Number(a.entry === target)-Number(b.entry === target) || a.size-b.size);
+      for (const {entry,x,y,size} of projected) {
+        if (x < -48 || x > width+48 || y < -48 || y > height+48) continue;
         const focus = entry === selected || entry === hover;
-        const core = Math.min(6, 2 + entry.weight*.72) * (focus ? 1.24 : 1) * Math.min(1.7,size);
-        const radius = core * (focus ? 7 : 6);
-        const sprite = sprites[entry.kind][focus || entry.weight > 3.4 ? 'bright' : 'small'];
-        ctx.drawImage(sprite, x-radius, y-radius, radius*2, radius*2);
+        const depth = Math.min(1.32,Math.max(.72,1+(size-1)*2));
+        const core = (1.9 + entry.weight*.48) * depth * Math.min(1.42,Math.sqrt(zoom));
+        const radius = core * (focus ? 4.6 : 3.4);
+        ctx.globalAlpha = focus ? 1 : Math.min(1,depth*.93) * (target ? .78 : 1);
+        ctx.drawImage(sprites[entry.kind][focus ? 'bright' : 'small'], x-radius,y-radius,radius*2,radius*2);
+        ctx.beginPath();
+        ctx.arc(x,y,Math.max(1.7,core*.82),0,turn);
+        ctx.fillStyle = focus ? '#fff9df' : 'rgb('+kinds[entry.kind].color+')';
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#09152ba8';
+        ctx.stroke(); ctx.fill();
         if (focus) {
-          ctx.strokeStyle = `rgba(${kinds[entry.kind].color}, .57)`;
+          ctx.lineWidth = 1.25;
+          ctx.strokeStyle = entry === selected ? '#ffdb99' : '#fff6e8';
           ctx.beginPath();
-          ctx.arc(x,y,core*2.15,0,turn);
+          ctx.arc(x,y,core+7,0,turn);
           ctx.stroke();
         }
-      });
+      }
+      ctx.globalAlpha = 1;
     }
 
     function redraw() {
@@ -280,6 +297,8 @@ var StarMap = (function () {
       canvas.width = Math.round(width*dpr);
       canvas.height = Math.round(height*dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      camera = null;
+      if (selected) focusKey = selected._id;
       layout();
       redraw();
     }
@@ -299,7 +318,22 @@ var StarMap = (function () {
       if (entry) {
         detail.querySelector('.star-type').textContent = [kinds[entry.kind].label, entry.day].filter(Boolean).join(' · ');
         detail.querySelector('.star-title').textContent = entry.title;
-        detail.querySelector('.star-copy').textContent = entry.text || '这颗星没有正文。';
+        detail.querySelector('.star-copy').textContent = entry.text || '';
+        detail.querySelector('details')?.remove();
+        const end = recordDay(entry.day) || recordDay(entry.t);
+        if (end) {
+          const history = document.createElement('details');
+          const summary = document.createElement('summary');
+          summary.textContent = '查看这一天及此前 27 天的记录';
+          history.append(summary);
+          history.ontoggle = () => {
+            if (!history.open || history.childElementCount > 1) return;
+            const records = entries.filter(e => e.kind === entry.kind)
+              .map(e => ({day:recordDay(e.day)||recordDay(e.t),count:1}));
+            history.append(activityChart(kinds[entry.kind].label,records,28,end));
+          };
+          detail.append(history);
+        }
         detail.scrollTop = 0;
       }
       redraw();
@@ -309,16 +343,19 @@ var StarMap = (function () {
       const rect = canvas.getBoundingClientRect();
       return {x:event.clientX - rect.left, y:event.clientY - rect.top};
     }
-    function zoomAt(factor, x = width/2, y = height/2) {
-      const next = Math.min(4.5, Math.max(.55, zoom*factor));
-      const ratio = next/zoom;
-      panX = x-width/2 - (x-width/2-panX)*ratio;
-      panY = y-height/2 - (y-height/2-panY)*ratio;
-      zoom = next;
-      redraw();
+    function zoomAt(factor, x = width/2, y = height/2, direct = false) {
+      const base = camera?.to || {zoom,panX,panY};
+      const next = Math.min(4.5, Math.max(.55, base.zoom*factor));
+      const ratio = next/base.zoom;
+      const px = (x-width/2)*(1-ratio) + base.panX*ratio;
+      const py = (y-height/2)*(1-ratio) + base.panY*ratio;
+      if (direct) {
+        camera = null; zoom = next; panX = px; panY = py;
+        redraw();
+      } else moveCamera({zoom:next,panX:px,panY:py});
     }
     function reset() {
-      focusKey = null;
+      camera = pointed = focusKey = null;
       zoom = 1;
       panX = panY = yawSpeed = pitchSpeed = 0;
       yaw = -.22; pitch = .21;
@@ -328,6 +365,7 @@ var StarMap = (function () {
     function down(event) {
       if (event.button !== 0) return;
       if (pointers.size === 0) {
+        camera = pointed = null;
         gestureMoved = false;
         yawSpeed = pitchSpeed = 0;
         gestureStart = point(event);
@@ -340,8 +378,8 @@ var StarMap = (function () {
     function move(event) {
       const p = point(event), previous = pointers.get(event.pointerId);
       if (!previous) {
-        hover = pick(p.x, p.y);
-        canvas.style.cursor = hover ? 'pointer' : '';
+        pointed = p;
+        canvas.style.cursor = pick(p.x,p.y) ? 'pointer' : '';
         redraw();
         return;
       }
@@ -350,7 +388,7 @@ var StarMap = (function () {
         const anchor = other[1];
         const distance = Math.hypot(previous.x-anchor.x, previous.y-anchor.y);
         if (distance > 1) {
-          zoomAt(Math.hypot(p.x-anchor.x,p.y-anchor.y)/distance,(previous.x+anchor.x)/2,(previous.y+anchor.y)/2);
+          zoomAt(Math.hypot(p.x-anchor.x,p.y-anchor.y)/distance,(previous.x+anchor.x)/2,(previous.y+anchor.y)/2,true);
           panX += (p.x-previous.x)/2;
           panY += (p.y-previous.y)/2;
         }
@@ -396,7 +434,7 @@ var StarMap = (function () {
     on(canvas,'pointerup',up);
     on(canvas,'pointercancel',up);
     on(canvas,'lostpointercapture',up);
-    on(canvas,'pointerleave',() => { hover = null; redraw(); });
+    on(canvas,'pointerleave',() => { pointed = null; redraw(); });
     on(canvas,'wheel',wheel,{passive:false});
     on(canvas,'keydown',event => {
       const steps = {ArrowLeft:[35,0],ArrowRight:[-35,0],ArrowUp:[0,35],ArrowDown:[0,-35]};
@@ -411,7 +449,7 @@ var StarMap = (function () {
       else if (event.key === 'Escape') select(null);
       else if (event.key === 'Enter') {
         const list = Array.from(byId.values(), node => node.entry);
-        select(list[(list.indexOf(selected)+1)%list.length]);
+        if (list.length) focus(list[(list.indexOf(selected)+1)%list.length]);
       } else return;
       event.preventDefault();
     });
@@ -439,6 +477,7 @@ var StarMap = (function () {
       redraw();
     }
     on(motion,'click',() => setPaused(!paused));
+    on(window,'tide-display',() => { lastFrame = 0; redraw(); });
     on(document,'visibilitychange',() => { lastFrame = 0; redraw(); });
     on(reduced,'change',() => setPaused(reduced.matches));
     setPaused(reduced.matches);
@@ -449,8 +488,11 @@ var StarMap = (function () {
       observer.disconnect();
       listeners.abort();
       cancelAnimationFrame(frame);
+      hint.remove();
     };
-    return function focus(entry) {
+    return focus;
+    function focus(entry) {
+      camera = pointed = null;
       if (!enabled.has(entry.kind)) {
         enabled.add(entry.kind);
         wrap.querySelector('[data-star-kind="'+entry.kind+'"]').setAttribute('aria-pressed','true');
@@ -459,7 +501,7 @@ var StarMap = (function () {
       yawSpeed = pitchSpeed = 0;
       focusKey = entry._id;
       select(entry);
-    };
+    }
   }
 
   mount.stop = () => { dispose(); dispose = () => {}; };

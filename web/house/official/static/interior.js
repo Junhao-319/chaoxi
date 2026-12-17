@@ -1,8 +1,8 @@
 'use strict';
-function makeInterior(scene,T,plan,{mat,box,rbox,cyl,weave,quip}){
+function makeInterior(scene,T,plan,{mat,box,rbox,cyl,weave,quip,timber,grain,brushed}){
   const folded=[],lights=[],reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const brass=mat(0xb4793c,{metal:.92,rough:.27}),oak=mat(0x9b5932,{metal:.06,rough:.58});
-  const porcelain=mat(0xf5eee0,{metal:.05,rough:.31}),jade=mat(0x4b928b,{rough:.52});
+  const brass=mat(0xb4793c,{metal:.92,rough:.27}),oak=mat(0xe6cfb4,{metal:.06,rough:.58});
+  const porcelain=mat(0xf5eee0,{metal:.05,rough:.31}),jade=mat(0x627d77,{rough:.52});
   const read=(k)=>Number(localStorage.getItem('tide:home:'+k))||0;
   const save=(k,v)=>localStorage.setItem('tide:home:'+k,String(v));
   let closed=!!read('curtains'),amount=closed?1:0;
@@ -100,7 +100,11 @@ function makeInterior(scene,T,plan,{mat,box,rbox,cyl,weave,quip}){
   const group=new T.Group();group.position.set(x,0,z);scene.add(group);
   const body=rbox(.75,.944,.75,.057,porcelain,.52,.48,.73);
   const drum=new T.Group();drum.position.set(.906,.435,.73);drum.rotation.y=Math.PI/2;
+  body.name='laundry-washer';
   group.add(body,drum);
+  if(timber)oak.map=timber;
+  if(grain)Object.assign(porcelain,{roughnessMap:grain,bumpMap:grain,bumpScale:.0018,envMapIntensity:.51});
+  if(brushed)Object.assign(brass,{roughnessMap:brushed,bumpMap:brushed,bumpScale:.002,envMapIntensity:.69});
   const steel=mat(0x52637b,{metal:.95,rough:.24});
   const face=cyl(.248,.248,.043,mat(0x193047,{metal:.4,rough:.15}),0,0,0,44);
   face.rotation.x=Math.PI/2;drum.add(face);
@@ -122,6 +126,13 @@ function makeInterior(scene,T,plan,{mat,box,rbox,cyl,weave,quip}){
     group.add(box(.059,.032,.286,brass,.943,.406+i*.525,1.8));
   }
   group.add(rbox(.81,.058,1.33,.02,oak,.52,1.65,1.8));
+  // 洗衣柜顶常驻藤编脏衣篮 + 柔和折布（即使正在洗衣时台面也不空荡）
+  const wicker=mat(0xc9965e,{rough:.88});wicker.map=weave;
+  group.add(cyl(.19,.155,.22,wicker,.52,1.79,2.17,22));
+  const basketRim=new T.Mesh(new T.TorusGeometry(.188,.018,8,24),oak);
+  basketRim.position.set(.52,1.90,2.17);basketRim.rotation.x=Math.PI/2;group.add(basketRim);
+  const softCloth=mat(0xf4c7ce,{rough:.95});softCloth.map=weave;
+  group.add(rbox(.24,.09,.22,.04,softCloth,.52,1.90,2.17));
   const stacks=new T.Group();group.add(stacks);
   for(let i=0;i<3;i++){
     const y=.293+i*.525;
@@ -146,24 +157,36 @@ function makeInterior(scene,T,plan,{mat,box,rbox,cyl,weave,quip}){
     group.add(cyl(.127,.126,.019,mat(0x533623),3.687,1.041,zz));
     for(let k=0;k<7;k++){
       const a=k*2.4;
-      const stem=new T.Mesh(new T.SphereGeometry(1,9,7),mat(k%2?0x356a46:0x74ab54));
-      stem.scale.set(.034,.146,.03);stem.position.set(3.68+.057*Math.cos(a),1.124,zz+.087*Math.sin(a));
-      stem.rotation.set(0,-a,-.76);group.add(stem);
-      const petal=new T.Mesh(new T.SphereGeometry(.049,8,5),mat(i%2?0xff9e87:0xffe799));
-      petal.position.set(3.687+.058*Math.cos(a),1.268+.045*Math.sin(2*a),zz+.065*Math.sin(a));
+      const height=.16+.054*Math.sin(2*a);
+      const x=3.687+.058*Math.cos(a),z=zz+.065*Math.sin(a);
+      const green=mat(k%2?0x445b42:0x788353);
+      group.add(cyl(.004,.006,height,green,x,1.046+height/2,z));
+      const leaf=new T.Mesh(new T.SphereGeometry(1,9,7),green);
+      leaf.scale.set(.023,.076,.012);leaf.position.set(x,1.097,z);
+      leaf.rotation.set(0,-a,-.65);group.add(leaf);
+      const petal=new T.Mesh(new T.SphereGeometry(.029,10,7),mat(i%2?0xbf887b:0xe2cfaa));
+      petal.position.set(x,1.046+height,z);
       buds.push(petal);group.add(petal);
     }
   }
+  // 落地北欧橡木+黄铜 A 字型晾衣架（彻底消除无屋顶俯瞰时的浮空晾衣杆！）
   const rack=new T.Group();group.add(rack);
-  const rail=cyl(.022,.022,2.14,brass,3.13,2.19,1.4);rail.rotation.x=Math.PI/2;rack.add(rail);
-  for(const a of [.39,2.41])rack.add(cyl(.015,.015,.36,brass,3.13,2.37,a));
+  const rail=cyl(.022,.022,2.08,brass,3.13,1.64,1.4);rail.rotation.x=Math.PI/2;rack.add(rail);
+  for(const a of [.44,2.36]){
+    for(const sx of [-1,1]){
+      const leg=cyl(.020,.024,1.68,oak,3.13+sx*.14,.82,a);leg.rotation.z=sx*.16;rack.add(leg);
+    }
+    rack.add(rbox(.44,.035,.045,.01,oak,3.13,.16,a));
+    rack.add(rbox(.06,.05,.06,.012,brass,3.13,1.64,a));
+  }
+  for(const dx of [-.12,0,.12])rack.add(rbox(.065,.022,1.94,.006,oak,3.13+dx,.175,1.4));
   const towels=new T.Group();rack.add(towels);
   for(let i=0;i<3;i++){
     const clothMat=mat([0xec969f,0x98c0de,0xffdd9f][i],{rough:.94});clothMat.map=weave;
-    const towel=rbox(.052,.896,.512,.024,clothMat,3.13,1.756,.792+i*.612);
+    const towel=rbox(.052,.84,.50,.024,clothMat,3.13,1.20,.792+i*.612);
     towels.add(towel);
-    for(const dz of [-.182,.182])towels.add(box(.075,.115,.034,oak,3.13,2.156,.792+i*.612+dz));
-    for(const y of [1.36,1.39])towels.add(box(.057,.012,.486,porcelain,3.13,y,.792+i*.612));
+    for(const dz of [-.182,.182])towels.add(box(.075,.10,.034,oak,3.13,1.61,.792+i*.612+dz));
+    for(const y of [.82,.85])towels.add(box(.057,.012,.47,porcelain,3.13,y,.792+i*.612));
   }
   group.traverse(o=>{if(o.isMesh){o.userData.special='laundry';o.castShadow=o.receiveShadow=true;}});
   let washed=read('washed'),hung=read('hung'),watered=read('watered');

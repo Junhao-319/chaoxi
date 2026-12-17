@@ -1,0 +1,190 @@
+/* Keep the seascape continuous across the character and the reading area. */
+:root{--harbor-paper:#f5f3e9;--harbor-mint:#a7e2d6;--harbor-ink:#102933}
+:root:is([data-light=dawn],[data-light=sunset]){--harbor-mint:#ffcdac}
+html:not(.desktop-pet) body.home-mode #app{
+ background:linear-gradient(90deg,#11273217 20%,#0b223341 40%,#0a2133ad 68%,#081827bc),
+ linear-gradient(0deg,#061722de,transparent 48%),var(--coast) 32% 50%/cover!important
+}
+@media(min-width:881px){
+ body.home-mode #app{grid-template-columns:48% minmax(0,1fr)}
+ body.home-mode #app #side{padding:0 0 12px}
+ body.home-mode #app .tu-home{padding:clamp(30px,6vh,78px) clamp(40px,6vw,130px) 8vh 3vw;gap:clamp(20px,4vh,52px)}
+ body.home-mode #app .tu-greeting{margin-block:auto 0}
+ body.home-mode #app .tu-links{margin-bottom:auto}
+ body.chat-mode #app{grid-template-columns:clamp(306px,37vw,670px) minmax(0,1fr)}
+}
+html:not(.desktop-pet) body:is(.home-mode,.chat-mode) #app #stagePane{
+ background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0
+}
+body:is(.home-mode,.chat-mode,.wardrobe-mode) #app #stagePane::before,
+body:is(.home-mode,.chat-mode,.wardrobe-mode) #app #stagePane::after{content:none!important}
+body:is(.home-mode,.chat-mode,.wardrobe-mode) #app #stagePane .stage-controls{
+ border:0!important;background:#102531dc!important;box-shadow:none!important;border-radius:6px;backdrop-filter:none;
+ padding:4px 4px;gap:4px!important;max-width:99%
+}
+body.home-mode #app .tu-almanac{gap:12px;color:#eff6f5;font-size:13px;letter-spacing:.04em}
+body.home-mode #app .tu-almanac time{color:var(--harbor-paper);font:italic 32px Georgia,serif;letter-spacing:.02em}
+body.home-mode #app .tu-almanac button{background:none!important;color:var(--harbor-mint)!important;border:0!important;border-bottom:1px solid currentColor!important;border-radius:0;box-shadow:none!important;padding:4px}
+.harbor-period{display:flex;align-items:center;gap:16px;color:var(--harbor-mint);letter-spacing:.27em;font-size:15px}
+.harbor-period:before{content:'';width:37px;height:1px;background:currentColor}
+body.home-mode #app .tu-greeting h2{margin:8px 0 12px;font:600 clamp(40px,5vw,78px)/1.25 var(--tu-serif);letter-spacing:.12em;color:var(--harbor-paper)}
+body.home-mode #app .tu-greeting p{font:500 clamp(15px,1.28vw,20px)/1.7 var(--tu-body);color:#f7fbfd}
+body.home-mode #app .tu-day{font-size:14px;line-height:1.9;color:#dee9ee}
+body.home-mode #app .tu-worn{font-size:13px;color:var(--harbor-mint)}
+body.home-mode #app .tu-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:540px;gap:12px 0}
+body.home-mode #app .tu-links .tu-control{
+ display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;
+ color:var(--harbor-paper)!important;background:transparent!important;box-shadow:none!important;
+ border:0!important;border-radius:0;font:500 14px/1.45 var(--tu-body);padding:12px 4px;text-shadow:none!important
+}
+body.home-mode #app .tu-links button::before,body.home-mode #app .tu-links button::after,
+body.chat-mode #app #main .chatbar #csend::before{content:none!important}
+body.home-mode #app .tu-links button:first-child{
+ grid-column:1/-1;justify-content:flex-start;gap:16px;padding:16px 24px;background:var(--ui-action)!important;color:var(--harbor-ink)!important;
+ font-size:17px;font-weight:600;letter-spacing:.09em;border-radius:6px
+}
+body.home-mode #app .tu-links button:first-child::after{content:'⟶'!important;position:static;margin-left:auto;background:none;transform:none;font:24px/1 Georgia}
+body.home-mode #app .tu-links button:nth-child(n+3){border-left:1px solid #e0fff339!important}
+body.home-mode #app .tu-links button:hover{background:#c9ffef22!important}
+body.home-mode #app .tu-links button:first-child:hover{background:color-mix(in srgb,var(--ui-action),white 12%)!important}
+body.chat-mode #app #main #cbox .crow .msg:is(.me,.her){
+ border:0!important;box-shadow:none!important;text-shadow:none;line-height:1.72;padding:12px 16px;border-radius:12px
+}
+body.chat-mode #app #main #cbox .crow .msg.her{background:#f3f4ee!important;color:#18303b!important;border-top-left-radius:12px}
+body.chat-mode #app #main #cbox .crow .msg.me{background:#164d57!important;color:#f5fffa!important;border-top-right-radius:12px}
+body.chat-mode #app #main .chatbar{background:var(--ui-bar)!important;border:0!important;border-top:1px solid #defff023!important;box-shadow:none!important}
+body.chat-mode #app #main .chatbar #cin{background:#1a3543!important;color:#f4f8f8;border-radius:6px;padding:8px 12px}
+body.chat-mode #app #main .chatbar #cin:focus{outline:1px solid var(--harbor-mint)}
+body.chat-mode #app #main .chatbar #csend{background:var(--ui-action)!important;color:var(--harbor-ink)!important;border:0!important;border-radius:6px;box-shadow:none!important;text-shadow:none!important}
+body.chat-mode #app #main .chatbar #csend:disabled{opacity:.5}
+#sip-note{position:fixed;z-index:10000;right:20px;bottom:92px;padding:16px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:calc(100vw - 40px);box-sizing:border-box;background:#102532;color:#f4f8f8;box-shadow:none;border-left:3px solid var(--harbor-mint)}
+#sip-note button{background:none;color:var(--harbor-mint);border:none;padding:8px}
+@media(max-width:880px){
+ body.home-mode #app .tu-links .tu-control:not(:first-child){flex-direction:column;gap:4px;font-size:13px}
+ body.home-mode #app .tu-home{padding:16px 16px}
+ body.home-mode #app .tu-almanac time{font-size:23px}
+ body.chat-mode #app #main .chatbar #cin{padding-inline:4px}
+}
+
+body.chat-mode #app #main .chat-shore,body.chat-mode #app #main #cbox{
+ background:transparent!important;box-shadow:none!important
+}
+body.chat-mode #app #main #mhead{
+ background:var(--ui-bar)!important;border:0!important;border-radius:0!important;box-shadow:none!important
+}
+body.chat-mode #app #main .chatwrap{background:#0b2131b8!important;box-shadow:none!important}
+body.home-mode #app .tu-links button{border-radius:6px!important}
+body.home-mode #app .tu-almanac button{border-radius:0!important;backdrop-filter:none}
+@media(max-width:720px){
+ body.home-mode:not(.tu-open) #app{grid-template-rows:auto minmax(0,46%) minmax(0,1fr)}
+ body.home-mode #app .tu-home{gap:12px;padding:12px 16px 16px;background:linear-gradient(#1023337d,#08192bb8)!important}
+ body.home-mode #app .tu-links{max-width:none;gap:4px 0}
+ body.home-mode #app .tu-links button:first-child{padding:12px 16px}
+ body.home-mode #app .tu-links .tu-control:not(:first-child){flex-direction:row;gap:4px}
+ body.home-mode #app .tu-greeting h2{font-size:34px;margin:4px 0}
+ body.home-mode #app .tu-greeting p{margin:4px 0}
+ body.home-mode #app .tu-greeting{margin:0}
+ body.home-mode #app .tu-almanac{gap:8px}
+}
+
+/* Recessed track, one travelling thumb. The mode label is always stationary. */
+body[data-scene=house] #app #main #mhead #actions{
+ gap:4px;padding:4px 0;overflow:visible
+}
+.house-modes{
+ position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,46px);
+ padding:4px;margin-right:6px;background:#081822;border-radius:6px;
+ box-shadow:none}
+.house-modes::before{
+ content:'';position:absolute;z-index:-1;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);
+ background:#dcebe8;border-radius:6px;
+ box-shadow:none;
+ transition:transform .19s cubic-bezier(.2,.75,.24,1),background-color .18s,box-shadow .18s
+}
+.house-modes:has(button:last-child[aria-pressed=true])::before{transform:translateX(100%)}
+.house-modes:has([aria-pressed=true]:active)::before{
+ background:#c6d9d6;box-shadow:none;transition-duration:.18s
+}
+body[data-scene=house]:not(.chat-mode) #app #main #mhead #actions .house-modes button.abtn{
+ min-width:0;width:100%;height:29px;min-height:29px;padding:0;letter-spacing:.03em;
+ font:600 13px/1 'Segoe UI',sans-serif;color:#a3b8c3;background:none;box-shadow:none;
+ border:0;border-radius:6px;cursor:pointer;transition:color .18s,translate .18s
+}
+body[data-scene=house]:not(.chat-mode) #app #main #mhead #actions .house-modes button.abtn:hover{color:#fff}
+body[data-scene=house]:not(.chat-mode) #app #main #mhead #actions .house-modes button.abtn[aria-pressed=true]{color:#152f39}
+body[data-scene=house] #app #main #mhead #actions .house-modes button:focus-visible{outline-color:#438c88}
+body[data-scene=house] #app #main #mhead #actions .house-source::after{
+ content:'';width:11px;height:11px;margin-left:5px;background:currentColor;opacity:.75;
+ clip-path:polygon(15% 77%,75% 17%,31% 17%,31% 4%,96% 4%,96% 69%,83% 69%,83% 26%,24% 86%)
+}
+body[data-scene=house] #app #main #mhead #actions .house-return::before{
+ content:'';width:15px;height:14px;margin-right:7px;background:currentColor;
+ clip-path:polygon(0 42%,40% 4%,40% 33%,64% 33%,82% 39%,94% 52%,99% 68%,99% 96%,88% 96%,88% 69%,83% 57%,74% 49%,62% 45%,40% 45%,40% 78%)
+}
+@media(max-width:610px){
+ .house-modes{grid-template-columns:repeat(2,37px);margin-right:1px}
+ body[data-scene=house]:not(.chat-mode) #app #main #mhead #actions .abtn{padding-inline:4px}
+ body[data-scene=house] #app #main #mhead #actions .house-return::before,
+ body[data-scene=house] #app #main #mhead #actions .house-source::after{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .house-modes::before,body[data-scene] #app #main #mhead #actions :is(button,a,.abtn):is(:active,:hover,[aria-pressed]){transition:none!important;translate:none!important}
+}
+
+/* Coastal illustrations share the same baseline as the horizon. */
+body.home-mode #app .tu-links .coastal-sketch{width:100%;height:clamp(40px,8vh,78px);color:#f6dcaa}
+body.home-mode #app .tu-home .tu-links{gap:12px;max-width:580px}
+body.home-mode #app .tu-home .tu-links button.tu-control{
+ border-radius:6px;transition:transform .17s ease,background-color .18s,box-shadow .18s;letter-spacing:.03em
+}
+body.home-mode #app .tu-home .tu-links button:first-child{
+ background:var(--ui-action)!important;color:#352819!important;
+ box-shadow:none!important;
+ padding:12px 24px
+}
+body.home-mode #app .tu-home .tu-links button:first-child:active{
+ transform:translateY(2px)!important;box-shadow:none!important
+}
+body.home-mode #app .tu-home .tu-links button:nth-child(n+2){
+ flex-direction:column;gap:4px;background:#102c42cc!important;border:1px solid #cfe5ef38!important;padding:8px 4px 12px
+}
+body.home-mode #app .tu-home .tu-links button:nth-child(n+2):hover{background:#204760!important;border-color:#f6dcaa99!important}
+body.home-mode #app .tu-home .tu-links button:nth-child(n+2):active{transform:translateY(2px)!important;background:#102334!important}
+body.home-mode #app .tu-home .tu-links button:focus-visible{outline:2px solid #ffd498;outline-offset:3px}
+body.home-mode #app .tu-home .tu-greeting h2{letter-spacing:-.02em;font-weight:700}
+body.home-mode #app .tu-greeting :is(.tu-day,.tu-worn):empty{display:none}
+body.home-mode #app .tu-home .tu-almanac{border-bottom:1px solid #d5eaf338;padding-bottom:12px;max-width:580px}
+body.home-mode #app .tu-home .tu-almanac button{margin-left:auto;border-bottom:none!important}
+@media(min-width:881px){
+ body.home-mode #app .tu-home{justify-content:center;gap:clamp(20px,4vh,44px);padding-block:32px}
+ body.home-mode #app .tu-home .tu-greeting,body.home-mode #app .tu-home .tu-links{margin-block:0}
+ body.home-mode #app .tu-home .tu-almanac time{display:none}
+ body.home-mode #app .tu-home .tu-almanac{width:100%}
+ body.home-mode #app .tu-home .tu-greeting p{margin-bottom:0}
+}
+@media(max-width:880px),(max-height:670px){
+ body.home-mode #app .tu-home .tu-links{gap:8px}
+ body.home-mode #app .tu-home .tu-links button:first-child{padding:8px 16px}
+ body.home-mode #app .tu-home .tu-links button:nth-child(n+2){font-size:13px;gap:4px;padding:4px 4px 8px}
+ body.home-mode #app .tu-links .coastal-sketch{height:36px}
+ body.home-mode #app .tu-home .tu-almanac{font-size:12px;gap:4px;padding-bottom:8px}
+}
+body.chat-mode #app #main .chatbar{gap:8px;padding:12px 16px;align-items:center}
+body.chat-mode #app #main .chatbar #cin{border:1px solid #b4d4e338;line-height:1.6;background:#193544!important}
+body.chat-mode #app #main .chatbar #csend{border-radius:6px;min-height:42px;padding-inline:16px}
+body.chat-mode #app #main .chatbar #csend:enabled:active{transform:translateY(1px);box-shadow:none!important}
+body.chat-mode #app #main .chat-shore{position:relative}
+@media(max-width:640px){
+ body.chat-mode #app #main .chatbar{padding:8px;gap:4px}
+ body.chat-mode #app #main .chatbar #csend{padding-inline:8px}
+}
+@media(prefers-reduced-motion:reduce){body.home-mode #app .tu-home .tu-links button.tu-control{transition:none;transform:none!important}}
+
+@media(hover:hover){
+ body.home-mode #app .tu-home .tu-links button:first-child:hover,
+ body.chat-mode #app #main .chatbar #csend:enabled:hover {background:color-mix(in srgb,var(--ui-action),white 12%)!important}
+}
+body.chat-mode #app #main .chatbar #csend:enabled:active {transform:translateY(1px);filter:brightness(.9)}
+@media(prefers-reduced-motion:reduce){
+ body.chat-mode #app #main .chatbar #csend:enabled:active {transform:none}
+}

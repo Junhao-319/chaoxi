@@ -1,9 +1,10 @@
 // 海边小游戏在本机运行。只有主动点击发送时，才把输入和显示的场景带到聊天。
 import { activities } from './bay.mjs';
+import { mountBaySandbox } from './bay-sandbox.mjs';
 export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
   const shell = document.createElement('section');
   shell.className = 'shore';
-  shell.innerHTML = '<div class="shore-title"><strong>灯塔湾</strong><small></small></div>'+
+  shell.innerHTML = '<div class="shore-title"><strong>灯塔湾</strong><button class="bay-weather" aria-label="切换光线与天气"><small></small></button></div>'+
     '<div class="shore-talk"><div class="shore-who">小鱼丸 <span></span></div>'+
     '<div class="shore-line" aria-live="polite"></div>'+
     '<div class="shore-meter" hidden><i></i></div>'+
@@ -14,21 +15,21 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
     '<small class="shore-context"></small></div><button class="shore-show" hidden>和她聊天</button>';
   scene.append(shell);
   Tide.syncSky();
+  on(shell.querySelector('.bay-weather'),'click',()=>Tide.weather());
   const $ = selector=>shell.querySelector(selector);
   const talk=$('.shore-talk'), line=$('.shore-line'), input=$('input'), submit=$('.sea-send');
+  const letter=document.createElement('textarea');
+  letter.className='bay-letter';letter.hidden=true;letter.maxLength=500;
+  letter.placeholder='写给下次来海边的自己…';
+  letter.setAttribute('aria-label','漂流瓶里的信');
+  input.after(letter);
+  const sendLabel=submit.firstChild;
   const meter=$('.shore-meter'), play=$('.shore-play'), bottle=$('.shore-bottle');
   const info=$('.shore-context'), score=$('.shore-who span');
   const timers=new Set();
-  let last=Date.now(), busy=false, mode='idle', round=0, touch=0, target=0, pressed=null;
+  let last=Date.now(), busy=false, mode='idle', round=0, target=0, pressed=null;
   let context='在灯塔湾一起看海', note='', draft='', savedLine='', ambient=0;
   let quiet=false,quietStart=0,quietElapsed=0;
-  const lights=document.createElement('div');lights.className='bay-lights';lights.setAttribute('aria-hidden','true');
-  for(let i=0;i<18;i++){
-    const n=document.createElement('i');
-    n.style.cssText='left:'+Math.random()*98+'%;top:'+(58+Math.random()*39)+'%;animation-delay:-'+Math.random()*12+'s;animation-duration:'+(6+Math.random()*9)+'s';
-    lights.append(n);
-  }
-  scene.append(lights);
   const key='tide:shore:message';
   try { note=localStorage.getItem(key)||''; } catch {}
   function after(fn,ms) {
@@ -45,10 +46,13 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
   function refresh() {
     const writing=mode==='note', locked=mode==='throw';
     $('.shore-extra').disabled=busy || mode!=='idle';
+    for(const b of shell.querySelectorAll('.bay-routes button'))b.disabled=busy || mode!=='idle';
     bottle.disabled=busy || (!writing && mode!=='idle');
     bottle.textContent=writing?'取消':note?'捞起纸条':'漂流瓶';
     play.disabled=busy || writing || locked;
     input.disabled=locked || mode==='aim';
+    letter.hidden=!writing;input.hidden=writing;
+    sendLabel.nodeValue=writing?'封好':'发送 ';
     input.placeholder=writing?'写张纸条，留给下次来的自己':'和她说点什么…';
     submit.disabled=busy || input.disabled;
     submit.setAttribute('aria-label',writing?'放入漂流瓶':'发送');
@@ -56,56 +60,49 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
   }
   function spark(x,y,kind) {
     if (reduced.matches) return;
-    const dot=document.createElement('i');
-    dot.className='shore-fx '+kind;
-    dot.style.left=x*100+'%';
-    dot.style.top=y*100+'%';
-    shell.append(dot);
-    after(()=>dot.remove(),900);
+    if(kind==='splash')return;
+    if (kind==='shoot' && sandbox) { sandbox.spawnMeteor(x,y); return; }
   }
   function available() {
-    return !quiet && !document.hidden && !document.querySelector('.tide-sheet[open]') && !busy && mode==='idle' && !input.value && document.activeElement!==input && !talk.hidden;
+    return !scene.classList.contains('tu-immersive') && !quiet && !document.hidden && !document.querySelector('.tide-sheet[open]') && !busy && mode==='idle' && !input.value && document.activeElement!==input && !talk.hidden;
   }
-  const recent=new Set();
   let nextPause=60000+Math.random()*45000;
-  function pick(lines){
-    let previous='';
-    try { previous=sessionStorage.getItem('tide:last-aside'); } catch {}
-    const options=lines.filter(s=>s && s!==previous && !recent.has(s));
-    if(!options.length)return;
-    const text=options[Math.floor(Math.random()*options.length)];
-    recent.add(text);
-    try { sessionStorage.setItem('tide:last-aside',text); } catch {}
-    return text;
-  }
+  const pick=Tide.pick;
   function aside(){
     const {light,air}=document.documentElement.dataset;
     const game=Tide.recall('');
     const thought={
+      passage:game?.signal?'还记得我们夜航的灯号吗？'+game.signal+'，就是让我等你一拍。':'',
       skip:game?.mine>game?.hers?'你刚刚扔了'+game.mine+'下对吧？手腕怎么甩的，教教我。':
-        game?.mine===game?.hers?'刚刚那把平了，我有点不甘心。':'刚才赢你的那块石头，找不着了。',
+        game?.mine===game?.hers?'刚才那把打平，我还想再来。':'刚才赢你的那块石头，找不着了。',
       sand:'等会儿潮水上来，咱俩画的就没了。',
       shell:'你挑的那枚贝壳，我想拿来串手链。',
       photo:'刚拍那张……我应该没眨眼吧。',
-      wave:'刚才光顾着躲了，鞋里还是进了点沙。',
+      wave:'刚才光顾着躲了，脚趾缝里还是沾了点沙。',
       wish:'我差点把刚许的愿说出来了。'
     }[game?.kind];
     const sky={
       rain:['你往里挪挪，伞边上一直在滴水。','雨点落海里，一下就找不到了。'],
-      snow:['我刚接住一片雪。给你看……哎，化了。','手有点冰，借我捂一下。'],
+      snow:['刚接住一片雪，摊开手就化了。','手有点冰，借我捂一下。'],
       cloud:['刚那片云好像一条趴着的狗。','我想等云散一点再走。']
-    }[air] || {
+    }[air] || [];
+    const lightLines={
       dawn:['这么早，海边就咱俩。','天快亮了，我倒有点困了。'],
-      day:['脚底这块沙好烫，还是水里舒服。','你看左边那座灯塔，白天也亮着呢。'],
+      day:['脚底这块沙好烫，还是水里舒服。','白天看灯塔，倒显得矮了。'],
       sunset:['你看，海面上那一条金色的，好像能一路走过去。','太阳落得好快，刚才还在上面一点。'],
       night:['刚才数到第七颗星，忘了从哪儿开始数的了。','月亮在水里晃得我有点晕。']
     }[light] || [];
-    return pick([thought,...sky]) || pick(['坐久了腿有点麻……借我靠一下。','给你，刚捡到一块特别扁的石头。']);
+    // Overcast weather takes precedence over clear-sky observations.
+    const period={
+      dawn:'这会儿连沙子都是凉的。',day:'水壶搁哪儿了？我有点渴。',
+      sunset:'再坐一会儿就该回去了。',night:'这么晚了，浪声倒比白天清楚。'
+    }[light];
+    return pick([thought,period,...(sky.length?sky:lightLines),'坐久了，腿有点麻。','给你，刚捡的扁石头。']);
   }
   on(scene.querySelector('[data-sea-wind]'),'click',()=>{
     if (!available()) return;
     const blowing=scene.querySelector('[data-sea-wind]').getAttribute('aria-pressed')==='true';
-    say(blowing?'头发吹嘴里了……你往这边靠点，帮我挡一下。':'风小了，刚才说什么？');
+    say(pick(blowing?['头发吹进嘴里了。','往这边挪点，帮我挡挡风。','我就知道该带根发绳。']:['刚才说什么？','总算听得清了。','耳边一下子静了。']));
   });
   const chatter=setInterval(()=>{
     if(quiet){countTime();return;}
@@ -121,28 +118,29 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
     window.tideTone?.('reply',.86);
   },18000);
   on(window,'message',event=>{
-    if (quiet || event.data?.type!=='chaoxi-shore-touch' || event.source!==document.getElementById('stageFrame')?.contentWindow ||
-        event.origin!==location.origin || busy || mode!=='idle' || input.value || Date.now()-last<1200) return;
-    if (talk.hidden) show(true);
-    say(['手怎么这么凉，刚去玩水了？','再戳我就拿湿手碰你了哦。','好痒，等一下啦。'][touch++%3]);
+    if (event.data?.type!=='chaoxi-shore-touch' || event.source!==document.getElementById('stageFrame')?.contentWindow ||
+        event.origin!==location.origin || !available() || (event.data.zone!=='shy' && Date.now()-last<1200)) return;
+    const text=Tide.touchLine(event.data.zone);
+    if(!text)return;
+    say(text);
     window.tideTone?.('glass');
   });
-  on(scene.querySelector('canvas'),'pointerdown',e=>{
+  on(scene,'pointerdown',e=>{
+    if(!e.target.matches('.sea-surface,.sea-poster,.sea-scene'))return;
     if (quiet || e.button!==0 || !e.isPrimary) return;
     const rect=scene.getBoundingClientRect();
     const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
     if (y<.48) {
       spark(x,y,'shoot');
       window.tideTone?.('star',.92+x*.2);
-      if (!reduced.matches && available() && Date.now()-last>5500) say('诶，刚才那一下你看见没？我还没想好许什么愿呢。');
+      if (!reduced.matches && available() && Date.now()-last>5500) say(pick(['刚才那一下，你看见没？','又没来得及许愿。','跑得真快。']));
     } else if (scene.dataset.motion==='playing') {
-      spark(x,y,'splash');
-      if (available() && Date.now()-last>5500) say('啊……溅到我了！你站着别动。','屑屑眼');
+      if (available() && Date.now()-last>5500) say(pick(['行，站着别动。','溅我一袖子。','我可要泼回去了。']),'屑屑眼');
     }
   });
   on(scene.querySelector('[data-sea-ripple]'),'click',()=>{
     if(quiet)return;
-    if (available()) say('看我的，能把水花拨到你那边。');
+    if (available()) say(pick(['小心裤脚。','这回轮到我了。','你看，水纹碰到一起了。']));
     after(()=>{disturb(.38,.62,1);window.tideTone?.('drop',1.18);},420);
   });
   function show(open) {
@@ -189,14 +187,15 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
   // Each impact loses horizontal speed and height. The next arc begins at the previous contact.
   function skip(count,her,done) {
     let i=0, x=her ? .66 : .19,y=.76;
-    const {width,height}=scene.getBoundingClientRect();
     const stone=document.createElement('i');
+    stone.hidden=reduced.matches;
     stone.className='shore-stone'+(her?' pink':'');
     shell.append(stone);
     function arc() {
       const nx=x+(her?-1:1)*.11*.82**i, ny=y-.066*.78**i;
       const duration=Math.round(320*.87**i);
       if(!reduced.matches) {
+        const {width,height}=scene.getBoundingClientRect();
         const frames=[];
         for(let step=0;step<=12;step++){
           const f=step/12;
@@ -208,7 +207,6 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
       after(()=>{
         x=nx; y=ny; i++;
         disturb(x,y,1);
-        spark(x,y,'splash');
         window.tideTone?.('drop',(her?1.14:.85)+i*.085);
         score.textContent=(her?'小鱼丸':'你')+'　'+i+' 跳';
         if(i<count) arc();
@@ -232,21 +230,28 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
     if(!pressed||e.pointerId!==pressed.id)return;
     runner.style.animationPlayState='';
     const shot=pressed;
-    if(e.type==='pointercancel')pressed=null;
+    if(e.type==='pointercancel'||!play.contains(e.target))pressed=null;
     else after(()=>{if(pressed===shot)pressed=null;},500);
   }
   on(window,'pointerup',releaseAim);
   on(window,'pointercancel',releaseAim);
   on(window,'blur',()=>{pressed=null;runner.style.animationPlayState='';});
+  const cancel=document.createElement('button');
+  cancel.textContent='取消';cancel.hidden=true;play.after(cancel);
+  on(cancel,'click',()=>{
+    mode='idle';meter.hidden=cancel.hidden=true;pressed=null;runner.style.animationPlayState='';
+    play.textContent='打水漂';say('石头先搁在这儿。');refresh();
+  });
   on(play,'click',e=>{
+    if(e.detail>1)return;
     if (mode==='idle') {
       window.tideTone?.('glass',.81);
       mode='aim';
       target=reduced.matches ? .5 : .57+Math.random()*.25;
-      meter.hidden=false;
+      meter.hidden=cancel.hidden=false;
       meter.style.setProperty('--goal',target*100+'%');
       play.textContent='扔出去';
-      say(reduced.matches?'挑好了？扔一块试试。':round?'这次我挑了块薄的。你先。':'等白点进了金色那一截，再扔。让我看看你有多厉害。');
+      say(reduced.matches?'挑好了？扔一块试试。':round?'这次我挑了块薄的。你先。':'等白点进了金色那一截再扔。');
       pressed=null;
       refresh();
       return;
@@ -259,18 +264,20 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
     const mine=reduced.matches ? 2+Math.floor(Math.random()*5) : miss<=.1 ? 6 : Math.max(1,6-Math.floor(miss*10));
     const hers=2+Math.floor(Math.random()*5);
     mode='throw';
-    meter.hidden=true;
+    meter.hidden=cancel.hidden=true;
     refresh();
-    say('我数着呢……');
+    say(pick(['我来数。','看落点。','这块能跳几下？']));
     skip(mine,false,()=>{
-      say(mine>4?'这也太远了吧！换我换我。':'你这块太圆啦。看我挑的这块。');
+      say(pick(mine>4?['最后一下差点没看清。','这么远？我得使点劲了。','手腕怎么甩的？']:['看我这块。','我试试贴着水面扔。','这块薄，应该能多跳两下。']));
       skip(hers,true,()=>{
         round++;
         mode='idle';
         score.textContent='你 '+mine+'　·　她 '+hers;
         Tide.remember('skip',{mine,hers});
         context='在灯塔湾打水漂，我打了'+mine+'跳，小鱼丸打了'+hers+'跳';
-        say(mine===hers?'打平了！这把不算。':mine>hers?'好吧好吧，你赢了。下次石头我先挑。':'嘿嘿，赢啦。要不要把我这块借你？',mine>hers?'脸红':'屑屑眼');
+        say(pick(mine===hers?['平了。再来一把？','怎么连落点都差不多。','这局谁也别赖账。']:
+          mine>hers?['下回我先挑石头。','行，算你厉害。','早知道就跟你换了。']:
+          ['这局归我。','刚才那一下，你数上了吧？','下把给你也挑块薄的。']),mine>hers?'脸红':'屑屑眼');
         play.textContent='再来一局';
         window.tideTone?.('star',mine>=hers?1:.86);
         scene.dataset.round=round;
@@ -280,6 +287,7 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
   });
   function restore() {
     mode='idle'; input.value=draft;
+    talk.classList.remove('bottle-mode');
     $('.shore-who').firstChild.nodeValue='小鱼丸 ';
     refresh();
   }
@@ -288,22 +296,24 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
     savedLine=line.textContent;
     draft=input.value;
     mode='note';
+    talk.classList.add('bottle-mode');
     $('.shore-who').firstChild.nodeValue='我的漂流瓶 ';
-    say(note?'上回留下的纸条，可以改好再放回去。':'写好后点右边的箭头，下次来海边还能捞到。');
-    input.value=note;
-    refresh(); input.focus();
+    say(note?'这是上次留在瓶子里的信。':'封好这封信，下次再一起打开。');
+    letter.value=note;
+    refresh();letter.focus();
     window.tideTone?.('glass');
   });
   on(input,'input',refresh);
   on($('form'),'submit',e=>{
     e.preventDefault();
-    const value=input.value.trim();
+    const value=(mode==='note'?letter:input).value.trim();
+    if(mode==='note'&&!value){letter.focus();say('先写两句，再把瓶口封好。');return;}
     if(!value || busy || input.disabled) return;
     if(mode==='note') {
       try {localStorage.setItem(key,value);} catch {say('这台设备没能保存纸条，内容还在输入框里。');return;}
       note=value; restore();
       say('我不偷看。等下次来，咱们再把它捞上来。','脸红');
-      spark(.48,.58,'float');
+      disturb(.48,.58,.62);
       window.tideTone?.('glass');
       return;
     }
@@ -320,18 +330,41 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
     score.textContent='你 · '+value;
     busy=true;input.value='';say('…');refresh();
   });
-  activities(scene,{on,after,react,say,spark,disturb,show,refresh,renderWater,reduced,
-    hush,remember(kind,description,details){Tide.remember(kind,details);context=description;}});
-  const greetings=['来，往我这边坐一点。','你听，浪打在石头上跟打在沙滩上，声音差好多。'];
+  const rememberFn=(kind,description,details)=>{if(!Tide.remember(kind,details))return false;context=description;return true;};
+  // Keep each star path or held signal owned by a single pointer.
+  let activePointer=null;
+  function sandboxOn(node,type,handler){
+    if(!node.classList?.contains('bay-fx-canvas')||!type.startsWith('pointer'))return on(node,type,handler);
+    if(type==='pointercancel'){
+      const cancelDrag=()=>{
+        if(activePointer===null)return;
+        activePointer=null;
+        handler({type:'pointercancel'});
+      };
+      on(window,'blur',cancelDrag);
+      on(node,'lostpointercapture',e=>{if(e.pointerId===activePointer)cancelDrag();});
+    }
+    on(node,type,e=>{
+      if(e.isPrimary===false||activePointer!==null&&activePointer!==e.pointerId)return;
+      if(type==='pointerdown'&&e.button===0&&scene.matches('.sandbox-active'))activePointer=e.pointerId;
+      if(type==='pointerup'||type==='pointercancel')activePointer=null;
+      handler(e);
+    });
+  }
+  const sandbox=mountBaySandbox(scene,{on:sandboxOn,after,say,react,disturb,remember:rememberFn,reduced,refresh});
+  activities(scene,{on,after,react,say,spark,disturb,show,refresh,renderWater,reduced,sandbox,
+    hush,remember:rememberFn});
+  const greetings=['来，往我这边坐一点。','听，浪打在石头上，声音脆一点。'];
   const light=document.documentElement.dataset.light;
+  if(light==='dawn')greetings.push('沙滩上还没几行脚印。');
   if(light==='night')greetings.push('看那盏灯，隔一会儿就亮一下。');
   if(light==='sunset')greetings.push('快看，太阳快挨到海了。');
-  if(light==='day')greetings.push('我把鞋脱了。你要不要也下来踩踩水？');
+  if(light==='day')greetings.push('这边的水浅，下来踩踩？');
   if(note)greetings.push('上回那只瓶子还在呢，捞上来看看？');
   const air=document.documentElement.dataset.air;
-  if(air==='rain'||air==='snow')greetings.splice(1,greetings.length,air==='rain'?'过来，伞给你分一半。':'下雪了，你睫毛上沾了一点。');
+  if(air==='rain'||air==='snow')greetings.splice(1,greetings.length,air==='rain'?'站近点，伞不大。':'别动，你睫毛上有片雪。');
   say(pick(greetings));
   refresh();
-  return ()=>{if(quiet)hush(false);clearInterval(chatter);timers.forEach(clearTimeout);};
+  return ()=>{sandbox.dispose();if(quiet)hush(false);clearInterval(chatter);timers.forEach(clearTimeout);};
 }
 

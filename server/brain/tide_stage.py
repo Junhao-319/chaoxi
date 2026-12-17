@@ -46,7 +46,7 @@ def recall(moment):
     # Device supplies event types and scores only, never arbitrary text or private wishes.
     if not isinstance(moment,dict):
         return ''
-    facts={'sand':'一起在沙上画了画','shell':'一起捡到了贝壳','wish':'看流星时各自许过愿，愿望内容没有分享',
+    facts={'passage':'一起夜航送信，轮流掌舵和指灯','sand':'一起在沙上画了画','shell':'一起捡到了贝壳','wish':'看流星时各自许过愿，愿望内容没有分享',
            'photo':'在灯塔湾拍了合照','wave':'在潮线边一起躲浪花','sea':'正在灯塔湾看海'}
     kind=moment.get('kind')
     if not isinstance(kind,str):

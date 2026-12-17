@@ -25,12 +25,35 @@
   }
 
   (async function () {
+    if(window.__captureActions){
+      await check('离线动作预览',async()=>{
+        await page('小鱼丸','#/chat','#cin');
+        await until(()=>window.stageReady&&window.stageCatalog,30000);
+        document.getElementById('stageActions').click();
+        const actor=Tide.stage();
+        result.previews={};result.missing=[];
+        for(const b of document.querySelectorAll('.tu-drawer [data-action]')){
+          const id=b.dataset.action,key='tide.ui.preview.'+id;
+          localStorage.removeItem(key);
+          b.click();
+          try{
+            await until(()=>localStorage.getItem(key),3500);
+            result.previews[id]=JSON.parse(localStorage.getItem(key));
+          }catch{result.missing.push(b.textContent);}
+          document.querySelector('.tu-playbar button').click();
+          await delay(130);
+          verify(actor===Tide.stage(),'舞台已更换');
+        }
+        verify(Object.keys(result.previews).length===52,'未采集全部预览');
+      });
+      return;
+    }
     if(window.__roomUI){await checkRoom();return;}
     await check('Windows EXE 的 WebView2 首屏', async function () {
       var composer = await page('小鱼丸','#/chat','#cin');
       verify(getComputedStyle(document.documentElement).getPropertyValue('--moonlight').trim()==='#b9caff','共享配色未加载');
       verify(composer.getBoundingClientRect().width > 100, '输入框未布局');
-      verify(document.getElementById('ver').textContent.includes('2.8.3'), '不是新版本');
+      verify(document.getElementById('ver').textContent.includes('2.8.5'), '桌面版本应为 2.8.5');
       verify(document.getElementById('csend').getBoundingClientRect().height > 10, '发送按钮不可见');
       verify(document.querySelector('#topbar #nav [data-k="physio"]'),'生理面板不在顶部');
       verify(!document.querySelector('#side .nav-item'),'左栏仍然包含导航');
@@ -125,11 +148,7 @@
         status.click();
         verify(status.getAttribute('aria-expanded')==='true' && document.querySelector('#ccbody').offsetHeight>0,'状态卡未展开');
         status.click();
-        const phrases=document.querySelector('.phrase-toggle');
-        verify(phrases && document.querySelector('#chatPhrases').hidden,'快捷短语没有默认收起');
-        phrases.click();
-        verify(document.querySelector('#chatPhrases button').offsetWidth>0,'短语无法展开');
-        phrases.click();
+        verify(!document.querySelector('.phrase-toggle,#chatPhrases,.cquick,.chat-start'),'聊天页仍有预设短语');
         verify(document.querySelector('.chatbar .voice-ask')?.offsetWidth>0,'语音开关不可见');
         const box=play.closest('#cbox'),intro=play,who=chatLastWho,ts=chatLastTs;
         const sample=[['her','你看右边那艘小船'],['me','白帆那艘？'],['her','嗯！刚才还在灯塔边上呢，扭头跟你说句话的工夫，都快跑出画面了。'],['me','那再坐一会儿，看看它往哪儿去。']];
@@ -139,7 +158,7 @@
             choose(slot);await delay(980);
             verify(light.isConnected && document.elementFromPoint(box.getBoundingClientRect().left+10,box.getBoundingClientRect().top+10)!==light,'背景挡住消息');
             const bubbles=box.querySelectorAll('.crow .msg');
-            for (const control of ['#mhead','#ccard','.cquick','.chatbar']){
+            for (const control of ['#mhead','#ccard','.chatbar']){
               const paint=getComputedStyle(document.querySelector(control)).backgroundImage;
               const stops=[...paint.matchAll(/rgb\((\d+), (\d+), (\d+)\)/g)];
               verify(stops.length>0 && stops.every(stop=>Number(stop[1])<140 && Number(stop[2])<155),control+' 出现亮底 '+paint);
@@ -153,6 +172,342 @@
       }finally{choose(0)}
     });
     await delay(230);
+    await check('首页、非遮挡抽屉与快捷换装',async()=>{
+      const frame=document.getElementById('stageFrame'),actor=Tide.stage();
+      const home=await page('首页','#/home','.tu-home');
+      await delay(1100);
+      window.chrome.webview.postMessage('flow-01');await delay(460);
+      verify(home.clientHeight>200&&frame.clientWidth>180,'首页角色或信息未显示');
+      await page('小鱼丸','#/chat','#cin');
+      await until(()=>!document.getElementById('stageActions').disabled,4500);
+      const panel=()=>document.querySelector('.tu-drawer');
+      function checkBounds(){
+        const a=frame.getBoundingClientRect(),b=panel().getBoundingClientRect();
+        verify(a.width>140&&a.height>130&&frame.contentWindow.PhysioStudio.avatar.app.screen.height>120,'角色画布尺寸过小 '+a.width+'×'+a.height);
+        verify(a.right<=b.left+1||a.bottom<=b.top+1,'抽屉遮挡立绘');
+        verify(b.height>200&&panel().querySelector('.tu-list').clientHeight>60,'内容区高度异常');
+      }
+      document.getElementById('stageActions').click();await delay(360);checkBounds();
+      await until(()=>panel().querySelectorAll('[data-preview] img').length===52&&[...panel().querySelectorAll('[data-preview] img')].every(img=>img.naturalWidth>0),5000);
+      verify([...panel().querySelectorAll('[data-preview] img')].every(img=>img.naturalWidth>0),'预览解码失败');
+      const search=panel().querySelector('input');
+      search.value='举手';search.dispatchEvent(new Event('input'));
+      const chosen=panel().querySelector('[data-action]');
+      verify(chosen?.textContent==='举手','中文检索失败');
+      chosen.click();
+      await until(()=>panel().querySelector('.tu-state').textContent.includes('播放中'),4500);
+      await delay(460);window.chrome.webview.postMessage('flow-02');await delay(480);
+      const savedStars=localStorage.getItem('tide.ui.stars');
+      try{
+        verify(panel().querySelector('[data-preview] img')?.naturalWidth>0,'未缓存真实动作预览');
+        const star=panel().querySelector('.tu-icon');
+        if(star.getAttribute('aria-pressed')!=='true')star.click();
+        for(const tab of ['收藏','最近']){
+          [...panel().querySelectorAll('.tu-tab')].find(b=>b.textContent===tab).click();
+          verify(panel().querySelector('[data-action]')?.textContent==='举手',tab+'未显示动作');
+        }
+      }finally{
+        if(savedStars===null)localStorage.removeItem('tide.ui.stars');else localStorage.setItem('tide.ui.stars',savedStars);
+      }
+      panel().querySelector('.tu-playbar button').click();
+      await until(()=>!actor.motionBusy,2000);
+      panel().querySelector('.tu-playbar button:last-child').click();
+      panel().querySelector('.stage-picker-head button').click();
+      document.getElementById('stageQuick').click();await until(()=>panel().querySelector('.tu-tabs'),10000);
+      await delay(360);checkBounds();window.chrome.webview.postMessage('flow-03');await delay(450);
+      verify(actor===Tide.stage(),'新增了角色实例');
+      const tabByName=name=>[...panel().querySelectorAll('.tu-tab')].find(b=>b.textContent===name);
+      tabByName('模型部件').click();
+      const original=actor.outfit.Clothes5;
+      const tail=()=>panel().querySelector('[role=switch]');
+      verify(tail()?.textContent==='尾巴','模型部件不存在');
+      tail().click();
+      await until(()=>Math.abs(actor.outfit.Clothes5-original)>.9,2500);
+      tail().click();
+      await until(()=>Math.abs(actor.outfit.Clothes5-original)<.1,2500);
+      verify(actor.outfit.Clothes1===1&&actor.outfit.Clothes4===1,'尾巴开关改变了短裙或脱鞋');
+      tabByName('常用').click();
+      verify(!home.textContent.includes('未确认的事'),'首页暴露内部指令');
+      const savedFetch=window.fetch,savedCache=cache,oldChoice=outfitChoice;
+      const oldStorage=Object.entries(localStorage);
+      try{
+        const first=panel().querySelector('.tu-choice:enabled');
+        if(first){
+          let received;
+          cache={...cache};
+          window.fetch=(url,opts)=>{
+            if(String(url).endsWith('wardrobe/wear')){
+              received=JSON.parse(opts.body).id;
+              return Promise.resolve(Response.json({ok:true,name:'测试换装'}));
+            }
+            return savedFetch(url,opts);
+          };
+          first.click();
+          await until(()=>received&&document.querySelector('#mhead .cc-outfit').textContent==='测试换装',2500);
+          verify(panel().querySelector('.tu-choice[aria-pressed=true]'),'抽屉未同步衣柜状态');
+        }
+      }finally{
+        window.fetch=savedFetch;cache=savedCache;outfitChoice=oldChoice;
+        for(const key of ['fb:wardrobe','fb:outfit-choice','tide.ui.worn','tide.ui.wearCounts']){
+          const saved=oldStorage.find(([k])=>k===key);
+          if(saved)localStorage.setItem(key,saved[1]);else localStorage.removeItem(key);
+        }
+        refreshOutfitLabels();
+      }
+      TideUI.close();
+      try{
+        window.chrome.webview.postMessage('test-narrow');await until(()=>innerWidth===390,3500);
+        document.querySelector('.mobile-stage').click();
+        document.getElementById('stageActions').click();await delay(450);checkBounds();
+        window.chrome.webview.postMessage('flow-04');await delay(550);
+        verify(document.querySelector('#nav [data-k=more]').getBoundingClientRect().right<=390,'导航溢出');
+      }finally{
+        TideUI.close();document.body.classList.remove('show-stage');
+        window.chrome.webview.postMessage('test-wide');await until(()=>innerWidth>720,3500);
+      }
+      await page('控制台','#/console','.mon-console');
+      const dev=[...document.querySelectorAll('#actions button')].find(b=>b.textContent==='开发者设置');
+      verify(dev,'缺少调试入口');dev.click();await delay(2600);
+      const fps=Number(document.querySelector('#tu-dev dd').textContent);
+      verify(fps>0&&fps<=1000,'FPS 异常 '+fps);
+      const stamp=frame.contentWindow.performance.now();
+      const measure=frames=>actor.diagnostics.call({...actor,frames}).averageFPS;
+      verify(measure([stamp,stamp])===0&&measure([stamp-.1,stamp])===0,'重复或极短采样异常');
+      verify(measure(Array.from({length:61},(_,i)=>stamp-1000+i*1000/60))===60,'正常帧率计算错误');
+      window.chrome.webview.postMessage('flow-05');await delay(350);
+      document.getElementById('tu-dev').close();
+      await page('小鱼丸','#/chat','#cin');
+      TideUI.close();
+    });
+    await check('休息状态与舞台回执恢复',async()=>{
+      const original=window.fetch,send=window.sendStageCommand;
+      try{
+        window.fetch=(url,opts)=>{
+          if(url==='api/life')return Promise.resolve(Response.json({now:{asleep:true,activity:'做饭'}}));
+          if(url==='api/chat/day')return Promise.resolve(Response.json({activity:'去上课'}));
+          return original(url,opts);
+        };
+        const home=await page('首页','#/home','.tu-home');
+        await until(()=>home.textContent.includes('睡着了'),10000);
+        verify(!/做饭|去上课/.test(home.textContent),'睡眠时错误显示活动');
+        window.fetch=original;
+        await page('小鱼丸','#/chat','#cin');
+        window.sendStageCommand=()=>{};
+        document.getElementById('stageActions').click();
+        const action=document.querySelector('.tu-drawer [data-action]');
+        action.click();verify(action.disabled,'等待期间未锁定');
+        TideUI.receive({type:'chaoxi-dance',playing:true,request:-1});
+        verify(action.disabled,'旧回执干扰');
+        await until(()=>!action.disabled,11500);
+      }finally{window.fetch=original;window.sendStageCommand=send;TideUI.close();await page('小鱼丸','#/chat','#cin');}
+    });
+    await check('三主题组件状态与跨页单实例舞台',async()=>{
+      const savedTheme=document.body.dataset.theme;
+      const probe=document.createElement('div');
+      probe.style.cssText='position:fixed;left:-9999px;top:0;visibility:hidden';
+      document.body.appendChild(probe);
+      try{
+        const accents=new Set();
+        for(const t of ['ocean','hearth','stars']){
+          document.body.dataset.theme=t;
+          accents.add(getComputedStyle(document.body).getPropertyValue('--tu-accent').trim());
+        }
+        verify(accents.size===3,'三套主题强调色未区分');
+        for(const cls of ['tu-primary','tu-secondary','tu-text','tu-icon','tu-tool','tu-choice','tu-tab','tu-switch','tu-emotion']){
+          const b=document.createElement('button');b.className='tu-control '+cls;b.textContent='x';
+          probe.appendChild(b);
+          b.setAttribute('aria-pressed','true');
+          verify(getComputedStyle(b).borderColor!=='rgba(0, 0, 0, 0)','选中态缺少边框 '+cls);
+          b.setAttribute('aria-busy','true');
+          verify(getComputedStyle(b).pointerEvents==='none'&&getComputedStyle(b).cursor==='progress','加载态异常 '+cls);
+          b.removeAttribute('aria-busy');b.disabled=true;
+          verify(parseFloat(getComputedStyle(b).opacity)<=0.55&&getComputedStyle(b).cursor==='not-allowed','禁用态异常 '+cls);
+        }
+        const rng=document.createElement('input');rng.type='range';rng.className='tu-range';rng.disabled=true;
+        probe.appendChild(rng);
+        verify(parseFloat(getComputedStyle(rng).opacity)<=0.55&&getComputedStyle(rng).cursor==='not-allowed','滑杆禁用态异常');
+      }finally{
+        probe.remove();
+        if(savedTheme)document.body.dataset.theme=savedTheme;
+      }
+      const actor=Tide.stage();
+      verify(actor&&actor.app.ticker.started,'聊天页舞台未运行');
+      const btn=document.getElementById('stageActions');
+      btn.focus();btn.click();
+      verify(!!document.querySelector('.tu-drawer'),'抽屉未打开');
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      verify(!document.querySelector('.tu-drawer'),'Esc 未关闭抽屉');
+      verify(document.activeElement===btn,'Esc 关闭后未恢复焦点');
+      try{
+        await page('生理面板','#/physio','.physio-page');
+        await delay(300);
+        verify(!actor.app.ticker.started,'生理页期间共享舞台未暂停');
+        await page('关于','#/about','.ab-foot');
+        await delay(250);
+        verify(!actor.app.ticker.started,'非舞台页期间共享舞台未暂停');
+      }finally{
+        await page('小鱼丸','#/chat','#cin');
+      }
+      await until(()=>actor.app.ticker.started,3000);
+      verify(Tide.stage()===actor,'切页返回后舞台实例变化');
+      return '3主题+9类控件状态+Esc焦点恢复+跨页单实例通过';
+    });
+    await check('桌宠和舞台状态',async()=>{
+      await page('小鱼丸','#/chat','#cin');
+      const actor=Tide.stage();
+      const original=actor.outfit.Clothes5;
+      try{
+        for(const visible of [true,false]){
+          actor.setOutfit({tail:visible});
+          await until(()=>actor.outfit.Clothes5===Number(visible),3000);
+          document.querySelector('.pet-launch').click();
+          await until(()=>document.documentElement.classList.contains('desktop-pet'),4000);
+          await delay(500);
+          verify(document.querySelector('.pet-dock').offsetHeight>0,'桌宠缺少返回入口');
+          if(visible)window.chrome.webview.postMessage('flow-08');
+          await delay(400);
+          verify(Tide.stage()===actor&&actor.app.ticker.started,'桌宠舞台未启动');
+          document.querySelector('.pet-dock button:last-child').click();
+          await until(()=>!document.documentElement.classList.contains('desktop-pet'),3500);
+          verify(actor.outfit.Clothes5===Number(visible)&&actor.outfit.Clothes1===1&&actor.outfit.Clothes4===1,'桌宠改变服装');
+        }
+      }finally{
+        actor.setOutfit({tail:original>.5});
+        window.chrome.webview.postMessage('win:restore');
+      }
+    });
+    await check('独立衣柜展台、资源清单与灯塔湾沉浸模式',async()=>{
+      const actor=Tide.stage(),savedLooks=localStorage.getItem('tide.ui.looks');
+      try{
+        const manifest=await TideUI.loadManifest();
+        verify(manifest&&Object.keys(manifest.outfits||{}).length===50,'服装资源清单未覆盖50套真实套装');
+        await page('衣柜','#/wardrobe','.tu-wspot');
+        await delay(350);
+        verify(document.body.classList.contains('wardrobe-mode'),'衣柜未进入独立展示模式');
+        verify(Tide.stage()===actor,'衣柜创建了额外 Live2D 实例');
+        if(innerWidth>900)verify(document.getElementById('stageFrame').clientWidth>180,'桌面衣柜未复用 Live2D 展示区');
+        verify(document.querySelectorAll('.tu-wparts [role=switch]').length>=1,'缺少真实立绘部件开关');
+        const cards=[...document.querySelectorAll('.set-preview')];
+        if(cards.length>1){
+          const other=cards.find(c=>!c.classList.contains('on'))||cards[0];
+          other.querySelector('.tu-set-prev').click();
+          verify(document.querySelector('.tu-wstatus').textContent.includes('试穿预览中'),'衣柜预览状态未切换');
+          document.querySelector('.tu-wspot-actions button:last-child').click();
+          verify(document.querySelector('.tu-wstatus').textContent.includes('当前穿着'),'衣柜未恢复当前穿着');
+        }
+        const firstStar=document.querySelector('.tu-set-star');
+        if(firstStar){
+          firstStar.click();
+          const favBtn=document.querySelector('.tu-wbar .tu-tab');
+          favBtn.click();
+          verify(document.querySelectorAll('.set-preview').length>=1,'衣柜收藏筛选无结果');
+          favBtn.click();
+        }
+        window.chrome.webview.postMessage('wardrobe-preview');await delay(350);
+        const scene=await page('看海','#/sea','.sea-scene');
+        await until(()=>scene.querySelector('[data-sea-immersive]')&&scene.querySelector('.shore-extra'),5000);
+        scene.querySelector('[data-sea-immersive]').click();
+        verify(scene.classList.contains('tu-immersive')&&document.body.classList.contains('sea-immersive'),'灯塔湾沉浸模式未生效');
+        verify(!scene.querySelector('.tu-immersive-exit').hidden,'缺少退出沉浸按钮');
+        window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        verify(!scene.classList.contains('tu-immersive'),'Esc 未退出沉浸模式');
+        scene.querySelector('.shore-bottle').click();
+        verify(scene.querySelector('.shore-talk').classList.contains('bottle-mode'),'漂流瓶信件样式未生效');
+        scene.querySelector('.shore-bottle').click();
+        verify(!scene.querySelector('.shore-talk').classList.contains('bottle-mode'),'漂流瓶取消后未恢复');
+        scene.querySelector('.shore-extra').click();
+        verify([...scene.querySelectorAll('.play-rack-title')].map(n=>n.textContent).join('/')==='海边随玩/海边互动/回忆与氛围','一起玩分组标题缺失');
+        scene.querySelector('.passage-launch').click();
+        const order=key=>document.querySelector('.passage [data-order="'+key+'"]');
+        const sail=key=>order(key).click();
+        window.chrome.webview.postMessage('flow-09');await delay(500);
+        sail('北');order('退').click();
+        for(const dir of ['北','北','东','东'])sail(dir);
+        verify(order('南')?.classList.contains('guide'),'返航缺少灯塔引导');
+        document.querySelector('.passage').close();
+        scene.querySelector('.passage-launch').click();
+        for(const dir of ['南','南','西','西'])sail(dir);
+        order('存').click();
+        verify(Tide.recall('夜航').turns===8&&document.querySelector('.passage-card'),'夜航存档缺失');
+        document.querySelector('dialog[open]').close();
+        window.chrome.webview.postMessage('sea-preview');await delay(350);
+        return '独立衣柜展台+50套Manifest+单实例Live2D+灯塔湾沉浸与漂流瓶通过';
+      }finally{
+        if(savedLooks===null)localStorage.removeItem('tide.ui.looks');else localStorage.setItem('tide.ui.looks',savedLooks);
+        await page('小鱼丸','#/chat','#cin');
+      }
+    });
+    await check('星海记忆与生活模块重构',async()=>{
+      try{
+        await page('记忆星图','#/star','#starcanvas');
+        const toggle=document.querySelector('[data-star-view]');
+        verify(!!toggle,'星图缺少列表切换按钮');
+        toggle.click();
+        verify(!document.querySelector('.tu-star-list').hidden&&toggle.textContent==='星图','星图列表视图未打开');
+        toggle.click();
+        verify(document.querySelector('.tu-star-list').hidden,'星图列表视图未收起');
+        await page('概览','#/overview','.tiles');
+        verify(getComputedStyle(document.querySelector('.tile .tn')).color===getComputedStyle(document.querySelector('.hero .hn')).color,'概览入口与标题色不一致');
+        window.chrome.webview.postMessage('overview-preview');await delay(300);
+        await page('日记本','#/diary','#view > *');
+        if(document.querySelector('.tu-diary-shell')){
+          verify(getComputedStyle(document.querySelector('.tu-diary-pages .dgrid')).display==='flex','日记本未切换为单栏阅读流');
+        }
+        await page('时间线','#/timeline','#view > *');
+        if(document.querySelector('.tl')){
+          verify(!!document.querySelector('.tu-tl-filters'),'时间线缺少类型筛选条');
+        }
+        document.querySelector('#nav [data-k=more]').click();
+        [...document.querySelectorAll('.tide-menu button')].find(b=>b.textContent.includes('日常小事')).click();
+        verify(!!document.querySelector('dialog.tu-daybook[open]'),'日常小事样式未挂载');
+        document.querySelector('dialog.tu-daybook[open]').close();
+        Tide.journal();
+        verify(!!document.querySelector('dialog.tu-seaside-journal[open]'),'海边回忆样式未挂载');
+        document.querySelector('dialog.tu-seaside-journal[open]').close();
+        return '星图列表切换+概览非对称展板+日记单栏书页+时间线筛选+海边弹窗通过';
+      }finally{
+        await page('小鱼丸','#/chat','#cin');
+      }
+    });
+    await check('系统设置、天气模式与关于页',async()=>{
+      try{
+        await page('设置','#/settings','.tu-settings');
+        verify(document.querySelectorAll('.tu-set-nav .tu-tab').length===12,'设置分类缺失');
+        document.querySelectorAll('.tu-set-nav .tu-tab')[1].click();
+        verify(document.querySelector('.tu-set-card h2').textContent==='动效与拖尾','设置分类切换失败');
+        Tide.weather();
+        verify(!!document.querySelector('.sky-sheet .tu-sky-mode'),'天气弹窗缺少模式标识');
+        document.querySelector('.sky-sheet[open]').close();
+        window.tidePreferences();
+        verify(document.querySelectorAll('.tu-presence-sheet h3').length===2,'提醒与陪伴缺少分组标题');
+        document.querySelector('.tu-presence-sheet[open]').close();
+        await page('关于','#/about','.about-ver');
+        verify(!!document.querySelector('.ab-logo')&&!!document.querySelector('.ab-foot a'),'关于页品牌标识或授权链接缺失');
+        return '统一设置4分类+天气模式标识+提醒分组+独立品牌关于页通过';
+      }finally{
+        await page('小鱼丸','#/chat','#cin');
+      }
+    });
+    await check('跨模块状态同步、音频分层与星尘特效',async()=>{
+      const savedTrail=localStorage.getItem('tide.ui.trail'),savedVol=localStorage.getItem('tide:uiVolume');
+      try{
+        const fx=document.getElementById('tu-fx');
+        verify(fx&&getComputedStyle(fx).pointerEvents==='none','星尘特效画布缺失或拦截点击');
+        const audioManifest=await fetch('audio-manifest.json').then(r=>r.json());
+        verify(Object.keys(audioManifest.events||{}).length>=7,'音效接入清单事件不完整');
+        await page('设置','#/settings','.tu-settings');
+        document.querySelectorAll('.tu-set-nav .tu-tab')[2].click();
+        const slider=document.querySelector('input[aria-label="UI 反馈音量"]');
+        verify(!!slider,'缺少 UI 音量分层滑杆');
+        slider.value='60';slider.dispatchEvent(new Event('input'));
+        verify(localStorage.getItem('tide:uiVolume')==='0.6','UI 音量未持久化');
+        return '星尘画布+7类音效Manifest+分层音量+设置同步通过';
+      }finally{
+        if(savedTrail===null)localStorage.removeItem('tide.ui.trail');else localStorage.setItem('tide.ui.trail',savedTrail);
+        if(savedVol===null)localStorage.removeItem('tide:uiVolume');else localStorage.setItem('tide:uiVolume',savedVol);
+        await page('小鱼丸','#/chat','#cin');
+      }
+    });
     if(window.__quickUI){
       await check('打水漂 · 判定和取消',async function(){
         const scene=await page('看海','#/sea','.sea-scene');
@@ -210,7 +565,7 @@
       return;
     }
     await check('QQ 表情包', async function () {
-      document.querySelector('button[title="表情"]').click();
+      document.querySelector('button[aria-label="聊天表情包"]').click();
       var panel = document.querySelector('#cemoji[open]');
       verify(panel.getBoundingClientRect().height >= 380,'表情面板高度不够');
       var tiles = await until(function () {
@@ -333,7 +688,11 @@
       }
       send('pointermove','mouse',3,0);
       verify(avatar.pointerPhase === 'idle','鼠标滑过直接触发摸头');
-      await until(function(){return avatar.pointerPhase === 'hover' && avatar.pet.active;},1500);
+      await until(function(){return avatar.pointerPhase === 'hover';},1500);
+      verify(!avatar.pet.active,'静止停留被当成抚摸');
+      point[0]+=Math.max(12,rect.width*.05);
+      send('pointermove','mouse',3,0);
+      verify(avatar.pet.active,'停留后移动没有开始抚摸');
       send('pointerleave','mouse',3,0);
       verify(avatar.pointerPhase==='idle'&&!avatar.pet.active,'移出后未退出摸头');
       send('pointerdown','touch',4,1);
@@ -369,11 +728,11 @@
       document.querySelector('#stageActions').click();
       var buttons = Array.from(document.querySelectorAll('.stage-picker button'));
       verify(!buttons.some(function (b){return blocked.test(b.textContent);}), '聊天舞台菜单有被移除的选项');
-      var hand = buttons.find(function (b){return b.textContent === '默认手切举手';});
+      var hand = buttons.find(function (b){return b.textContent === '举手';});
       verify(hand,'没有找到举手菜单');
       hand.click();
       await until(function () {
-        return document.querySelector('#stageActionFeedback').textContent === '默认手切举手';
+        return document.querySelector('#stageActionFeedback').textContent === '举手';
       },5000);
       await until(function () {return !avatar.motionBusy && core.getParameterValueById('Movement2')>.75;},5000);
       avatar.setOutfit({shoes:true,skirt:'long',size:'small'});
@@ -617,7 +976,7 @@
     await check('消息搜索', async function () {
       await page('搜索聊天记录','#/chat-search','input[type=search]');
     });
-    await check('快捷短语填入草稿后由用户发送', async function () {
+    await check('自由输入和单条语音切换保留草稿', async function () {
       var composer = await page('小鱼丸','#/chat','#cin');
       var initial = composer.value;
       var sends = 0, original = window.fetch;
@@ -626,10 +985,8 @@
         return original.call(this,path,init);
       };
       try {
-        composer.value = '';
-        document.querySelector('.phrase-toggle').click();
-        document.querySelector('.cquick button').click();
-        verify(document.activeElement === composer && composer.value === '抱抱' && sends === 0,'快捷短语越过了发送确认');
+        composer.focus();composer.value='抱抱';composer.oninput();
+        verify(!document.querySelector('.phrase-toggle,#chatPhrases,.cquick,.chat-start') && sends===0,'聊天页存在预设短语或自动发送');
         document.querySelector('.voice-ask').click();
         verify(composer.value === '抱抱' && sends===0 && document.querySelector('.voice-ask[aria-pressed=true]'),'语音按钮污染草稿或自动发出');
         document.querySelector('.voice-ask').click();
@@ -641,8 +998,8 @@
         verify(mute.getAttribute('aria-pressed')==='true','没有恢复音效');
       } finally { composer.value = initial; composer.oninput(); window.fetch = original; }
     });
-    await check('五个主入口、天气和语音输入',async function(){
-      verify(document.querySelectorAll('#nav > .nav-item').length===5,'入口数量偏差');
+    await check('五个主入口、更多、天气和语音输入',async function(){
+      verify(document.querySelectorAll('#nav > .nav-item').length===6,'入口数量偏差');
       document.querySelector('#nav [data-k=more]').click();
       var panel=document.querySelector('.tide-menu'),test=panel.querySelector('[data-k=physio]');
       var box=test.getBoundingClientRect();
@@ -675,15 +1032,17 @@
       const frame=document.getElementById('stageFrame'),studio=frame.contentWindow.PhysioStudio;
       const avatar=studio.avatar,b=studio.behavior;
       verify(b && avatar.ready,'自主动作未加载');
-      const old=avatar.expressionHold;
-      avatar.expressionHold=null;
+      const old=avatar.expressionHold,phys=avatar.getState().physiology,wasAsleep=phys.asleep;
+      // This test specifically exercises interruption of an awake idle animation.
+      try{
+      phys.asleep=false;avatar.expressionHold=null;
       b.start('hair');await delay(850);
       window.chrome.webview.postMessage('habit-preview');
       verify(avatar.habit?.kind==='hair','动作提前结束');
       await delay(320);
       b.attend('typing');
       verify(!avatar.habit,'输入未打断待机');
-      b.attend('idle');avatar.expressionHold=old;
+      }finally{b.attend('idle');avatar.expressionHold=old;phys.asleep=wasAsleep;}
     });
     await check('流式神态选择与去重',async function(){
       var saved=window.fetch,avatar=Tide.stage(),before=avatar.expressionHold;
@@ -912,15 +1271,22 @@
         verify(slider.width > 100 && slider.height >= 28 && slider.right <= 390,'窄屏生理滑块被裁切或点击区域太小');
       } finally { mobile.remove(); }
     });
+    window.chrome.webview.postMessage('test-desktop');
+    await until(()=>innerWidth===1228&&innerHeight===1100,5000);
     await checkRoom();
     async function checkRoom(){
     await check('Lysmor 官方房间 · 3D、第一人称、灯光和 2D 户型', async function () {
       var saved = window.fetch;
       window.fetch = function (path,init) {
         if (path === 'api/chat/boot?n=1') return Promise.resolve(Response.json({place:'宿舍床上'}));
+        if(path==='physio/api/state')return saved.call(this,path,init).then(async r=>{
+          const snapshot=await r.json();
+          return Response.json({...snapshot,physiology:{...snapshot.physiology,asleep:false}});
+        });
         return saved.call(this,path,init);
       };
       try {
+        await window.ChaoxiPhysio.read(true);
         var frame = await page('小鱼丸的家','#/house','.house-frame');
         var doc = await until(function () { return frame.contentDocument?.getElementById('loading') && frame.contentDocument; },6000);
         frame.contentWindow.addEventListener('error',ev=>result.roomError=ev.message+' '+ev.lineno);
@@ -958,8 +1324,9 @@
         await delay(900);window.chrome.webview.postMessage('roof-preview');await delay(540);
         doc.querySelector('[data-room=hall]').click();
         verify(doc.getElementById('fpbar').querySelector('.tag').textContent.includes('玄关'),'玄关视角没有切换');
-        verify(!frame.contentWindow.performance.getEntriesByType('resource')
-          .some(function(entry) { return entry.name.includes('/static/models/'); }), '3D 房间仍请求未打包的家具');
+        var modelEntries = frame.contentWindow.performance.getEntriesByType('resource')
+          .filter(function(entry) { return entry.name.includes('/static/models/'); });
+        verify(modelEntries.length > 0 && modelEntries.every(function(e) { return !e.responseStatus || e.responseStatus === 200; }), '3D 房间已打包的家具模型加载失败');
         doc.querySelector('[data-fp=exit]').click();
         verify(viewport.dataset.enclosed==='false','俯视仍有屋顶');
         var lamp = doc.querySelector('[data-act=lamp]');
@@ -1154,10 +1521,10 @@
         result.shore={samples:intervals.length,drawn,elapsed:performance.now()-start,median:intervals[Math.floor(.5*intervals.length)],p95:intervals[Math.floor(.95*intervals.length)],max:intervals.at(-1),over33:intervals.filter(t=>t>33.5).length};
         await until(()=>scene.dataset.round==='1',5500);
         scene.querySelector('.shore-bottle').click();
-        shoreInput.value='拾一枚贝壳';
+        scene.querySelector('.bay-letter').value='拾一枚贝壳';
         scene.querySelector('.sea-send').click();
         scene.querySelector('.shore-bottle').click();
-        verify(shoreInput.value==='拾一枚贝壳','漂流瓶丢失');
+        verify(scene.querySelector('.bay-letter').value==='拾一枚贝壳','漂流瓶丢失');
         scene.querySelector('.shore-bottle').click();
         var realFetch=window.fetch, sent='';
         try {
@@ -1221,9 +1588,9 @@
       verify(Tide.recall('上次许愿').kind==='wish' && !JSON.stringify(Tide.recall('许愿')).includes('测试愿望'),'愿望隐私');
       d=play('捡贝壳');
       d.querySelector('.shells button').click();
-      verify(d.querySelectorAll('[data-pick]').length===2,'没有一起选贝壳');d.close();
+      verify(d.querySelectorAll('[data-face=open]').length===1&&d.querySelectorAll('.pairs button').length===10,'翻贝壳失败');d.close();
       d=play('追浪花');d.querySelector('.accent').click();d.querySelector('.accent').click();
-      verify(Tide.recall('躲浪')?.kind==='wave','没有记下追浪');d.close();
+      verify(d.querySelectorAll('.swells g').length===6,'六道浪花没有加载');d.close();
       d=play('沙滩画画');verify(d.querySelector('canvas').width===840,'沙画板尺寸不对');d.close();
       play('安静陪伴');
       verify(scene.classList.contains('silent-bay') && scene.querySelector('.shore-talk').hidden,'安静模式仍有对话');

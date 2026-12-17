@@ -23,9 +23,58 @@ function banner(text,kind='message'){
   };
   clearTimeout(timer);timer=setTimeout(()=>b.remove(),5600);
 }
+let deferred=false;
+const drinkMinutes=()=>[30,60,90].includes(Number(localStorage.getItem('coast:sipMinutes')))?Number(localStorage.getItem('coast:sipMinutes')):60;
+let sipDue=Date.now()+drinkMinutes()*60000;
+function delaySip(minutes){sipDue=Date.now()+minutes*60000;document.getElementById('sip-note')?.remove();}
+function silenceSip(){
+  if(!on('sip')||Date.now()<Number(localStorage.getItem('coast:sipPause'))||
+     document.hidden||quiet()||window.chatPhysio?.asleep||
+     document.querySelector('dialog[open],#tide-banner,.voice-room:not([hidden])')){
+    if(Date.now()>=sipDue||document.getElementById('sip-note'))delaySip(drinkMinutes());
+    return true;
+  }
+  return false;
+}
+setInterval(()=>{
+  if(silenceSip()||Date.now()<sipDue)return;
+  delaySip(drinkMinutes());
+  const note=document.createElement('aside');note.id='sip-note';note.setAttribute('role','status');
+  const line=document.createElement('span');line.textContent='陪我歇一会儿，喝口水吧。';note.append(line);
+  for(const [label,minutes] of [['喝过啦',drinkMinutes()],['稍后提醒',10]]){
+    const b=document.createElement('button');b.type='button';b.textContent=label;
+    b.onclick=()=>delaySip(minutes);note.append(b);
+  }
+  document.body.append(note);
+  // 只在提醒可见期间监听弹窗和语音通话，避免等到下一轮轮询才静默。
+  const observer=window.MutationObserver && new MutationObserver(()=>{
+    if(!note.isConnected)observer.disconnect();
+    else silenceSip();
+  });
+  observer?.observe(document.body,{childList:true});
+  setTimeout(()=>{observer?.disconnect();note.remove();},16000);
+},15000);
+function quiet(){
+  return document.fullscreenElement||document.documentElement.dataset.power==='fullscreen'||
+    document.querySelector('dialog.passage[open],.voice-room.speaking')||
+    document.documentElement.classList.contains('desktop-pet')||Number(localStorage.getItem('coast:quietUntil'))>Date.now();
+}
+setInterval(()=>{
+  if(!deferred||document.hidden||quiet())return;
+  deferred=false;
+  if(allowed())banner('有新消息，方便时再看吧');
+},10000);
+for(const event of ['fullscreenchange','visibilitychange'])document.addEventListener(event,silenceSip);
+window.addEventListener('tide-display',silenceSip);
+window.addEventListener('storage',e=>{
+  if(['coast:sip','coast:sipMinutes','coast:sipPause'].includes(e.key))delaySip(drinkMinutes());
+  else if(e.key==='coast:quietUntil')silenceSip();
+});
 window.tideAlert=id=>{
   if(!allowed() || (id && id<=previous))return;
   if(id)previous=id;
+  if(quiet()){deferred=true;return true;}
+  deferred=false;
   if(!document.hidden)banner('小鱼丸发来了新消息');
   native('message');
   return true;
@@ -47,6 +96,8 @@ window.tideActivity=topic=>{
 };
 window.tidePreferences=()=>{
  const d=Tide.openDialog('提醒与陪伴');
+ d.classList.add('tu-presence-sheet');
+ const heading=t=>{const h=document.createElement('h3');h.textContent=t;d.append(h);};
  function row(label,info,checked,change){
    const b=document.createElement('button');b.type='button';b.className='presence-setting';
    const title=document.createElement('b'),hint=document.createElement('small');
@@ -55,7 +106,32 @@ window.tidePreferences=()=>{
    b.onclick=()=>{checked=!checked;b.setAttribute('aria-pressed',String(checked));change(checked);};
    d.append(b);
  }
+ heading('系统与消息提醒');
  row('消息提醒','回复和主动消息都提醒，系统通知隐藏正文。',allowed(),v=>{set('alerts',v);if(v&&mobile)native('permission');});
+ const pause=document.createElement('button');
+ const refresh=()=>{pause.textContent=Number(localStorage.getItem('coast:quietUntil'))>Date.now()?'恢复消息提醒':'专注半小时';};
+ refresh();
+ pause.onclick=()=>{
+   const active=Number(localStorage.getItem('coast:quietUntil'))>Date.now();
+   localStorage.setItem('coast:quietUntil',String(active?0:Date.now()+1800000));refresh();silenceSip();
+ };
+ d.append(pause);
+ heading('日常关心');
+ row('喝水提醒','仅在潮汐内显示。专注、全屏和桌宠模式下保持安静。',on('sip'),v=>{set('sip',v);delaySip(drinkMinutes());});
+ const period=document.createElement('select');period.setAttribute('aria-label','喝水提醒间隔');
+ for(const minutes of [30,60,90])period.add(new Option('每 '+minutes+' 分钟',minutes,false,minutes===drinkMinutes()));
+ period.onchange=()=>{localStorage.setItem('coast:sipMinutes',period.value);delaySip(drinkMinutes());};
+ const rest=document.createElement('button');rest.type='button';
+ const paused=()=>Date.now()<Number(localStorage.getItem('coast:sipPause'));
+ const paintPause=()=>{rest.textContent=paused()?'恢复今日提醒':'今天暂停';};
+ paintPause();
+ rest.onclick=()=>{
+   const next=new Date();next.setHours(24,0,0,0);
+   localStorage.setItem('coast:sipPause',paused()?'0':String(next.getTime()));
+   paintPause();delaySip(drinkMinutes());
+ };
+ d.append(period,rest);
+ heading('角色主动陪伴');
  row('活动陪伴',(mobile?'返回潮汐时读取近期使用类别，需系统授权。':'识别常用前台应用。')+'只向潮汐和 DeepSeek 分享应用类别，不发截图、应用名称或窗口标题。遵循主动消息的安静时间。',on('company'),v=>{
     set('company',v);native(v?'observe':'pause');if(!v)void share('');
  });

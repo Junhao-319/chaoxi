@@ -15,21 +15,21 @@ var reads = new Map();
 var netState = '';
 
 var NAV = [
-  { key: 'chat', name: '聊天', icon: '✉' },
-  { key: 'physio', name: '生理面板', icon: '◉' },
-  { key: 'star', name: '记忆星图', icon: '✦' },
+  { key: 'chat', name: '聊天' },
+  { key: 'physio', name: '生理面板' },
+  { key: 'star', name: '记忆星图' },
   { key: 'house', name: '小鱼丸的家' },
   { key: 'sea', name: '看海' },
-  { key: 'overview', name: '概览', icon: '◎' },
-  { key: 'timeline', name: '时间线', icon: '≡' },
-  { key: 'diary', name: '日记本', icon: '✎' },
-  { key: 'album', name: '画册', icon: '▣' },
-  { key: 'wardrobe', name: '衣柜', icon: '❖' },
-  { key: 'life', name: '生命', icon: '◔' },
-  { key: 'console', name: '控制台', icon: '▤' },
-  { key: 'qzone', name: '说说', icon: '❝' },
+  { key: 'overview', name: '概览' },
+  { key: 'timeline', name: '时间线' },
+  { key: 'diary', name: '日记本' },
+  { key: 'album', name: '画册' },
+  { key: 'wardrobe', name: '衣柜' },
+  { key: 'life', name: '生命' },
+  { key: 'console', name: '控制台' },
+  { key: 'qzone', name: '说说' },
   { sep: 1 },
-  { key: 'about', name: '关于', icon: 'ⓘ' }
+  { key: 'about', name: '关于' }
 ];
 
 /* ---------------- 基础 ---------------- */
@@ -151,6 +151,7 @@ function setActions(list) {
 function buildNav() {
   navEl.innerHTML = '';
   var paths={
+    home:'M3 20h18M6 20l2-10h8l2 10M7 10h10M9 10V6l3-3 3 3v4M12 16v4M3 6l2 1m16-1-2 1',
     chat:'M20 12a8 8 0 1 1-15-4 8 8 0 0 1 15 4ZM8 19l-4 2 1-5m4-5h6m-6 4h3',
     physio:'M2 12h5l3-8 4 16 3-8h5',
     star:'M12 2Q11 11 3 12q8 1 9 10 1-9 9-10-8-1-9-10ZM19 2v5m-2.5-2.5h5',
@@ -158,13 +159,13 @@ function buildNav() {
     sea:'M2 14q2-2 5 0t5 0 5 0 5 0M2 19q2-2 5 0t5 0 5 0 5 0M7 10a5 5 0 1 1 10 0'
   };
   paths.more='M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z';
-  var groups=[['chat','聊天'],['sea','陪伴'],['house','她的家'],['star','回忆'],['more','更多']];
+  var groups=[['home','首页'],['chat','聊天'],['sea','陪伴'],['house','她的家'],['star','回忆'],['more','更多']];
   groups.forEach(function (pair) {
     var key=pair[0], tab=el('button','nav-item');
     tab.type='button';
     tab.dataset.k=key;
     var symbol=el('span','ni');
-    symbol.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="'+paths[key]+'"/></svg>';
+    symbol.innerHTML='<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"><path d="'+paths[key]+'"/></svg>';
     tab.append(symbol,el('span','',pair[1]));
     navEl.append(tab);
     if (key==='more') Tide.menu(navEl,tab,NAV.filter(n=>!n.sep && !groups.some(p=>p[0]===n.key)));
@@ -182,7 +183,7 @@ new ResizeObserver(moveNavLight).observe(navEl);
 function markNav(k) {
   Tide.closeMenu();
   navEl.querySelectorAll('.tide-menu [data-k]').forEach(function(b){b.classList.toggle('selected',b.dataset.k===k);});
-  k=['chat','sea','house','star'].includes(k) ? k : 'more';
+  k=['home','chat','sea','house','star'].includes(k) ? k : 'more';
   var oldTab = navEl.querySelector('.on');
   Array.prototype.forEach.call(navEl.querySelectorAll('.nav-item'), function (n) {
     n.classList.toggle('on', n.dataset.k === k);
@@ -199,6 +200,104 @@ function markNav(k) {
 }
 
 /* ---------------- 概览 ---------------- */
+// Calendar dates use local time, including on days with a DST change.
+function recordDay(value) {
+  if (typeof value==='string') {
+    const m=value.match(/^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})/);
+    if(m)return [m[1],m[2].padStart(2,'0'),m[3].padStart(2,'0')].join('-');
+  }
+  const d=value instanceof Date?value:new Date(value>0?value*(value<1e12?1000:1):NaN);
+  return Number.isFinite(d.getTime())?d.toLocaleDateString('sv-SE'):'';
+}
+function sparkline(series,label,energy=false) {
+  const points=series.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)).sort((a,b)=>a.x-b.x);
+  if(points.length<2||points.at(-1).x===points[0].x)return null;
+  const values=points.map(p=>p.y),lo=Math.min(...values),hi=Math.max(...values);
+  const box=el('span','record-spark');
+  box.setAttribute('role','img');
+  box.setAttribute('aria-label',box.title=label+' · 最低 '+lo+' · 最高 '+hi);
+  const xy=points.map(p=>[3+114*(p.x-points[0].x)/(points.at(-1).x-points[0].x),hi===lo?16:28-24*(p.y-lo)/(hi-lo)]);
+  box.innerHTML='<svg viewBox="0 0 120 32" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" points="'+xy.join(' ')+'"/></svg>';
+  if(energy&&lo<=20&&lo<hi){
+    const [x,y]=xy[values.indexOf(lo)];
+    box.firstChild.insertAdjacentHTML('beforeend','<circle cx="'+x+'" cy="'+y+'" r="3" fill="var(--ui-focus)"/>');
+  }
+  return box;
+}
+function activityChart(label,records,days=28,end=recordDay(new Date())) {
+  const box=el('section','record-chart'),counts=new Map();
+  for(const r of records){
+    const day=recordDay(r.day);
+    if(day && r.count>0)counts.set(day,(counts.get(day)||0)+r.count);
+  }
+  const date=new Date(end+'T12:00:00');
+  date.setDate(date.getDate()-days+1);
+  const rows=Array.from({length:days},(_,x)=>{
+    const day=recordDay(date);
+    date.setDate(date.getDate()+1);
+    return {day,x,y:counts.get(day)||0};
+  });
+  const max=Math.max(...rows.map(r=>r.y));
+  const info=el('div','record-info');
+  info.append(el('strong','',label+' · '+days+' 天'),el('span','',rows[0].day.slice(5)+' 至 '+end.slice(5)));
+  const grid=el('div','record-grid');
+  const note=el('output','record-note');
+  const summary=max?'已载入 '+rows.reduce((n,r)=>n+r.y,0)+' 条 · 颜色越浓记录越多':'这段时间没有载入记录';
+  note.textContent=summary;
+  if(max)info.append(sparkline(rows,label+'每日条数'));
+  for(const r of rows){
+    const cell=el('button','');
+    cell.type='button';
+    cell.title=r.day+' · '+r.y+' 条';
+    cell.setAttribute('aria-label',cell.title);
+    cell.style.setProperty('--density',r.y?60+Math.ceil(4*r.y/max)*10+'%':'0%');
+    cell.onfocus=cell.onpointerenter=cell.onclick=()=>note.textContent=cell.title;
+    cell.onblur=cell.onpointerleave=()=>note.textContent=grid.querySelector(':focus')?.title||summary;
+    grid.append(cell);
+  }
+  box.append(info,grid,note);
+  return box;
+}
+function readingRing(host,value) {
+  const n=Number(value);
+  const ring=host.querySelector('.reading-ring')||el('span','reading-ring');
+  if(!Number.isFinite(n)||value==null||value===''||n<0||n>100){ring.remove();return;}
+  ring.setAttribute('aria-hidden','true');
+  if(!ring.parentNode){
+    ring.innerHTML='<svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="18" cy="18" r="16" opacity=".2"/><circle cx="18" cy="18" r="16" pathLength="100" transform="rotate(-90 18 18)"/></svg>';
+    host.append(ring);
+  }
+  ring.querySelector('circle:last-child').setAttribute('stroke-dasharray',n+' 100');
+}
+function enhanceLife(root) {
+  const stats=root.querySelectorAll('.mon-hero-stats .mon-reading');
+  const signals=root.querySelectorAll('.mon-signals .mon-reading');
+  const paint=()=>{
+    for(const item of [...stats].slice(0,2).concat([...signals].slice(0,6))){
+      const value=item.querySelector('strong').textContent;
+      if(item.closest('.mon-hero-stats'))readingRing(item,value);
+      const alert=value.trim()!==''&&(item.closest('.mon-hero-stats')?Number(value)<=20:Number(value)>=80);
+      item.dataset.alert=alert?(Number(value)<=20?'偏低':'偏高'):'';
+    }
+  };
+  const observer=new MutationObserver(paint);
+  root.querySelectorAll('.mon-reading strong').forEach(n=>observer.observe(n,{childList:true}));
+  root.addEventListener('monitor-close',()=>observer.disconnect(),{once:true});
+  paint();
+  get('life/trend?h=24',true).then(data=>{
+    if(!root.isConnected||!Array.isArray(data.points))return;
+    const spark=sparkline(data.points.filter(p=>p.t>0&&Number.isFinite(p.energy)).map(p=>({x:p.t,y:Math.round(p.energy*100)})),'近 24 小时精力',true);
+    if(spark){
+      const line=el('div','record-info','近 24 小时精力');
+      line.append(spark);
+      const lead=root.querySelector('.mon-lead');
+      const group=el('div','life-summary');
+      lead.replaceWith(group);
+      group.append(lead,line);
+    }
+  }).catch(()=>{});
+}
+
 function renderOverview() {
   head('概览', '今天她什么样', false);
   setActions([{ label: '刷新', on: function () { cache = {}; route(); } }]);
@@ -209,8 +308,8 @@ function renderOverview() {
     var w = o.wardrobe || {};
     var aff = o.aff || {};
     var mood = (o.mood && o.mood.state) || '';
-    var dn = (o.counts && o.counts.diary) || 0;
-    var mn = (o.counts && o.counts.memory) || 0;
+    var dn = o.counts?.diary ?? '—';
+    var mn = o.counts?.memory ?? '—';
     var ld = o.last_diary;
 
     var MOOD_CN = {
@@ -232,8 +331,8 @@ function renderOverview() {
       .then(function (d) {
         if (!d || !d.ok) return;
         ovc.querySelector('.ovc-l').innerHTML =
-          '今天和她聊了 <b>' + d.total + '</b> 句 · 你 ' + d.mine + ' / 她 ' + d.hers +
-          ' · 最后 <b>' + (d.last || '—') + '</b>';
+          '今天和她聊了 <b>' + esc(d.total??'—') + '</b> 句 · 你 ' + esc(d.mine??'—') + ' / 她 ' + esc(d.hers??'—') +
+          ' · 最后 <b>' + esc(d.last || '—') + '</b>';
       }).catch(function () {});
     var hero = el('div', 'hero');
     hero.innerHTML =
@@ -249,6 +348,10 @@ function renderOverview() {
     hero.appendChild(ch);
     view.appendChild(hero);
     view.appendChild(ovc);
+    get('timeline',true).then(data=>{
+      if(!ovc.isConnected||!Array.isArray(data.groups))return;
+      ovc.after(activityChart('时间线',data.groups.map(g=>({day:g.day,count:g.items?.length})),28,recordDay(o.today)||recordDay(new Date())));
+    }).catch(()=>{});
 
     var tiles = el('div', 'tiles');
     function tile(opt) {
@@ -417,13 +520,25 @@ function renderSearch(q) {
 }
 
 /* ---------------- 时间线 ---------------- */
-var TL_COLOR = {
-  chat: 'var(--moonlight)', diary: 'var(--daybreak)', qzone: '#cab9ea',
-  memory: 'var(--sea-glass)', body: 'var(--blush)'
-};
+function pageDate(value) {
+  const heading = el('h2', 'sect-h page-date');
+  const day = recordDay(value);
+  const date = new Date(day + 'T12:00:00');
+  if (!day || !Number.isFinite(date.getTime())) {
+    heading.textContent = value || '日期未记';
+    return heading;
+  }
+  const stamp = el('time', '', day.slice(-2));
+  stamp.dateTime = day;
+  const month = el('span', '', day.slice(0, 7).replace('-', ' / '));
+  month.append(el('small', '', date.toLocaleDateString('zh-CN', {weekday:'long'})));
+  heading.append(stamp, month);
+  heading.setAttribute('aria-label', day + ' ' + month.lastChild.textContent);
+  return heading;
+}
 
 function renderTimeline() {
-  head('时间线', '这些天挤在一起的样子', true);
+  head('时间线', '', true);
   setActions([]);
   loadingList(4, 'tl');
   var placeholder = view.firstElementChild;
@@ -431,34 +546,58 @@ function renderTimeline() {
     if (view.firstElementChild !== placeholder) return;
     view.innerHTML = '';
     if (!d.items || !d.items.length) {
-      view.innerHTML = '<div class="empty"><b>还没有内容</b></div>';
+      view.innerHTML = '<div class="empty">时间线上还没有记录。</div>';
       return;
     }
-    d.groups.forEach(function (g) {
-      var s = el('div', 'sect');
-      s.appendChild(el('div', 'sect-h tl-day', g.day));
-      var list = el('div', 'tl');
-      g.items.forEach(function (it) {
-        var row = el('div', 'tl-row');
-        var c = TL_COLOR[it.kind] || '#98a2b3';
-        row.innerHTML =
-          '<div class="tl-time">' + esc(it.hm) + '</div>' +
-          '<div class="tl-dot" style="background:' + c + '"></div>' +
-          '<div class="tl-body">' +
-          '<div class="tl-head"><span class="tl-kind" style="color:' + c +
-          '">' + esc(it.kind_cn) + '</span>' +
-          (it.extra && it.kind !== 'memory'
-            ? '<span class="tl-extra">' + esc(it.extra) + '</span>' : '') +
-          '</div>' +
-          '<div class="tl-text">' + esc(it.text || it.title) + '</div>' +
-          (it.extra && it.kind === 'memory'
-            ? '<div class="tl-extra tl-reason">' + esc(it.extra) + '</div>' : '') +
-          '</div>';
-        list.appendChild(row);
+    var curKind = 'all';
+    var kindMap = new Map();
+    d.items.forEach(function (it) { if (it.kind && !kindMap.has(it.kind)) kindMap.set(it.kind, it.kind_cn || it.kind); });
+    var filterBar = el('div', 'tu-tl-filters');
+    var listHost = el('div', 'tu-tl-host');
+    for (const [key, label] of [['all', '全部'], ...kindMap]) {
+      const button = el('button', 'tu-control tu-tab', label);
+      button.type = 'button';
+      button.dataset.kind = key;
+      button.onclick = () => { curKind = key; drawTimeline(); };
+      filterBar.append(button);
+    }
+    function drawTimeline() {
+      for (const button of filterBar.children) {
+        button.setAttribute('aria-pressed', String(button.dataset.kind === curKind));
+      }
+      listHost.replaceChildren();
+      var shown = 0;
+      d.groups.forEach(function (g) {
+        var rows = curKind === 'all' ? g.items : g.items.filter(function (it) { return it.kind === curKind; });
+        if (!rows.length) return;
+        shown += rows.length;
+        var s = el('div', 'sect');
+        s.append(pageDate(g.day));
+        var list = el('div', 'tl');
+        rows.forEach(function (it) {
+          var row = el('div', 'tl-row');
+          row.innerHTML =
+            '<time class="tl-time">' + esc(it.hm) + '</time>' +
+            '<div class="tl-body">' +
+            '<div class="tl-head"><span class="tl-kind">' + esc(it.kind_cn) + '</span>' +
+            (it.extra && it.kind !== 'memory'
+              ? '<span class="tl-extra">' + esc(it.extra) + '</span>' : '') +
+            '</div>' +
+            '<div class="tl-text">' + esc(it.text || it.title) + '</div>' +
+            (it.extra && it.kind === 'memory'
+              ? '<div class="tl-extra tl-reason">' + esc(it.extra) + '</div>' : '') +
+            '</div>';
+          list.appendChild(row);
+        });
+        s.appendChild(list);
+        listHost.appendChild(s);
       });
-      s.appendChild(list);
-      view.appendChild(s);
-    });
+      if (!shown) listHost.appendChild(el('div', 'empty', '这一类还没有记录。'));
+    }
+    var sheet = el('div', 'timeline-sheet');
+    sheet.append(filterBar, listHost);
+    view.append(sheet);
+    drawTimeline();
   }).catch(function () {
     if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty"><b>读不到</b></div>';
   });
@@ -466,7 +605,7 @@ function renderTimeline() {
 
 /* ---------------- 日记 ---------------- */
 function renderDiary() {
-  head('日记本', '夜里写的，有些没给你看', true);
+  head('日记本', '', true);
   setActions([{
     label: '写一篇',
     on: function () {
@@ -485,26 +624,75 @@ function renderDiary() {
     if (view.firstElementChild !== placeholder) return;
     view.innerHTML = '';
     if (!d.items || !d.items.length) {
-      view.innerHTML = '<div class="empty"><b>还没写</b>等她心里有点事就有了。</div>';
+      view.innerHTML = '<div class="empty">日记本还是空的。</div>';
       return;
     }
-    d.groups.forEach(function (g) {
+    var shell = el('div', 'tu-diary-shell');
+    var navCol = el('aside', 'tu-diary-index');
+    navCol.setAttribute('aria-label', '日记日期目录');
+    var pagesCol = el('div', 'tu-diary-pages');
+    d.groups.forEach(function (g, idx) {
+      var secId = 'diary-day-' + idx;
+      var navBtn = el('button', 'tu-diary-date', g.day || '日期未记');
+      navBtn.setAttribute('aria-controls', secId);
+      navBtn.type = 'button';
+      navBtn.append(el('small', '', g.items.length + ' 篇'));
+      navBtn.onclick = function () {
+        var target = document.getElementById(secId);
+        if (!target) return;
+        setDate(navBtn);
+        target.focus({preventScroll:true});
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        target.scrollIntoView({ behavior: still ? 'instant' : 'smooth', block: 'start' });
+        if (!still) target.animate([{opacity:.65, transform:'translateX(4px)'}, {opacity:1,transform:'none'}], {duration:210,easing:'ease-out'});
+      };
+      navCol.appendChild(navBtn);
       var s = el('div', 'sect');
-      s.appendChild(el('div', 'sect-h', g.day));
+      s.id = secId;
+      s.tabIndex = -1;
+      s.append(pageDate(g.day));
       var grid = el('div', 'dgrid');
       g.items.forEach(function (a) {
-        var e = el('div', 'entry');
+        var e = el('article', 'entry');
         e.innerHTML =
           '<div class="etop">' +
           '<span class="tag k-' + esc(a.kind_base || 'note') + '">' + esc(a.kind_cn) + '</span>' +
-          '<span class="etitle">' + esc(a.title) + '</span></div>' +
+          '<a class="etitle" href="#/diary/' + encodeURIComponent(a.id) + '">' + esc(a.title) + '</a></div>' +
           '<div class="ebody">' + esc(a.body) + '</div>' +
-          '<div class="emeta"><span>' + esc(a.ts_cn) + '</span><span>' + a.chars + ' 字</span></div>';
+          '<div class="emeta"><span>' + esc(String(a.ts_cn || '').replace(g.day || '', '').trim()) + '</span><span>' + esc(a.chars) + ' 字</span></div>';
         grid.appendChild(e);
       });
       s.appendChild(grid);
-      view.appendChild(s);
+      pagesCol.appendChild(s);
     });
+    shell.append(navCol, pagesCol);
+    view.appendChild(shell);
+    // Locate the date at the top of the reading area without scanning every entry.
+    let active;
+    function syncIndex() {
+      const narrow = matchMedia('(max-width:760px)').matches;
+      const top = (narrow ? navCol : view).getBoundingClientRect()[narrow ? 'bottom' : 'top'] + 32;
+      let low = 0, high = pagesCol.childElementCount - 1;
+      if (view.scrollTop > 0 && view.scrollTop + view.clientHeight >= view.scrollHeight - 1) low = high;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (pagesCol.children[mid].getBoundingClientRect().top <= top) low = mid;
+        else high = mid - 1;
+      }
+      setDate(navCol.children[low]);
+    }
+    function setDate(next) {
+      const narrow = matchMedia('(max-width:760px)').matches;
+      if (!next || next === active) return;
+      active?.removeAttribute('aria-current');
+      active = next;
+      active.setAttribute('aria-current', 'date');
+      if (narrow) navCol.scrollLeft = active.offsetLeft - (navCol.clientWidth - active.offsetWidth) / 2;
+      else navCol.scrollTop = active.offsetTop - (navCol.clientHeight - active.offsetHeight) / 2;
+    }
+    view.addEventListener('scroll', syncIndex, {passive:true, signal:readingEvents.signal});
+    window.addEventListener('resize', syncIndex, {signal:readingEvents.signal});
+    syncIndex();
   }).catch(function () {
     if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty"><b>读不到</b></div>';
   });
@@ -524,8 +712,22 @@ function renderArticle(id) {
       '<div class="article"><div class="ahd">' +
       '<span class="tag k-' + esc(a.kind_base || 'note') + '">' + esc(a.kind_cn) + '</span>' +
       '<h2>' + esc(a.title) + '</h2>' +
-      '<div class="awhen">' + esc(a.ts_cn) + ' · ' + a.chars + ' 字</div></div>' +
+      '<div class="awhen">' + esc(a.ts_cn) + ' · ' + esc(a.chars) + ' 字</div></div>' +
       '<div class="acontent">' + esc(a.body) + '</div></div>';
+    const index = d.items.indexOf(a);
+    const turns = el('nav', 'page-turns');
+    turns.setAttribute('aria-label', '翻阅日记');
+    for (const [label, item] of [['上一篇', d.items[index + 1]], ['目录', null], ['下一篇', d.items[index - 1]]]) {
+      const link = el('a', '', label);
+      if (item) {
+        link.href = '#/diary/' + encodeURIComponent(item.id);
+        link.title = item.title || label;
+      } else if (label === '目录') link.href = '#/diary';
+      else link.setAttribute('aria-disabled', 'true');
+      turns.append(link);
+    }
+    view.querySelector('.article').append(turns);
+    view.scrollTop = 0;
   }).catch(function () {
     if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty"><b>读不到</b></div>';
   });
@@ -548,54 +750,61 @@ function renderMemory() {
     }
   }]);
   loadingList(4, 'mem');
-
-  Promise.all([get('memory/graph'), get('overview')]).then(function (res) {
+  const signal = readingEvents.signal;
+  Promise.all([get('memory/graph'), get('overview').catch(() => null)]).then(function (res) {
+    if (signal.aborted) return;
     var g = res[0] || {};
     var ov = res[1] || {};
     var stats = g.stats || {};
     view.innerHTML = '';
 
-    // 统计条
-    var bar = el('div', 'membar');
-    bar.innerHTML =
-      '<div class="mb-cell"><b>' + (stats.docs || 0) + '</b><span>条记忆</span></div>' +
-      '<div class="mb-cell"><b>' + (stats.links || 0) + '</b><span>条关联</span></div>' +
-      '<div class="mb-cell"><b>' + (stats.days || 0) + '</b><span>天跨度</span></div>';
-    view.appendChild(bar);
-
-    if (!(stats.docs || 0)) {
-      var em = el('div', 'empty');
-      em.innerHTML = '<b>她脑子里是空的</b>聊几天，她会自己攒起来的。';
-      view.appendChild(em);
+    const book = el('div','memory-book');
+    view.append(book);
+    if (!stats.docs && !g.nodes?.length) {
+      book.append(el('div','empty','还没有记下的回忆。'));
       return;
     }
+    const details = el('details','memory-history');
+    const count = stats.docs ?? g.nodes?.length;
+    details.append(el('summary','', count + ' 条回忆'));
+    const totals = [];
+    if (stats.links != null) totals.push(stats.links + ' 条关联');
+    if (stats.days != null) totals.push('跨度 ' + stats.days + ' 天');
+    if (totals.length) details.append(el('p','',totals.join(' · ')));
+    details.ontoggle = () => {
+      if (details.open && g.nodes?.length && !details.querySelector('.record-chart')) {
+        details.append(activityChart('记忆',g.nodes.map(n=>({day:n.day||n.created_at,count:1}))));
+      }
+    };
+    book.append(details);
 
     // 搜索
     var sw = el('div', 'memsearch');
     var inp = document.createElement('input');
     inp.type = 'search';
-    inp.placeholder = '查她记住了什么…';
+    inp.placeholder = '搜索回忆';
+    inp.setAttribute('aria-label', '搜索回忆');
     inp.className = 'ms-inp';
     sw.appendChild(inp);
-    view.appendChild(sw);
+    book.appendChild(sw);
 
     var list = el('div', 'memlist');
-    view.appendChild(list);
+    book.appendChild(list);
 
-    var hint = el('div', 'memhint');
+    var hint = el('details', 'memhint');
     var h = ov.memory_health;
     if (h) {
-      hint.innerHTML = '<b>摘要</b> ' + esc(h.hint) +
+      hint.innerHTML = '<summary>记忆摘要</summary>' + esc(h.hint) +
         '<span class="mh-num">已记对话 ' + h.turns + ' 条 / 满 ' +
         h.need_for_summary + ' 条触发整理 · 已归档 ' + h.archive +
         ' · 摘要 ' + h.summaries + '</span>';
     }
-    view.appendChild(hint);
+    if (h) book.appendChild(hint);
 
     function draw(items) {
       list.innerHTML = '';
       if (!items || !items.length) {
-        list.innerHTML = '<div class="empty"><b>没有匹配的</b>换个词试试。</div>';
+        list.innerHTML = '<div class="empty">没有找到相关回忆。</div>';
         return;
       }
       items.forEach(function (m) {
@@ -603,15 +812,24 @@ function renderMemory() {
         var tags = (m.tags || []).slice(0, 3).map(function (t) {
           return '<span class="mtag">' + esc(t) + '</span>';
         }).join('');
-        c.innerHTML =
-          '<div class="mc-top">' +
-            '<span class="mc-imp">' + Math.round((m.importance || 0.5) * 100) + '</span>' +
-            '<span class="mc-day">' + esc(m.day || '') + '</span>' +
-            (m.score != null ? '<span class="mc-score">' + m.score + '</span>' : '') +
-          '</div>' +
-          '<div class="mc-text">' + esc(m.text) + '</div>' +
-          (m.reasoning ? '<div class="mc-why">' + esc(m.reasoning) + '</div>' : '') +
-          (tags ? '<div class="mc-tags">' + tags + '</div>' : '');
+        const day = m.day || recordDay(m.created_at);
+        if (day) c.append(el('time','mc-day',day));
+        c.append(el('div','mc-text',m.text || m.title));
+        if (tags) {
+          const labels = el('div','mc-tags');
+          labels.innerHTML = tags;
+          c.append(labels);
+        }
+        const scores = [];
+        if (m.importance != null) scores.push('重要度 ' + Math.round(m.importance * 100));
+        if (m.score != null) scores.push('相关度 ' + m.score);
+        if (scores.length || m.reasoning) {
+          const more = el('details','mc-details');
+          more.append(el('summary','',m.reasoning ? '记下的缘由' : '记录详情'));
+          if (m.reasoning) more.append(el('div','mc-why',m.reasoning));
+          if (scores.length) more.append(el('span','mc-score',scores.join(' · ')));
+          c.append(more);
+        }
         list.appendChild(c);
       });
     }
@@ -620,37 +838,46 @@ function renderMemory() {
     var all = (g.nodes || []).slice().sort(function (a, b) {
       return (b.importance || 0) - (a.importance || 0);
     }).map(function (n) {
-      return { text: n.text, tags: n.tags, importance: n.importance,
+      return { text: n.text || n.title, tags: n.tags, importance: n.importance,
                created_at: n.created_at,
-               day: n.created_at ? new Date(n.created_at * 1000).toISOString().slice(0, 10) : '' };
+               day: recordDay(n.day||n.created_at) };
     });
     draw(all);
 
     var timer = null;
+    let searchId = 0;
+    signal.addEventListener('abort', () => clearTimeout(timer), {once:true});
     inp.oninput = function () {
       clearTimeout(timer);
+      const id = ++searchId;
       var q = inp.value.trim();
       if (!q) { draw(all); return; }
-      timer = setTimeout(function () {
-        fetch(API + 'memory/recall?q=' + encodeURIComponent(q) + '&n=12')
-          .then(function (r) { return r.json(); })
-          .then(function (d) { draw((d && d.items) || []); })
-          .catch(function () {});
-      }, 280);
+      timer = setTimeout(async function () {
+        try {
+          const r = await fetch(API + 'memory/recall?q=' + encodeURIComponent(q) + '&n=12',{signal});
+          if (!r.ok) throw Error();
+          const d = await r.json();
+          if (!signal.aborted && id === searchId) draw(d.items || []);
+        } catch {
+          if (!signal.aborted && id === searchId) list.replaceChildren(el('p','empty','没能读取搜索结果。'));
+        }
+      }, 200);
     };
   }).catch(function () {
-    view.innerHTML = '<div class="empty"><b>读不到</b>记忆库还没建起来。</div>';
+    if (!signal.aborted) view.innerHTML = '<div class="empty">回忆读取失败。</div>';
   });
 }
 
 function renderAlbum() {
-  head('画册', '存下来的图', true);
+  head('画册', '', true);
   setActions([]);
   loadingList(4, 'grid');
+  var placeholder = view.firstElementChild;
   get('album').then(function (d) {
+    if (view.firstElementChild !== placeholder) return;
     view.innerHTML = '';
-    var order = d.order || [];
-    if (!order.length) { view.innerHTML = '<div class="empty"><b>还没有画</b>她还没画过。</div>'; return; }
+    var order = (d.order || []).filter(k => d.groups?.[k]?.items?.length);
+    if (!order.length) { view.innerHTML = '<div class="empty">画册里还没有图片。</div>'; return; }
     var all = [];
     order.forEach(function (k) {
       var gg = d.groups[k];
@@ -664,7 +891,9 @@ function renderAlbum() {
       '<span><b>' + all.length + '</b> 张</span>' +
       '<span><b>' + (totalSz / 1048576).toFixed(1) + '</b> MB</span>' +
       '<span>跨 <b>' + days + '</b> 天</span>';
-    view.appendChild(stat);
+    const sheet = el('div', 'album-sheet');
+    view.append(sheet);
+    sheet.append(stat);
 
     var tabs = el('div', 'tabs');
     var body = el('div');
@@ -677,29 +906,26 @@ function renderAlbum() {
       var grid = el('div', 'agrid agrid-m');
       var ALB_STEP = 60;
       var albShown = Math.min(ALB_STEP, g.items.length);
-      var paintGrid = function () {
-        grid.innerHTML = '';
-        g.items.slice(0, albShown).forEach(function (it) {
-        var p = el('div', 'ph');
-        var im = el('img');
-        im.loading = 'lazy';
-        im.decoding = 'async';
-        var _full = 'img/' + encodeURIComponent(it.name);
-        im.src = _full + '?w=360';
-        im.dataset.full = _full;
-        im.alt = it.mtime_cn;
-        im.onclick = function () {
-          lightbox(im.dataset.full || im.src,
-                   it.mtime_cn + ' · ' + Math.round((it.size || 0) / 1024) + ' KB');
-        };
-        p.appendChild(im);
-        var cap = el('div', 'ph-cap');
-        cap.innerHTML = '<span>' + esc(it.mtime_cn || '') + '</span>' +
-          '<span class="ph-sz">' + Math.round((it.size || 0) / 1024) + 'KB</span>';
-          p.appendChild(cap);
-          grid.appendChild(p);
-        });
-      };
+      const photos = g.items.map(it => ({
+        src: 'img/' + encodeURIComponent(it.name),
+        caption: [it.mtime_cn, it.size != null ? Math.round(it.size / 1024) + ' KB' : ''].filter(Boolean).join(' · ')
+      }));
+      function paintGrid() {
+        for (let i = grid.childElementCount; i < albShown; i++) {
+          const photo = photos[i];
+          const print = el('button', 'ph');
+          const im = el('img');
+          im.loading = 'lazy';
+          im.decoding = 'async';
+          im.src = photo.src + '?w=360';
+          im.dataset.full = photo.src;
+          im.alt = '查看图片';
+          print.onclick = () => lightbox(null,null,photos,i);
+          print.append(im, el('span', 'ph-cap', g.items[i].mtime_cn || ''));
+          print.title = photo.caption;
+          grid.append(print);
+        }
+      }
       paintGrid();
       body.appendChild(grid);
       if (albShown < g.items.length) {
@@ -708,31 +934,30 @@ function renderAlbum() {
         moreBtn.onclick = function () {
           albShown = Math.min(albShown + ALB_STEP, g.items.length);
           paintGrid();
-          if (albShown >= g.items.length && moreBtn.parentNode) moreBtn.remove();
+          if (albShown >= g.items.length) moreBtn.remove();
+          else moreBtn.textContent = '再看 ' + Math.min(ALB_STEP,g.items.length - albShown) + ' 张（共 ' + g.items.length + '）';
         };
         body.appendChild(moreBtn);
       }
       Array.prototype.forEach.call(tabs.children, function (b) {
         b.className = 'tab' + (b.dataset.k === active ? ' on' : '');
+        b.setAttribute('aria-pressed',String(b.dataset.k === active));
       });
     }
-    order = order.filter(function (k) {
-      var gg = d.groups[k];
-      return gg && (gg.items || []).length;
-    });
     order.forEach(function (k) {
       var g = d.groups[k];
       var _n = (g.items || []).length;
-      var b = el('button', 'tab', g.label + ' ' + g.total +
+      var b = el('button', 'tab', g.label + ' ' + (g.total ?? _n) +
         (g.total > _n ? '（显示 ' + _n + '）' : ''));
       b.dataset.k = k;
       b.onclick = function () { active = k; paint(); };
       tabs.appendChild(b);
     });
-    view.appendChild(tabs);
-    view.appendChild(body);
+    sheet.append(tabs,body);
     paint();
-  }).catch(function () { view.innerHTML = '<div class="empty"><b>读不到</b></div>'; });
+  }).catch(function () {
+    if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty">画册读取失败。</div>';
+  });
 }
 
 function lightbox(src, caption, photos, startAt) {
@@ -760,29 +985,54 @@ function lightbox(src, caption, photos, startAt) {
   error.hidden = true;
   error.onclick = function () { var url = im.src; im.removeAttribute('src'); im.src = url; error.hidden = true; };
   im.onerror = function () { error.hidden = false; };
-  im.onload = function () { error.hidden = true; };
+  im.onload = function () { error.hidden = true; im.classList.add('ready'); apply(); };
   lb.append(im,x,saveA,cap,prev,next,jump,error);
-  lb.addEventListener('close',function () { lb.remove(); });
-  x.onclick = function () { lb.close(); };
-  lb.onclick = function (e) { if (e.target === lb) lb.close(); };
+  const sizeWatch = new ResizeObserver(() => apply());
+  sizeWatch.observe(im);
+  lb.addEventListener('close',function () { sizeWatch.disconnect(); lb.remove(); });
+  function dismiss() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return lb.close();
+    if (lb.classList.contains('closing')) return;
+    lb.classList.add('closing');
+    setTimeout(() => lb.close(), 170);
+  }
+  x.onclick = dismiss;
+  lb.oncancel = e => { e.preventDefault(); dismiss(); };
+  lb.onclick = e => { if (e.target === lb) dismiss(); };
 
-  /* 缩放 / 拖动：滚轮、双指捏合、双击、鼠标拖 */
-  var lbZoom = 1, lbX = 0, lbY = 0, pinch0 = 0, zoom0 = 1;
-  var drag = null, swipe = null;
+  // Coordinates stay in screen pixels. Keep the image under the pointer or pinch centre.
+  let lbZoom = 1, lbX = 0, lbY = 0, swipe = null;
+  const touches = new Map();
   function apply() {
-    im.style.transform = 'scale(' + lbZoom + ') translate(' +
-      (lbX / lbZoom) + 'px,' + (lbY / lbZoom) + 'px)';
+    const bound = (offset, dim, space) => {
+      const limit = Math.max(0, (dim * lbZoom - space) / 2);
+      return Math.max(-limit, Math.min(limit, offset));
+    };
+    lbX = bound(lbX, im.offsetWidth, lb.clientWidth);
+    lbY = bound(lbY, im.offsetHeight, lb.clientHeight);
+    im.style.transform = 'translate3d(' + lbX + 'px,' + lbY + 'px,0) scale(' + lbZoom + ')';
     im.style.cursor = lbZoom > 1 ? 'grab' : 'zoom-in';
   }
-  function reset() { lbZoom = 1; lbX = 0; lbY = 0; apply(); }
+  function zoomTo(scale, x = 0, y = 0, dx = 0, dy = 0) {
+    const next = Math.min(5, Math.max(1, scale));
+    const k = 1 - next / lbZoom;
+    lbX += (x - lb.clientWidth/2 - lbX)*k + dx;
+    lbY += (y - lb.clientHeight/2 - lbY)*k + dy;
+    lbZoom = next;
+    apply();
+  }
   function show() {
     var photo = list[index];
-    reset();
+    touches.clear();
+    swipe = null;
+    im.classList.remove('ready','dragging');
+    zoomTo(1);
     error.hidden = true;
     im.src = photo.src;
+    if (im.complete && im.naturalWidth) im.classList.add('ready');
     im.alt = photo.caption || '图片';
     saveA.href = photo.src;
-    saveA.download = 'xiaoyuwan-' + Date.now();
+    saveA.download = photo.download || 'xiaoyuwan-' + Date.now();
     cap.textContent = [photo.caption,list.length > 1 ? (index+1)+' / '+list.length : ''].filter(Boolean).join(' · ');
     cap.hidden = !cap.textContent;
     prev.hidden = next.hidden = list.length < 2;
@@ -805,70 +1055,50 @@ function lightbox(src, caption, photos, startAt) {
       step(event.key === 'ArrowLeft' ? -1 : 1);
     }
   };
-  im.style.transition = 'transform .12s ease-out';
-  im.ondblclick = function (e) {
-    e.stopPropagation();
-    if (lbZoom > 1) { reset(); } else { lbZoom = 2.5; apply(); }
+  im.ondblclick = e => zoomTo(lbZoom > 1 ? 1 : 2.5, e.clientX, e.clientY);
+  lb.addEventListener('wheel', e => {
+    e.preventDefault();
+    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? lb.clientHeight : 1);
+    zoomTo(lbZoom * Math.exp(-Math.max(-200,Math.min(200,delta))/450), e.clientX, e.clientY);
+  }, {passive:false});
+  lb.addEventListener('keydown', e => {
+    if (!['+', '=', '-', '0'].includes(e.key) || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    zoomTo(e.key === '0' ? 1 : lbZoom*(e.key === '-' ? .8 : 1.25),lb.clientWidth/2,lb.clientHeight/2);
+  });
+  im.onpointerdown = e => {
+    if (e.button !== 0 || touches.size >= 2) return;
+    im.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId,e);
+    swipe = touches.size === 1 && lbZoom === 1 && e.pointerType !== 'mouse' ? e : null;
+    im.classList.add('dragging');
   };
-  lb.addEventListener('wheel', function (e) {
-    e.preventDefault();
-    lbZoom = Math.min(5, Math.max(1, lbZoom * (e.deltaY < 0 ? 1.12 : 0.89)));
-    if (lbZoom === 1) { lbX = 0; lbY = 0; }
-    apply();
-  }, { passive: false });
-  im.addEventListener('touchstart', function (e) {
-    if (e.touches.length === 2) {
-      swipe = null;
-      drag = null;
-      var dx = e.touches[0].clientX - e.touches[1].clientX;
-      var dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinch0 = Math.sqrt(dx * dx + dy * dy);
-      zoom0 = lbZoom;
-    } else if (e.touches.length === 1 && lbZoom > 1) {
-      drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, bx: lbX, by: lbY };
-    } else if (e.touches.length === 1) {
-      swipe = {x:e.touches[0].clientX,y:e.touches[0].clientY};
+  im.onpointermove = e => {
+    const prev = touches.get(e.pointerId);
+    if (!prev) return;
+    const other = [...touches.values()].find(p => p.pointerId !== e.pointerId);
+    const dx = e.clientX - prev.clientX, dy = e.clientY - prev.clientY;
+    if (other) {
+      const distance = p => Math.hypot(p.clientX - other.clientX,p.clientY - other.clientY);
+      zoomTo(lbZoom*distance(e)/Math.max(1,distance(prev)),(prev.clientX+other.clientX)/2,
+        (prev.clientY+other.clientY)/2,dx/2,dy/2);
+    } else if (lbZoom > 1) {
+      lbX += dx; lbY += dy; apply();
     }
-  }, { passive: true });
-  im.addEventListener('touchmove', function (e) {
-    if (e.touches.length === 2 && pinch0) {
-      var dx = e.touches[0].clientX - e.touches[1].clientX;
-      var dy = e.touches[0].clientY - e.touches[1].clientY;
-      var d = Math.sqrt(dx * dx + dy * dy);
-      lbZoom = Math.min(5, Math.max(1, zoom0 * d / pinch0));
-      apply();
-      e.preventDefault();
-    } else if (drag) {
-      lbX = drag.bx + (e.touches[0].clientX - drag.x);
-      lbY = drag.by + (e.touches[0].clientY - drag.y);
-      apply();
-      e.preventDefault();
-    }
-  }, { passive: false });
-  im.addEventListener('touchend', function (e) {
-    var finger = e.changedTouches[0];
-    if (swipe && finger && Math.abs(finger.clientX-swipe.x) > 45 && Math.abs(finger.clientY-swipe.y) < 55) {
-      step(finger.clientX > swipe.x ? -1 : 1);
-    }
-    drag = swipe = null; pinch0 = 0;
-  }, { passive: true });
-  im.addEventListener('touchcancel',function () { drag = swipe = null; pinch0 = 0; });
-  im.addEventListener('mousedown', function (e) {
-    if (lbZoom <= 1) return;
-    e.preventDefault();
-    drag = { x: e.clientX, y: e.clientY, bx: lbX, by: lbY };
-  });
-  lb.addEventListener('mousemove', function (e) {
-    if (!drag) return;
-    lbX = drag.bx + (e.clientX - drag.x);
-    lbY = drag.by + (e.clientY - drag.y);
-    apply();
-  });
-  lb.addEventListener('mouseup', function () { drag = null; });
+    touches.set(e.pointerId,e);
+  };
+  im.onpointerup = im.onpointercancel = im.onlostpointercapture = e => {
+    if (!touches.delete(e.pointerId)) return;
+    if (!touches.size) im.classList.remove('dragging');
+    if (e.type === 'pointerup' && swipe && Math.abs(e.clientX-swipe.clientX)>45 &&
+        Math.abs(e.clientY-swipe.clientY)<55) step(e.clientX > swipe.clientX ? -1 : 1);
+    swipe = null;
+  };
 
   document.body.appendChild(lb);
   show();
   lb.showModal();
+  return lb;
 }
 
 /* ---------------- 衣柜 ---------------- */
@@ -970,13 +1200,23 @@ async function changeOutfit(path, payload, state) {
   if (preset) {
     var item = state.wardrobe?.outfits?.find(function (option) { return option.id === payload.id; });
     outfit = {...item,id:payload.id,name:result.name || item?.name || payload.id};
-    rememberRead('wardrobe',{...state.wardrobe,current:outfit});
+    // 与服务端一致，同一天只保留最后一次换装。
+    var day = recordDay(result.day || new Date());
+    var previous = (state.wardrobe?.history || []).filter(h=>h.day !== day);
+    state.wardrobe = {...state.wardrobe,current:outfit,
+      history:[{day,outfit_id:outfit.id,name:outfit.name,manual:true},...previous.slice(0,13)]};
+    rememberRead('wardrobe',state.wardrobe);
+    TideUI.rememberLook(payload.id);
   } else {
     rememberRead('fit',{ok:true,fit:fit,detail:result.detail});
     outfit = customOutfit(fit,state.catalog,result.detail);
   }
   window.tideWorn?.(preset?'':fit.lingerie);
   if(preset||(!fit.lingerie&&!fit.him&&Object.values(fit).some(Boolean)))Tide.rememberDay('look');
+  if(preset?state.current?.id!==payload.id:
+    ['dress','top','bottom','hosiery'].some(key=>fit[key]&&fit[key]!==state.fit?.[key])){
+    StageCues.note('look');
+  }
   paintOutfitLabels(outfit);
   return {outfit:outfit,fit:fit,note:result.note};
 }
@@ -995,52 +1235,78 @@ var FIT_TABS = [
 function renderFit() { return renderWardrobe(); }
 
 /* ── 衣柜：一进来就能挑 ── */
-function renderWardrobe() {
+function syncOpenWardrobe(state) {
+  view.querySelector('.closet')?.dispatchEvent(new CustomEvent('outfit-worn',{detail:state}));
+}
+
+function renderWardrobe(initialTab = 'model') {
+  TideUI.cancelFitting();
   head('衣柜', '今天穿什么', true);
   setActions([]);
   loading();
   var placeholder = view.firstElementChild;
   var revision = outfitRevision;
 
-  Promise.all([outfitData(), get('lock',true)])
+  Promise.all([outfitData(), get('lock',true).catch(()=>null), TideUI.loadManifest()])
     .then(function (r) {
       if (view.firstElementChild !== placeholder) return;
       if (revision !== outfitRevision) return renderWardrobe();
       var state = r[0];
-      if (!state.catalog?.items) throw Error('衣柜目录无法读取');
-      var items = state.catalog.items;
+      var items = state.catalog?.items;
       var unlocked = !!r[1]?.unlocked;
-      var recent = (state.wardrobe?.history || []).slice(0,6);
-      var cur = {...state.fit};
+      var manifest = r[2];
 
-      var tab = state.wardrobe?.outfits?.length?'sets':(cur.dress ? 'dress' : 'top');
+      var cur = {...state.fit};
+      var previewOutfit = null;
+      var setSearch = '';
+      var onlyFavs = false;
+
+      var tab = initialTab;
       view.innerHTML = '';
 
-      /* ── 顶部 ── */
+      /* ── 顶部：无重复框的编辑风展台 + 内联立绘部件 + 紧凑自选条 ── */
       var top = el('div', 'wtop');
+      var topBar = el('div', 'tu-whead-row');
       var worn = el('div','wcurrent');
       worn.dataset.outfitCurrent = '当前穿着 · ';
-      top.append(worn,el('div','look-parts'));
-      top.appendChild(el('div','sect-h','自选搭配'));
+      topBar.append(worn);
 
+      var spotlight = el('div','tu-wspot');
+      top.append(topBar,spotlight,el('div','look-parts'));
+
+      var customBox = el('div','tu-wcustom');
+      var customHead = el('div','tu-wcustom-head');
+      customHead.appendChild(el('div','sect-h','自选搭配'));
       var nudeRow = el('label', 'nuderow');
       var nudeCk = document.createElement('input');
       nudeCk.type = 'checkbox';
       nudeRow.appendChild(nudeCk);
       nudeRow.appendChild(el('span', 'nr-t', '什么都不穿'));
-      top.appendChild(nudeRow);
+      customHead.appendChild(nudeRow);
+      customBox.appendChild(customHead);
 
       var sum = el('div', 'wsum');
-      top.appendChild(sum);
+      customBox.appendChild(sum);
 
       var acts = el('div', 'wacts');
       var save = el('button', 'wearbtn');
       save.type = 'button';
       save.textContent = '就穿这套';
-      acts.appendChild(save);
-      top.appendChild(acts);
+      const revert=el('button','tu-control','取消更改');
+      revert.onclick=()=>{cur={...state.fit};drawSum();drawList();};
+      if(state.catalog?.defaults){
+        const reset=el('button','tu-control','恢复默认');
+        reset.onclick=()=>{cur=fitSelection(state.catalog.defaults);drawSum();drawList();};
+        acts.append(reset);
+      }
+      acts.append(revert,save);
+      customBox.appendChild(acts);
+      top.appendChild(customBox);
 
-      if (recent.length) {
+      function drawRecent() {
+        top.querySelector('.wrecent')?.remove();
+        var recent = (state.wardrobe?.history || []).slice(0,6);
+        if (!recent.length) return;
         var rw = el('div', 'wrecent');
         rw.appendChild(el('div', 'sect-h', '最近穿过'));
         var rr = el('div', 'chiprow');
@@ -1054,7 +1320,7 @@ function renderWardrobe() {
             try {
               var result = await changeOutfit('wardrobe/wear',{id:h.outfit_id},state);
               toast('她换回了「' + result.outfit.name + '」');
-              if (b.isConnected) renderWardrobe();
+              if (b.isConnected) renderWardrobe('sets');
             } catch (e) {
               toast('换衣没保存，请重试','bad');
             } finally { outfitSaving = b.disabled = false; }
@@ -1065,10 +1331,111 @@ function renderWardrobe() {
         top.appendChild(rw);
       }
 
+      drawRecent();
       var closet=el('div','closet');
       var rack=el('div','look-rack');
-      closet.append(top,rack);view.append(closet);
+      const title=el('h2','closet-title','小鱼丸的衣柜');
+      const modelRoom=el('section','model-room');
+      const sections=el('div','closet-sections');
+      closet.addEventListener('outfit-worn',({detail})=>{
+        state.current=detail.current;
+        state.fit=detail.fit;
+        state.wardrobe=detail.wardrobe||state.wardrobe;
+        if(state.wardrobe)state.wardrobe.current=detail.current;
+        previewOutfit=null;
+        cur={...state.fit};
+        drawRecent();drawSpotlight();drawSum();drawTabs();drawList();
+      });
+      closet.append(title,sections,modelRoom,top,rack);view.append(closet);
+      TideUI.fittingRoom(modelRoom,manifest);
+      function section(label,key,enabled){
+        const b=el('button','',label);
+        b.disabled=!enabled;
+        b.onclick=()=>{
+          if(tab===key)return;
+          TideUI.cancelFitting();previewOutfit=null;tab=key;
+          updateSections();drawSpotlight();drawSum();drawTabs();drawList();
+        };
+        b.dataset.section=key;sections.append(b);
+      }
+      section('立绘造型','model',!!manifest?.model);
+      section('整套搭配','sets',!!state.wardrobe?.outfits?.length);
+      section('自选单品',cur.dress?'dress':'top',!!items);
+      if(tab==='sets'&&!state.wardrobe?.outfits?.length)tab='model';
+      function updateSections(){
+        const model=tab==='model',sets=tab==='sets';
+        for(const b of sections.children)b.setAttribute('aria-pressed',String(b.dataset.section===tab));
+        modelRoom.hidden=!model;top.hidden=rack.hidden=model;
+        customBox.hidden=sets;spotlight.hidden=!sets;
+        top.classList.toggle('custom-mode',!sets);
+      }
+      updateSections();
+      if(!items&&!state.wardrobe?.outfits?.length){
+        const retry=el('button','catalog-retry','搭配目录暂不可用，点此重试');
+        retry.onclick=()=>renderWardrobe();closet.append(retry);
+      }
+      items ||= {};
       paintOutfitLabels(state.current);
+
+      function drawSpotlight() {
+        top.querySelector('.look-parts').hidden=!!previewOutfit;
+        var target = previewOutfit || state.current;
+        if (tab!=='sets'||!target) { spotlight.hidden = true; return; }
+        spotlight.hidden = false;
+        var meta = TideUI.outfitMeta(target, manifest);
+        var isPreview = !!(previewOutfit && previewOutfit.id !== state.current?.id);
+        spotlight.style.setProperty('--outfit-accent', meta.accentColor);
+        document.body.style.setProperty('--tu-wardrobe-accent', meta.accentColor);
+        spotlight.replaceChildren();
+        if (meta.posterUrl) {
+          var poster = el('img', 'tu-wposter');
+          poster.onerror=()=>poster.remove();
+          poster.src = meta.posterUrl; poster.alt = meta.displayName + ' 主题海报';
+          spotlight.append(poster);
+        }
+        var headRow = el('div', 'tu-wspot-head');
+        if (meta.portraitUrl) {
+          var portrait = el('img', 'tu-wportrait');
+          portrait.onerror=()=>portrait.remove();
+          portrait.src = meta.portraitUrl; portrait.alt = meta.displayName;
+          headRow.append(portrait);
+        }
+        var info = el('div', 'tu-wspot-info');
+        var badgeRow = el('div', 'tu-wspot-badges');
+        badgeRow.append(el('span', 'tu-wtag', meta.themeTag));
+        badgeRow.append(el('span', 'tu-wstatus', isPreview ? '搭配预览 · 立绘不变' : '当前穿着'));
+        info.append(badgeRow, el('h3', 'tu-wtitle', meta.displayName));
+        if (meta.description) info.append(el('p', 'tu-wdesc', meta.description));
+        headRow.append(info);
+        spotlight.append(headRow);
+        if (isPreview) {
+          var previewPieces = el('div', 'tu-wspot-parts');
+          renderPieces(previewPieces, target);
+          var bar = el('div', 'tu-wspot-actions');
+          var confirmBtn = el('button', 'tu-control tu-primary', '确认换上这套');
+          confirmBtn.type = 'button';
+          confirmBtn.onclick = async function () {
+            if (outfitSaving) return;
+            outfitSaving = confirmBtn.disabled = true;
+            confirmBtn.setAttribute('aria-busy', 'true');
+            try {
+              await changeOutfit('wardrobe/wear', { id: target.id }, state);
+              if (spotlight.isConnected) renderWardrobe('sets');
+            } catch (e) {
+              toast('换衣没保存，请重试', 'bad');
+            } finally {
+              outfitSaving = confirmBtn.disabled = false;
+              confirmBtn.removeAttribute('aria-busy');
+            }
+          };
+          var cancelBtn = el('button', 'tu-control tu-text', '恢复当前');
+          cancelBtn.type = 'button';
+          cancelBtn.onclick = function () { previewOutfit = null; drawSpotlight(); drawList(); };
+          bar.append(confirmBtn, cancelBtn);
+          spotlight.append(previewPieces, bar);
+        }
+      }
+      drawSpotlight();
 
       /* ── 分类 tab ── */
       var tabs = el('div', 'fittabs');
@@ -1127,16 +1494,13 @@ function renderWardrobe() {
       function drawTabs() {
         document.getElementById('fit-reaction')?.remove();
         tabs.innerHTML = '';
-        if(state.wardrobe?.outfits?.length){
-          const all=el('button','ftab'+(tab==='sets'?' on':''),'整套');
-          all.onclick=()=>{tab='sets';drawTabs();drawList();};
-          tabs.append(all);
-        }
+        tabs.hidden=tab==='sets'||tab==='model';
+        if(tabs.hidden)return;
         FIT_TABS.forEach(function (t) {
           var locked = t.lock && !unlocked;
           var b = el('button', 'ftab' + (tab === t.k ? ' on' : '') + (locked ? ' lock' : ''));
           b.type = 'button';
-          b.textContent = t.n + (locked ? ' 🔒' : '');
+          b.textContent = t.n + (locked ? '（未解锁）' : '');
           b.onclick = function () {
             if (t.lock && !unlocked) { drawLock(); return; }
             tab = t.k;
@@ -1148,30 +1512,72 @@ function renderWardrobe() {
 
       function drawList() {
         listBox.innerHTML = '';
-
+        if(tab==='model')return;
         if(tab==='sets'){
           listBox.className='fitlist';
+          const filterBar=el('div','tu-wbar');
+          const searchInp=el('input','tu-control tu-input tu-wsearch');
+          searchInp.type='search';searchInp.placeholder='搜索套装或主题…';searchInp.value=setSearch;
+          searchInp.setAttribute('aria-label','搜索套装或主题');
+          const favBtn=el('button','tu-control tu-tab',onlyFavs?'★ 仅看收藏':'☆ 收藏');
+          favBtn.type='button';favBtn.setAttribute('aria-pressed',String(onlyFavs));
+          favBtn.onclick=()=>{onlyFavs=!onlyFavs;drawList();};
+          searchInp.oninput=()=>{setSearch=searchInp.value.trim();drawGrid();};
+          filterBar.append(searchInp,favBtn);
           const grid=el('div','fitems');
-          for(const outfit of state.wardrobe.outfits){
-            const active=outfit.id===state.current?.id;
-            const card=el('article','fitem set-preview'+(active?' on':''));
-            const details=el('div','set-parts');
-            renderPieces(details,outfit);
-            const wear=el('button','chip',active?'正在穿':'换上这套');
-            wear.disabled=active;
-            wear.onclick=async()=>{
-              if(outfitSaving)return;
-              outfitSaving=wear.disabled=true;
-              try{
-                await changeOutfit('wardrobe/wear',{id:outfit.id},state);
-                if(card.isConnected)renderWardrobe();
-              }catch{toast('换衣没保存，请重试','bad');}
-              finally{outfitSaving=wear.disabled=false;}
-            };
-            card.append(el('div','fi-n',outfit.name),details,wear);
-            grid.append(card);
+          function drawGrid(){
+            grid.replaceChildren();
+            const q=setSearch;
+            const list=state.wardrobe.outfits.filter(outfit=>{
+              if(onlyFavs&&!TideUI.isLookStarred(outfit.id))return false;
+              if(!q)return true;
+              const meta=TideUI.outfitMeta(outfit,manifest);
+              return (outfit.name+meta.themeTag+meta.description).includes(q);
+            });
+            if(!list.length){grid.append(el('p','tu-note',onlyFavs?'还没有收藏套装，点卡片右上角星标即可收藏。':'没找到匹配的套装。'));return;}
+            for(const outfit of list){
+              const meta=TideUI.outfitMeta(outfit,manifest);
+              const active=outfit.id===state.current?.id;
+              const previewing=previewOutfit?.id===outfit.id;
+              const starred=TideUI.isLookStarred(outfit.id);
+              const card=el('article','fitem set-preview'+(active?' on':'')+(previewing?' previewing':''));
+              card.style.setProperty('--outfit-accent',meta.accentColor);
+              const cover=el('div','tu-set-cover'+(meta.portraitUrl||meta.thumbUrl?' has-img':''));
+              if(meta.portraitUrl||meta.thumbUrl){
+                const img=el('img');img.onerror=()=>{img.remove();cover.classList.remove('has-img');};img.src=meta.portraitUrl||meta.thumbUrl;img.alt=meta.displayName;img.loading='lazy';
+                cover.append(img);
+              }else{
+                cover.append(el('span','set-category',outfit.dress?'连衣裙':'组合搭配'));
+              }
+              const coverTop=el('div','tu-set-top');
+              coverTop.append(el('span','tu-wtag',meta.themeTag));
+              const starBtn=el('button','tu-control tu-icon tu-set-star',starred?'★':'☆');
+              starBtn.type='button';starBtn.setAttribute('aria-pressed',String(starred));
+              starBtn.setAttribute('aria-label',(starred?'取消收藏':'收藏')+meta.displayName);
+              starBtn.onclick=ev=>{ev.stopPropagation();TideUI.toggleLookStar(outfit.id);drawGrid();};
+              coverTop.append(starBtn);
+              cover.append(coverTop,el('div','fi-n',meta.displayName));
+              const details=el('div','set-parts');
+              renderPieces(details,outfit);
+              const foot=el('div','tu-set-foot');
+              const prevBtn=el('button','tu-control tu-text tu-set-prev',active?'当前穿着':previewing?'取消试穿':'试穿搭配');
+              prevBtn.disabled=active;
+              foot.append(prevBtn);
+              card.onclick=()=>{
+                if(active||outfitSaving)return;
+                previewOutfit=previewing?null:outfit;
+                drawSpotlight();drawGrid();
+                if(previewOutfit){
+                  spotlight.scrollIntoView({block:'nearest'});
+                  spotlight.querySelector('button')?.focus({preventScroll:true});
+                }
+              };
+              card.append(cover,details,foot);
+              grid.append(card);
+            }
           }
-          listBox.append(grid);
+          drawGrid();
+          listBox.append(filterBar,grid);
           return;
         }
         var list = items[tab] || [];
@@ -1307,7 +1713,7 @@ function renderWardrobe() {
         var submitted = fitSelection(cur);
         try {
           var result = await changeOutfit('fit',submitted,state);
-          state.fit = result.fit;
+          state.fit = result.fit;state.current=result.outfit;
           if (save.isConnected && fitKey(cur) === fitKey(submitted)) {
             cur = {...result.fit};
             save.textContent = '穿好了';
@@ -1415,8 +1821,11 @@ function openMonitor(title, subtitle, name, render) {
   };
   view.replaceChildren(root);
   setActions([{label:'刷新',on:function () { openMonitor(title,subtitle,name,render); }}]);
+  if(name==='console'){ TideUI.diagnostics(actions); TideUI.telemetry(root); }
   import('./monitoring.mjs').then(function (module) {
-    if (root.isConnected) return module[render](root,get,toast);
+    if (root.isConnected) return Promise.resolve(module[render](root,get,toast)).then(()=>{
+      if(name==='life'&&root.isConnected)enhanceLife(root);
+    });
   }).catch(function () {
     if (root.isConnected) root.replaceChildren(el('div','empty','状态暂时无法显示，请刷新重试。'));
   });
@@ -1425,6 +1834,8 @@ function renderConsole() { openMonitor('控制台','服务、状态与备份','c
 function renderLife() { openMonitor('生命','当前读数与历史趋势','life','renderLifeMonitor'); }
 
 function renderPhysio(board) {
+  // Pause the shared stage before the studio iframe starts mounting.
+  syncStage();
   head('生理面板', '', true);
   sub.dataset.outfitCurrent = '当前穿着 · ';
   refreshOutfitLabels();
@@ -1432,6 +1843,40 @@ function renderPhysio(board) {
   view.innerHTML = '';
   var frame = el('iframe', 'physio-page');
   frame.title = '生理面板';
+  frame.addEventListener('load',()=>{
+    const doc=frame.contentDocument;
+    if(!doc?.querySelector('.vital-grid'))return;
+    const style=doc.createElement('style');
+    const theme=()=>{
+      const colors=getComputedStyle(document.documentElement);
+      const ink=colors.getPropertyValue('--ui-ink'),sub=colors.getPropertyValue('--ui-sub');
+      style.textContent=`
+        body .panel.vitals,body .mini-vitals{background:${colors.getPropertyValue('--ui-panel')}!important;color:${ink}!important;border:1px solid ${colors.getPropertyValue('--ui-line')}!important;border-radius:12px!important;box-shadow:none!important}
+        body .panel.vitals .panel-heading{background:transparent!important;border-bottom:1px solid ${colors.getPropertyValue('--ui-line')}!important}
+        body .mini-vitals>div{padding-inline:4px!important}
+        body :is(.vital-grid,.mini-vitals)>div{background:none!important;border:0!important;box-shadow:none!important}
+        body :is(.vital-grid,.mini-vitals) strong{font-family:monospace!important;font-variant-numeric:tabular-nums;color:${ink}!important}
+        body :is(.vital-grid,.mini-vitals) small,body .panel.vitals .panel-heading *{color:${sub}!important}
+        body .mini-vitals .low-reading :is(strong,.reading-ring){color:${colors.getPropertyValue('--ui-focus')}!important}
+        body .mini-vitals .low-reading small::after{content:' ↓'}
+        .mini-vitals .reading-ring{display:inline-block;width:16px;height:16px;vertical-align:middle;margin-left:4px;color:${sub}}
+      `;
+    };
+    doc.head.append(style);theme();
+    const light=new MutationObserver(theme);
+    light.observe(document.documentElement,{attributes:true,attributeFilter:['data-light']});
+    const update=()=>{
+      for(const id of ['energy','hydration']){
+        const node=doc.getElementById(id);
+        if(node)readingRing(node.parentNode,node.textContent.replace('%',''));
+        if(node)node.parentNode.classList.toggle('low-reading',parseFloat(node.textContent)<=20);
+      }
+    };
+    const observer=new MutationObserver(update);
+    doc.querySelectorAll('.mini-vitals strong').forEach(n=>observer.observe(n,{childList:true}));
+    update();
+    frame.contentWindow.addEventListener('pagehide',()=>{light.disconnect();observer.disconnect();},{once:true});
+  });
   frame.src = 'stage-assets/studio.html'+(board==='intimate'?'?board=intimate':'');
   frame.allow = 'fullscreen';
   view.appendChild(frame);
@@ -1461,6 +1906,11 @@ function renderHouse() {
   frame.src = directory+'three.html';
   var view3d = el('button','abtn','3D');view3d.setAttribute('aria-pressed','true');
   var view2d = el('button','abtn','2D');
+  view2d.setAttribute('aria-pressed','false');
+  const modes=el('div','house-modes');
+  modes.setAttribute('role','group');
+  modes.setAttribute('aria-label','家园视图');
+  modes.append(view3d,view2d);
   function changeRoomMode(flat){
     const src=directory+(flat?'index.html':'three.html');
     if(!frame.src.endsWith(src)){frame.src=src;}
@@ -1471,7 +1921,30 @@ function renderHouse() {
   var source = el('a','abtn','来源');
   source.href = 'house/source.html';
   source.target = '_blank';
-  actions.replaceChildren(view3d,view2d,source,backToChat);
+  source.classList.add('house-source');
+  backToChat.classList.add('house-return');
+  actions.replaceChildren(modes,source,backToChat);
+  const desktopShell=window.chrome?.webview;
+  if(desktopShell){
+    const yard=el('button','abtn yard-native','庭院实景');
+    yard.title='打开 Unity 庭院，拖动转动视角，滚轮调整远近';
+    yard.onclick=async ()=>{
+      if(yard.disabled)return;
+      yard.disabled=true;yard.textContent='正在打开庭院';
+      const night=document.documentElement.dataset.light==='night';
+      const result=await window.tideVoyage(night?'yard-night':'yard');
+      yard.disabled=false;
+      yard.textContent=result==='yard'||result==='busy'?'庭院实景':'重试庭院';
+      if(result!=='yard')toast(result==='busy'?'夜航或庭院已打开，请关闭后重试。':
+        result==='exit'?'庭院异常退出，可重新打开。':'庭院启动失败，请重试。','bad');
+    };
+    modes.after(yard);
+  }
+  frame.addEventListener('load',()=>{
+    const flat=frame.contentWindow.location.pathname.endsWith('/index.html');
+    view3d.setAttribute('aria-pressed',String(!flat));
+    view2d.setAttribute('aria-pressed',String(flat));
+  });
   view.replaceChildren(frame);
 }
 function showHousePhysio(physio) {
@@ -1485,6 +1958,12 @@ window.addEventListener('message',function (event) {
   if (!frame || event.source !== frame.contentWindow || event.origin !== location.origin ||
       event.data?.type !== 'chaoxi-house-ready') return;
   showHousePhysio(sharedPhysio.current());
+  if(!frame.dataset.visited){
+    frame.dataset.visited='1';
+    setTimeout(()=>{
+      if(frame.isConnected&&!document.hidden)StageCues.note('house');
+    },5000);
+  }
   fetch(API+'chat/boot?n=1',{cache:'no-store',signal:AbortSignal.timeout(4000)})
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (data) { if (frame.isConnected && typeof data?.place === 'string') { window.__chatPlace=data.place; showHousePhysio(sharedPhysio.current()); } })
@@ -1564,7 +2043,7 @@ function renderQzone() {
 
 /* ---------------- 记忆星图 ---------------- */
 var stopSea = null;
-function renderSea() {
+function renderSea(openPassage) {
   head('看海','',true);
   if (!chatItems.length) chatItems = chatCacheLoad();
   var returnButton = el('button','abtn','回到聊天');
@@ -1598,19 +2077,25 @@ function renderSea() {
   sound.setAttribute('aria-pressed','false');
   sound.disabled = true;
   var volume = el('label','sea-volume','音量');
-  var slider = el('input');
+  var slider = el('input','tu-range');
   slider.type = 'range';
   slider.min = '0';
   slider.max = '100';
   slider.value = '35';
   volume.appendChild(slider);
+  var immersive = el('button','sea-button','沉浸');
+  immersive.dataset.seaImmersive = '';
+  immersive.setAttribute('aria-pressed','false');
   var fullscreen = el('button','sea-button','全屏');
   fullscreen.dataset.seaFullscreen = '';
   fullscreen.hidden = true;
+  var exitImmersive = el('button','tu-control tu-glass tu-immersive-exit','退出沉浸');
+  exitImmersive.type = 'button';
+  exitImmersive.hidden = true;
   var status = el('p','sea-status');
   status.setAttribute('role','status');
-  controls.append(ripple,wind,motion,sound,volume,fullscreen);
-  scene.append(poster,canvas,el('div','weather-layer'),hint,status,controls);
+  controls.append(ripple,wind,motion,sound,volume,immersive,fullscreen);
+  scene.append(poster,canvas,el('div','weather-layer'),hint,status,controls,exitImmersive);
   view.replaceChildren(scene);
   import('./sea.mjs').then(function (module) {
     if (!scene.isConnected) return;
@@ -1623,7 +2108,13 @@ function renderSea() {
       react: function (name) { sendStageCommand({kind:'manual',name:name}); }
     });
     sound.disabled = false;
-  }).catch(function () { if (scene.isConnected) status.textContent = '静态海景'; });
+    if(openPassage){
+      history.replaceState(history.state,'','#/sea');
+      scene.querySelector('.shore-passage').click();
+    }
+  }).catch(function () {
+    if(scene.isConnected)status.textContent=openPassage?'夜航加载失败，请重新打开陪伴页':'静态海景';
+  });
 }
 
 function renderStar() {
@@ -1675,7 +2166,9 @@ function renderStar() {
     nebula.src = 'galaxy-nebula.webp';
     nebula.alt = '';
     nebula.decoding = 'async';
-    wrap.appendChild(nebula);
+    var backdrop = el('div', 'star-backdrop');
+    backdrop.append(nebula);
+    wrap.appendChild(backdrop);
     var cv = document.createElement('canvas');
     cv.id = 'starcanvas';
     cv.tabIndex = 0;
@@ -1693,8 +2186,14 @@ function renderStar() {
       legend.appendChild(button);
     });
     wrap.appendChild(legend);
-    var guidance = el('p','star-guidance', pts.length ? '拖动旋转 · 滚轮或双指缩放' : '暂无记忆 · 可以拖动探索星空');
+    var guidance = el('p','star-guidance', pts.length ? '拖动旋转 · 滚轮或双指缩放' : '暂无记忆，星图还是空的。');
     wrap.appendChild(guidance);
+    function updateGuidance() {
+      const none = !legend.querySelector('button[aria-pressed="true"]');
+      guidance.classList.toggle('empty-sky',none);
+      if (pts.length) guidance.textContent = none ? '选一个分类，看看其中的星点。' : '拖动旋转 · 滚轮或双指缩放';
+    }
+    updateGuidance();
     if (res.some(function (result) { return result.status === 'rejected'; })) {
       setActions([{label: '刷新', on: route}]);
     }
@@ -1705,12 +2204,77 @@ function renderStar() {
       '<div class="star-type"></div><h2 class="star-title"></h2><div class="star-copy"></div>';
     wrap.appendChild(detail);
     var controls = el('div', 'star-controls');
-    controls.innerHTML = '<button type="button" data-motion aria-pressed="false">暂停星流</button>' +
+    controls.innerHTML = '<button type="button" data-star-view aria-pressed="false">列表</button>' +
+      '<button type="button" data-motion aria-pressed="false">暂停星流</button>' +
       '<button type="button" data-zoom-out aria-label="缩小">−</button>' +
       '<button type="button" data-reset>复位</button><button type="button" data-zoom-in aria-label="放大">+</button>';
     wrap.appendChild(controls);
+    var starList = el('div', 'tu-star-list');
+    starList.hidden = true;
+    wrap.appendChild(starList);
     view.appendChild(wrap);
     var focusStar = StarMap(cv, pts, detail, edges);
+    var viewToggle = controls.querySelector('[data-star-view]');
+    var types = Object.fromEntries(groups.map(function (group) { return [group[0],group[1]]; }));
+    function locate(entry) {
+      starList.hidden = true;
+      viewToggle.setAttribute('aria-pressed', 'false');
+      viewToggle.textContent = '列表';
+      focusStar(entry);
+      updateGuidance();
+      cv.focus({preventScroll:true});
+    }
+    function appendBatch(host, entries, count, render) {
+      let shown = 0;
+      const more = el('button', 'star-more', '继续查看');
+      more.type = 'button';
+      function append(focus) {
+        more.remove();
+        const start = shown;
+        shown = Math.min(entries.length, shown + count);
+        entries.slice(start, shown).forEach(render);
+        if (shown < entries.length) host.append(more);
+        if (focus) host.children[start]?.focus();
+      }
+      more.onclick = () => append(true);
+      append(false);
+    }
+    function paintStarList() {
+      starList.replaceChildren();
+      var activeKinds = new Set(Array.from(legend.querySelectorAll('[data-star-kind]'))
+        .filter(function (b) { return b.getAttribute('aria-pressed') === 'true'; })
+        .map(function (b) { return b.dataset.starKind; }));
+      var rows = pts.filter(function (p) { return activeKinds.has(p.kind); })
+        .sort(function (a,b) { return b.t - a.t || b.weight - a.weight; });
+      var header = el('div', 'tu-star-list-head');
+      header.append(el('strong', '', '星点索引'), el('span', '', rows.length + ' 条'));
+      starList.appendChild(header);
+      if (!rows.length) { starList.appendChild(el('p', 'tu-note', pts.length ? '选一个分类，看看其中的星点。' : '还没有星点。')); return; }
+      var body = el('div', 'tu-star-list-body');
+      appendBatch(body, rows, 80, function (entry) {
+        var row = el('button', 'tu-star-row');
+        row.type = 'button';
+        row.dataset.starKind = entry.kind;
+        row.append(
+          el('span', 'tu-star-kind', types[entry.kind] || '记忆'),
+          el('strong', '', entry.title),
+          el('span', 'tu-star-excerpt', String(entry.text || '').slice(0, 72)),
+          el('time', '', entry.day || '')
+        );
+        row.onclick = () => locate(entry);
+        body.appendChild(row);
+      });
+      starList.appendChild(body);
+    }
+    viewToggle.onclick = function () {
+      if (!finder.hidden) closeFinder(viewToggle);
+      var open = starList.hidden;
+      starList.hidden = !open;
+      viewToggle.setAttribute('aria-pressed', String(open));
+      viewToggle.textContent = open ? '星图' : '列表';
+      if (open) paintStarList();
+    };
+    legend.addEventListener('click', function () { updateGuidance(); if (!starList.hidden) paintStarList(); });
     var finderButton = el('button','star-find-toggle','找星点');
     finderButton.setAttribute('aria-expanded','false');
     finderButton.setAttribute('aria-controls','starFinder');
@@ -1719,16 +2283,15 @@ function renderStar() {
     finder.hidden = true;
     var input = el('input');
     input.type = 'search';
-    input.placeholder = '搜索标题或正文';
+    input.placeholder = '搜索标题、正文或日期';
     input.setAttribute('aria-label','搜索星点');
     var results = el('div','star-finder-results');
     var status = el('p','star-finder-status');
     status.setAttribute('role','status');
-    var types = Object.fromEntries(groups.map(function (group) { return [group[0],group[1]]; }));
     var index = pts.slice().sort(function (a,b) { return b.t-a.t || b.weight-a.weight; })
       .map(function (entry) {
         return {entry, title:String(entry.title).toLowerCase(),
-          searchable:[entry.title,entry.text,entry.day,types[entry.kind]].join(' ').toLowerCase()};
+          searchable:[entry.title,entry.text,entry.day,recordDay(entry.day)||recordDay(entry.t),types[entry.kind]].join(' ').toLowerCase()};
       });
     function closeFinder(nextFocus) {
       finder.hidden = true;
@@ -1741,22 +2304,28 @@ function renderStar() {
       if (query) matches.sort(function (a,b) { return Number(b.title.includes(query))-Number(a.title.includes(query)); });
       results.replaceChildren();
       status.textContent = !index.length ? '星图还没有可查找的内容' : !matches.length ? '没有找到匹配的星点' :
-        query ? matches.length+' 个结果'+(matches.length > 24 ? ' · 显示前 24 个' : '') : '最近的星点';
-      matches.slice(0,24).forEach(function (item) {
+        query ? matches.length+' 个结果' : '最近的星点';
+      appendBatch(results, matches, 24, function (item) {
         var entry = item.entry;
         var result = el('button','star-finder-result');
         result.type = 'button';
         result.dataset.starKind = entry.kind;
         result.append(el('strong','',entry.title),el('span','',[types[entry.kind],entry.day].filter(Boolean).join(' · ')));
+        const body = String(entry.text || '');
+        const hit = body.toLowerCase().indexOf(query);
+        if (query && hit >= 0 && !item.title.includes(query)) {
+          result.append(el('span','star-match',(hit > 12 ? '…' : '') + body.slice(Math.max(0,hit-12),hit+query.length+28)));
+        }
         result.onclick = function () {
           closeFinder(cv);
-          focusStar(entry);
+          locate(entry);
         };
         results.appendChild(result);
       });
     }
     finderButton.onclick = function () {
       if (!finder.hidden) return closeFinder(finderButton);
+      if (!starList.hidden) viewToggle.click();
       finder.hidden = false;
       finderButton.setAttribute('aria-expanded','true');
       search();
@@ -1788,23 +2357,19 @@ var chatRows = new WeakMap();
 var chatAuto = false;
 try { chatAuto = localStorage.getItem('fb:tts') === '1'; } catch (e) {}
 var chatAudio = null;
-var chatAudioNext = null;
 function chatSpeakStop() {
   Tide.voice.stop();
-  [chatAudio, chatAudioNext].forEach(function (audio) {
-    if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
-  });
-  chatAudio = chatAudioNext = null;
-  Array.prototype.forEach.call(document.querySelectorAll('.cspeak.playing'),
-    function (n) {
-      n.classList.remove('playing');
-      var ic = n.querySelector('.sp-ico');
-      if (ic) ic.textContent = '▶';
-    });
+  const audio = chatAudio;
+  chatAudio = null;
+  if (audio) {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  }
 }
 function chatSpeak(txt, btn, requestedVoice, face) {
   txt = String(txt || '').trim();
-  if (!txt) return;
+  if (!txt || Tide.voice.silent()) return;
   chatSpeakStop();
   try {
     var voice = requestedVoice || chatVoice;
@@ -1815,28 +2380,13 @@ function chatSpeak(txt, btn, requestedVoice, face) {
     var u = API + 'chat/tts?t=' + encodeURIComponent(txt.slice(0, 220));
     if (voice) u += '&v=' + encodeURIComponent(voice);
     if (chatRate) u += '&r=' + encodeURIComponent(chatRate);
-    chatAudio = new Audio(u);
-    Tide.voice.follow(chatAudio);
-    if (btn) {
-      btn.classList.add('playing');
-      var ic = btn.querySelector('.sp-ico');
-      if (ic) ic.textContent = '❚❚';
-      var pr0 = btn.querySelector('.sp-prog');
-      chatAudio.ontimeupdate = function () {
-        try {
-          var d = chatAudio.duration || 0;
-          if (pr0 && d > 0) pr0.style.width = (chatAudio.currentTime / d * 100) + '%';
-        } catch (e) {}
-      };
-      chatAudio.onended = function () {
-        btn.classList.remove('playing');
-        if (ic) ic.textContent = '▶';
-        if (pr0) pr0.style.width = '0%';
-      };
-    }
-    var pr = chatAudio.play();
-    if (pr && pr.catch) pr.catch(function () { chatSpeakStop(); });
-  } catch (e) {}
+    const audio = chatAudio = new Audio(u);
+    Tide.voice.follow(audio,face,btn);
+    const finish = () => { if (chatAudio === audio) chatSpeakStop(); };
+    audio.addEventListener('ended',finish,{once:true});
+    audio.addEventListener('error',finish,{once:true});
+    audio.play()?.catch(finish);
+  } catch (e) { chatSpeakStop(); }
 }
 function chatActions() {
   return [];
@@ -2095,7 +2645,6 @@ function chatDropImage(event) {
   chatStageFiles(event.dataTransfer.files);
 }
 
-var chatLastWho = '', chatLastTs = 0;
 /* 首屏只做「把消息画出来」，其它请求等空闲再发 */
 function chatAfterPaint(fn) {
   var run = function () { try { fn(); } catch (e) {} };
@@ -2161,7 +2710,10 @@ function stageMount() {
   var manual = el('button','stage-dance','动作与表情');
   manual.id = 'stageActions';
   manual.disabled = true;
-  controls.append(dance,manual);
+  var quick=el('button','stage-dance','快捷换装');
+  quick.id='stageQuick';
+  quick.onclick=()=>TideUI.open('换装');
+  controls.append(dance,manual,quick);
   var retry = el('button','stage-dance','重试加载');
   retry.hidden = true;
   controls.appendChild(retry);
@@ -2181,10 +2733,13 @@ function stageMount() {
   manual.onclick = function () { stagePicker(false); };
   retry.onclick = function () {
     retry.hidden = true;
+    stageReady=false;stageCatalog=null;dance.disabled=manual.disabled=true;
+    TideUI.close();
     f.src = 'live2d-stage.html';
     startupTimer = setTimeout(function () { receive({type:'chaoxi-unavailable'}); },12000);
   };
   function receive(data) {
+    TideUI.receive(data);
     if (data?.type === 'chaoxi-ready') {
       clearTimeout(startupTimer);
       retry.hidden = true;
@@ -2198,13 +2753,25 @@ function stageMount() {
     } else if (data?.type === 'chaoxi-catalog') {
       stageCatalog = data;
       dance.disabled = manual.disabled = false;
+    } else if (data?.type === 'chaoxi-touch') {
+      if(!document.body.matches('.home-mode,.chat-mode') || document.hidden ||
+         document.querySelector('dialog[open],.tu-drawer') || document.getElementById('cin')?.value ||
+         chatSeq || Tide.stage()?.speaking) return;
+      const line=Tide.touchLine(data.zone);
+      if(!line)return;
+      StageCues.dismiss();
+      actionFeedback.textContent=line;
+      actionFeedback.hidden=false;
+      clearTimeout(actionFeedbackTimer);
+      actionFeedbackTimer=setTimeout(()=>{actionFeedback.hidden=true;},2800);
     } else if (data?.type === 'chaoxi-action-result') {
-      actionFeedback.textContent = data.label;
+      StageCues.dismiss();
+      actionFeedback.textContent = TideUI.title(data.label);
       actionFeedback.hidden = false;
       clearTimeout(actionFeedbackTimer);
       actionFeedbackTimer = setTimeout(function () { actionFeedback.hidden = true; },1800);
     } else if (data?.type === 'chaoxi-action-error') {
-      toast(data.message,'bad');
+      toast('这次没能播放，请重试','bad');
     } else if (data?.type === 'chaoxi-dance') {
       dance.textContent = data.playing ? '停止跳舞' : '跳舞';
       dance.setAttribute('aria-pressed', String(data.playing));
@@ -2230,46 +2797,7 @@ function sendStageCommand(command) {
 }
 
 function stagePicker(danceOnly) {
-  if (!stageCatalog) return;
-  var panel = el('dialog','stage-picker');
-  var header = el('header','stage-picker-head');
-  var title = el('h2','',danceOnly ? '选择舞蹈' : '动作与表情');
-  var close = el('button','abtn','关闭');
-  close.type = 'button';
-  close.onclick = function () { panel.close(); };
-  header.append(title,close);
-  panel.appendChild(header);
-  var body = el('div','stage-picker-body');
-  panel.appendChild(body);
-  function section(label, choices) {
-    if (!choices.length) return;
-    body.appendChild(el('h3','',label));
-    var row = el('div','stage-picker-grid');
-    choices.forEach(function ([name,command]) {
-      var button = el('button','abtn',name);
-      button.type = 'button';
-      button.onclick = function () { sendStageCommand(command); panel.close(); };
-      row.appendChild(button);
-    });
-    body.appendChild(row);
-  }
-  section('舞蹈',stageCatalog.dances.map(function ([key,name]) { return [name,{kind:'dance',style:key}]; }));
-  if (!danceOnly) {
-    var groups = {Emotion:'情绪动作',Talk:'说话动作',Hand:'手势',Outfit:'换装动作',Custom:'其他动作',Idle:'待机',Tap:'摸头预览'};
-    section('表情',stageCatalog.expressions.map(function (item) {
-      return [item.name,{kind:'manual',name:item.name}];
-    }));
-    Object.keys(groups).forEach(function(group) {
-      var items = stageCatalog.motions[group] || [];
-      section(groups[group],items.map(function(item) {
-        return [item.name,{kind:'manual',group:group,index:item.index}];
-      }));
-    });
-    section('复位',[['回到待机',{kind:'manual',command:'stop'}]]);
-  }
-  panel.addEventListener('close',function () { panel.remove(); },{once:true});
-  document.body.appendChild(panel);
-  panel.showModal();
+  if (stageCatalog) TideUI.open(danceOnly?'舞蹈':'全部');
 }
 
 function stageFace(face) {
@@ -2279,11 +2807,23 @@ function stageFace(face) {
   sendStageCommand({kind:'reaction',group:face.group,index:face.index || 0,name:face.expr,turn:face.turn,cue:face.cue});
 }
 
-function chatGroupFirst(m) {
-  var ts = m.ts || 0;
-  var same = (m.who === chatLastWho) && (Math.abs(ts - chatLastTs) < 180);
-  chatLastWho = m.who; chatLastTs = ts;
-  return !same;
+// The same boundaries apply to local sends, history pages and live replies.
+function appendChatRow(host, message, previous, unread, reactions) {
+  const dated = message.ts > 0 && Number.isFinite(new Date(message.ts*1000).getTime());
+  const newDay = dated && (!previous?.ts || chatDay(previous.ts) !== chatDay(message.ts));
+  const gap = dated && previous?.ts ? message.ts - previous.ts : Infinity;
+  if (newDay || (dated && gap >= 600)) {
+    const label = newDay ? chatDayName(message.ts) : chatHm(message.ts);
+    const time = el('time', newDay ? 'cday' : 'cday time-gap', label);
+    time.dateTime = new Date(message.ts*1000).toISOString();
+    host.append(time);
+  }
+  if (unread) host.append(el('div', 'cunread', '以下是新消息'));
+  const continued = !newDay && !unread && gap >= 0 && gap < 180 &&
+    previous?.who === message.who && !previous.failed && !message.failed;
+  const row = chatMessageEl(message,reactions,continued);
+  host.append(row);
+  return row;
 }
 
 var chatAnimReady = 0;
@@ -2403,10 +2943,9 @@ document.addEventListener('click',function (event) { if (!chatMenuEl?.contains(e
 document.addEventListener('scroll', chatMenuClose, true);
 document.addEventListener('keydown',function (event) { if (event.key === 'Escape') chatMenuClose(); });
 
-function chatMessageEl(m, savedReactions) {
-  var _first = chatGroupFirst(m);
+function chatMessageEl(m, savedReactions, continued = false) {
   var row = el('div', 'crow ' + (m.who === 'me' ? 'me' : 'her') +
-    (_first ? '' : ' cont') + (chatAnimReady ? ' new' : ''));
+    (continued ? ' cont' : '') + (chatAnimReady ? ' new' : ''));
   if (m.id) {
     row.dataset.messageId = m.id;
     var select = el('input','chat-select-one');
@@ -2417,6 +2956,7 @@ function chatMessageEl(m, savedReactions) {
     select.onchange = function () { chatSelectMessage(m.id); };
     row.appendChild(select);
   }
+  const playing = chatRows.get(m)?.querySelector('.cspeak.playing');
   chatRows.set(m,row);
   var av = el('div','cav' + (m.who === 'me' ? '' : ' her has-img'),m.who === 'me' ? '我' : '');
   if (m.who !== 'me') {
@@ -2425,15 +2965,21 @@ function chatMessageEl(m, savedReactions) {
   }
   var col = el('div', 'ccol');
   var parts = m.parts || (m.text ? [{ t: 'text', v: m.text }] : []);
-  parts.forEach(function (p) {
+  parts.forEach(function (p, partIndex) {
     if (p.t === 'img') {
       var im = document.createElement('img');
       im.className = 'sticker';
+      im.alt=p.desc||'聊天图片';
       im.loading = 'lazy';
       im.decoding = 'async';
       var full = p.local || (API + 'chat/img?id=' + encodeURIComponent(p.id) + '&w=1400');
       im.src = p.local || (API + 'chat/img?id=' + encodeURIComponent(p.id) + '&w=520');
       im.dataset.full = full;
+      im.tabIndex = 0;
+      im.setAttribute('role','button');
+      im.onkeydown = function (event) {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); im.click(); }
+      };
       im.onclick = function () { chatOpenPhoto(m,p); };
       im.oncontextmenu = function (ev) { chatMenuImage(ev, m, p, im.dataset.full); };
       (function (node, part, full) {
@@ -2475,11 +3021,18 @@ function chatMessageEl(m, savedReactions) {
         col.appendChild(b);
       });
       if (m.who !== 'me') {
+        if (playing?.dataset.part === String(partIndex)) {
+          col.append(playing);
+          return;
+        }
         var sp = el('button', 'cspeak');
+        sp.dataset.part = partIndex;
         sp.innerHTML = '<span class="sp-ico">▶</span>' +
           '<span class="sp-bars"><i></i><i></i><i></i><i></i></span>' +
           '<span class="sp-prog"></span>';
+        sp.setAttribute('aria-pressed','false');
         sp.title = '听她念';
+        sp.setAttribute('aria-label','播放或停止这条语音');
         sp.onclick = function () {
           if (sp.classList.contains('playing')) { chatSpeakStop(); return; }
           chatSpeak(p.v, sp, undefined, m.parts?.[0]?.stage);
@@ -2508,10 +3061,11 @@ function chatMessageEl(m, savedReactions) {
   var badge = el('div', 'crbadge', m.react);
   badge.hidden = !m.react;
   col.appendChild(badge);
-  var t = el('button', 'ctm', chatHm(m.ts));
+  var t = el('button', 'ctm');
+  t.append(el('time','',m.ts ? chatHm(m.ts) : ''));
   t.appendChild(el('span','message-options-dot','···'));
-  t.title = '消息选项';
-  t.setAttribute('aria-label',chatHm(m.ts)+' 消息选项');
+  t.title = (m.ts ? chatHm(m.ts)+' ' : '') + '消息选项';
+  t.setAttribute('aria-label', t.title);
   t.onclick = function (ev) { chatMenu(ev,m,chatMessageSummary(m)); };
   var meta=el('div','message-meta');
   col.querySelectorAll('.cspeak,.creact,.ctick,.crbadge').forEach(function(item){meta.appendChild(item);});
@@ -2546,24 +3100,18 @@ function chatRenderAll() {
   if (!chatItems.length) {
     var intro = el('div','msg sys chat-intro');
     intro.setAttribute('aria-hidden','true');
+    intro.setAttribute('role','presentation');
     updated.appendChild(intro);
   }
-  var lastDay = '';
+  const composer=document.getElementById('cin');
+  if(composer&&!composer.disabled)composer.placeholder=chatItems.length?'和她说点什么…':'今天想和小鱼丸聊什么？';
   var lineDrawn = false;
-  chatLastWho = ''; chatLastTs = 0;
   chatAnimReady = 0;
   var savedReactions = chatReacts();
-  chatItems.forEach(function (m) {
-    var d = chatDay(m.ts);
-    if (d !== lastDay) {
-      lastDay = d;
-      updated.appendChild(el('div', 'cday', chatDayName(m.ts)));
-    }
-    if (m.unread && !lineDrawn) {
-      lineDrawn = true;
-      updated.appendChild(el('div', 'cunread', '以下是新消息'));
-    }
-    updated.appendChild(chatMessageEl(m,savedReactions));
+  chatItems.forEach(function (m, index) {
+    const unread = m.unread && !lineDrawn;
+    if (unread) lineDrawn = true;
+    appendChatRow(updated,m,chatItems[index-1],unread,savedReactions);
   });
   if (pendingSticker?.preview) updated.appendChild(pendingSticker.preview);
   if (chatStreamRow) updated.appendChild(chatStreamRow);
@@ -2580,8 +3128,8 @@ function chatRenderAll() {
   }
 }
 
-function chatPush(m) {
-  if (!m.failed) window.tideTone?.(m.who === 'me' ? 'send' : 'reply');
+function chatPush(m, alreadyAnnounced=false) {
+  if (!alreadyAnnounced && !m.failed) window.tideTone?.(m.who === 'me' ? 'send' : 'reply');
   chatChange++;
   chatItems.push(m);
   if (chatItems.length > 400) chatItems = chatItems.slice(-300);
@@ -2590,11 +3138,9 @@ function chatPush(m) {
   if (!box) return;
   box.querySelector('.msg.sys')?.remove();
   var prev = chatItems[chatItems.length - 2];
-  if (prev && chatDay(prev.ts) !== chatDay(m.ts)) {
-    box.appendChild(el('div', 'cday', chatDayName(m.ts)));
-  }
-  box.appendChild(chatMessageEl(m));
+  const row = appendChatRow(box,m,prev,false);
   chatMaybeScroll();
+  return row;
 }
 
 function chatTyping(on) {
@@ -2673,6 +3219,7 @@ function chatSend(text, retryOf, media, composerDraft, receive) {
     function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
   var body = {text:text,request_id:requestId};
   var moment = Tide.recall(text);
+  if(moment?.kind==='passage')delete moment.route;
   var status=readIntimacy?.(sharedPhysio.current());
   const pickedItem=window.tidePicked?.(text);
   if(moment || status || pickedItem) body.moment={...moment,...(status?{vitals:status}:{}),...(pickedItem?{pickedItem}:{})};
@@ -2702,7 +3249,7 @@ function chatSend(text, retryOf, media, composerDraft, receive) {
   }
   var voiceTicket=Tide.voice.ticket(text,chatAuto,chatVoice,!!once);
   var selectedFace=null;
-  sendStageCommand({kind:'attention',phase:'thinking'});
+  StageCues.wait(true);
   if (media.length) {
     body.media = media.map(function (m) { return { id: m.id, type: m.type || 'image' }; });
   }
@@ -2736,9 +3283,17 @@ function chatSend(text, retryOf, media, composerDraft, receive) {
     if (live && live.parentNode) live.remove();
     if (chatStreamRow === live) chatStreamRow = null;
   }
+  var announced=false;
+  function announceReply() {
+    if(seq===chatSeq)StageCues.wait(false);
+    if(announced || seq!==chatSeq || !live?.isConnected || document.hidden)return;
+    announced=true;
+    window.tideTone?.('reply');
+  }
   var liveImages = [];
   function onImage(p) {
     if (!p || !p.id) return;
+    announceReply();
     liveImages.push({t:'img',id:p.id,kind:p.kind || 'image'});
     if (!live) return;
     var b0 = live._body;
@@ -2768,6 +3323,7 @@ function chatSend(text, retryOf, media, composerDraft, receive) {
   }
   function onDelta(piece) {
     liveTxt += piece;
+    if(piece?.trim())announceReply();
     if (seq===chatSeq) voiceTicket.warm(liveTxt,selectedFace);
     if (!live && !receive) return;
     if (!liveDirty) {
@@ -2780,6 +3336,7 @@ function chatSend(text, retryOf, media, composerDraft, receive) {
   chatStreamOnce(reqBody, onDelta, onImage, function (face) {
     if(seq!==chatSeq) return;
     selectedFace=face;
+    StageCues.wait(false);
     stageFace(face);
   }).then(function (d) {
     if (!d) throw new Error('回复连接断开');
@@ -2798,11 +3355,11 @@ function chatSend(text, retryOf, media, composerDraft, receive) {
     }
     return { ok: false, reconnect: true, error: err.message || '连接中断，请稍后再试' };
   }).finally(function () {
+    if(seq===chatSeq)StageCues.wait(false);
     finishLive();
   }).then(function (d) {
     chatHeadTyping(false);
     if (seq !== chatSeq) return;
-    sendStageCommand({kind:'attention',phase:'idle'});
     if (d?.ok) stageFace(d.face);
     chatSeq = 0;
     chatTyping(false);
@@ -2810,14 +3367,14 @@ function chatSend(text, retryOf, media, composerDraft, receive) {
     if (!d?.ok || d.partial) voiceTicket.cancel();
     if (d && d.ok) {
       var hparts = (d.parts && d.parts.length) ? d.parts : [{ t: 'text', v: d.reply || '…' }];
-      chatPush({who:'her',ts:Date.now()/1000,parts:hparts,partial:!!d.partial});
+      const replyRow = chatPush({who:'her',ts:Date.now()/1000,parts:hparts,partial:!!d.partial},announced);
       if (receive) receive(d.reply || hparts.map(function (p) { return p.v || '［图片］'; }).join(''), true);
       if (d.partial) {
         toast('回复中途断开，已保留收到的内容');
         chatSyncHistory().catch(function () {});
       } else {
         chatNotify(d.reply || (hparts.length ? '[图片]' : ''));
-        voiceTicket.play(d.reply || '',d.face || selectedFace);
+        voiceTicket.play(d.reply || '',d.face || selectedFace,replyRow?.querySelector?.('.cspeak'));
         chatStatus(true);
       }
     } else {
@@ -2832,7 +3389,6 @@ function chatSend(text, retryOf, media, composerDraft, receive) {
     chatTyping(false);
     chatSetBusy(false);
     voiceTicket.cancel();
-    sendStageCommand({kind:'attention',phase:'idle'});
     if (receive) receive('', true, true);
     chatPush({ who: 'her', ts: Date.now() / 1000, failed: 1, resendDraft: true,
                source: body.text || '(图)', media: media, requestId: requestId,
@@ -3045,6 +3601,7 @@ async function chatSendSticker(name) {
   if (box) { box.appendChild(preview); chatScroll(); }
   chatSetBusy(true);
   chatTyping(true);
+  StageCues.wait(true);
   try {
     var response = await fetch(API + 'chat/sticker', {
       method:'POST',
@@ -3054,6 +3611,7 @@ async function chatSendSticker(name) {
     var data = await response.json();
     if (!response.ok || !data.ok) throw new Error(data.error || '表情包没有发出去');
     pendingSticker.submitted = true;
+    StageCues.wait(false);
     chatStkTouch(name);
     stageFace(data.face);
     await chatSyncHistory().catch(function () { toast('表情已提交，正在等待聊天记录同步'); });
@@ -3063,6 +3621,7 @@ async function chatSendSticker(name) {
     pendingSticker = null;
     toast(error.message || '表情包没有发出去','bad');
   } finally {
+    if(!chatSeq)StageCues.wait(false);
     chatTyping(false);
     chatSetBusy(false);
   }
@@ -3211,6 +3770,7 @@ function setChatPhysio(state) {
   chatPhysioGeneration++;
   chatPhysio = {
     needs:state.needs, cycle:state.cycle, energy:state.energy, motion:state.motion,
+    autoReaction:state.autoReaction!==false,
     valence:state.affect?.valence, asleep:!!state.physiology?.asleep,
     reaction:state.chatReaction?.label || '', readings:state.readings || {},
     cavity:state.cavity?{heat:state.cavity.heat,desire:state.cavity.desire,mode:state.cavity.mode}:{heat:0,desire:0,mode:''}
@@ -3553,10 +4113,7 @@ function chatCardExpand() {
   car.className = 'ccard' + (on ? ' open' : '');
 }
 
-var QUICK = ['抱抱', '在干嘛', '晚安', '我回来了', '想你了', '吃了吗'];
-
-function chatQuickBar(composer) {
-  var bar = el('div', 'cquick');
+function appendVoiceReply(composer) {
   if (navigator.userAgent.includes('ChaoxiWindows')) {
     var voice = el('button','cq voice-ask','语音回我');
     voice.title='请小鱼丸用 BreezeTTS2 回复这条消息';
@@ -3567,35 +4124,10 @@ function chatQuickBar(composer) {
       voice.textContent=active?'本条用语音 ✓':'语音回我';
       document.getElementById('cin')?.focus();
     };
-  }
-  QUICK.forEach(function (t) {
-    var b = el('button', 'cq', t);
-    b.title = '填入输入框';
-    b.onclick = function () { chatInsert(t); };
-    bar.appendChild(b);
-  });
-  bar.id='chatPhrases';
-  bar.hidden=true;
-  const toggle=el('button','cemo phrase-toggle');
-  toggle.type='button';
-  toggle.title='快捷短语';
-  toggle.setAttribute('aria-label',toggle.title);
-  toggle.setAttribute('aria-controls',bar.id);
-  toggle.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.5"><path d="M8 18H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 3zM7 9h10M7 13h6"/></svg>';
-  function expand(open){
-    bar.hidden=!open;
-    toggle.setAttribute('aria-expanded',String(open));
-  }
-  expand(false);
-  toggle.onclick=()=>{expand(bar.hidden);if(!bar.hidden)bar.querySelector('button')?.focus({preventScroll:true})};
-  bar.addEventListener('click',e=>{if(e.target.closest('button'))expand(false)});
-  bar.onkeydown=e=>{if(e.key==='Escape'){expand(false);toggle.focus()}};
-  composer.insertBefore(toggle,composer.querySelector('#cin'));
-  if(voice){
     voice.setAttribute('aria-label','语音回我');
-    composer.insertBefore(voice,composer.querySelector('#csend'));
+    voice.type='button';
+    composer.appendChild(voice);
   }
-  return bar;
 }
 
 function chatExport() {
@@ -3842,7 +4374,7 @@ function chatSyncHistory() {
               if (existing.partial) {
                 existing.partial = false;
                 existing.parts = x.parts;
-                if (row?.isConnected) row.replaceWith(chatMessageEl(existing));
+                if (row?.isConnected) row.replaceWith(chatMessageEl(existing,null,row.classList.contains('cont')));
               } else if (row) row.dataset.messageId = x.id;
             }
             else {
@@ -3894,7 +4426,7 @@ function startGlobalPoll() {
   window.tideCheckInbox=function () {
     try {
       if (chatSeq || window.tidePolling) return;
-      var onChat = !location.hash || location.hash === '#/' || location.hash.indexOf('#/chat') === 0;
+      var onChat = !!chatBox();
       if (onChat && !document.hidden) return;
       window.tidePolling=true;
       return fetch(API + 'chat/history?n=2', { cache: 'no-store',signal:AbortSignal.timeout(8500) })
@@ -3980,7 +4512,7 @@ function chatCard() {
   fetch(API + 'chat/day', { cache: 'no-store' })
     .then(function (r) { return r.json(); })
     .then(function (d) {
-      if (d && d.ok && d.day) dayEl.textContent = '今天：' + d.day;
+      if (d && d.ok && d.day) dayEl.textContent = '今日安排 · ' + TideUI.schedule(d.day);
       if (d && d.place) { window.__chatPlace = d.place; chatStatus(); }
     }).catch(function () {});
   top.title='查看穿搭和状态';
@@ -4103,6 +4635,7 @@ function renderChatActions() {
   mobileStage.setAttribute('aria-pressed',String(document.body.classList.contains('show-stage')));
   mobileStage.onclick = function () {
     var open = document.body.classList.toggle('show-stage');
+    if (!open) TideUI.close();
     mobileStage.setAttribute('aria-pressed',String(open));
     syncStage();
   };
@@ -4144,15 +4677,15 @@ function renderChat() {
   file.style.display = 'none';
   file.onchange = function () { chatStageFiles(file.files); file.value = ''; };
   var attBtn = el('button', 'cemo');
-  attBtn.innerHTML = '<svg width="19" height="19" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-4 3 2 4-5 5 5"/></svg>';
+  attBtn.innerHTML = '<svg width="19" height="19" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-4 3 2 4-5 5 5"/></svg>';
   attBtn.setAttribute('aria-label','发图');
   attBtn.id = 'catt';
   attBtn.title = '发图';
   attBtn.onclick = chatAttach;
   var emoBtn = el('button', 'cemo');
-  emoBtn.innerHTML = '<svg width="19" height="19" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9v1m6-1v1m-7 4q4 5 8 0"/></svg>';
-  emoBtn.title = '表情';
-  emoBtn.setAttribute('aria-label', '表情和表情包');
+  emoBtn.innerHTML = '<svg width="19" height="19" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9v1m6-1v1m-7 4q4 5 8 0"/></svg>';
+  emoBtn.title = '聊天表情包';
+  emoBtn.setAttribute('aria-label', '聊天表情包');
   emoBtn.onclick = chatToggleEmoji;
   var ta = document.createElement('textarea');
   ta.id = 'cin';
@@ -4169,8 +4702,10 @@ function renderChat() {
   ta.setAttribute('enterkeyhint', 'send');
   try { ta.value = localStorage.getItem('fb:draft') || ''; } catch (e) {}
   var growFrame;
+  ta.onfocus = () => StageCues.typing(true);
+  ta.onblur = () => StageCues.typing(false);
   ta.oninput = function () {
-    Tide.typing(ta.value);
+    StageCues.typing(true);
     if (!growFrame) growFrame = requestAnimationFrame(function () {
       growFrame = 0;
       if (ta.isConnected) taAutoGrow();
@@ -4191,6 +4726,7 @@ function renderChat() {
   bar.appendChild(attBtn);
   bar.appendChild(emoBtn);
   bar.appendChild(ta);
+  appendVoiceReply(bar);
   bar.appendChild(btn);
   var pin = el('section','chat-pin');
   pin.id = 'chatPin';
@@ -4223,7 +4759,6 @@ function renderChat() {
   var qbar = el('div', 'cqbar');
   qbar.id = 'cqbar';
   qbar.style.display = 'none';
-  wrap.appendChild(chatQuickBar(bar));
   wrap.appendChild(qbar);
   setTimeout(chatQuoteBar, 10);
   var attachmentTray = el('div','chat-attachments');
@@ -4346,7 +4881,7 @@ function renderChat() {
 }
 
 /* ---------------- 关于 ---------------- */
-var APP_VERSION = '2.8.3';
+var APP_VERSION = '2.8.5';
 
 function renderAbout() {
   head('关于', '潮汐 · 小鱼丸', true);
@@ -4360,43 +4895,53 @@ function renderAbout() {
     ['连续对话', '在 Windows 聊天页打开「语音」，点「说一句」可用本机识别中文。勾选连续对话后，识别的文字会自动发送，每次语音播完会再听下一句。切页或挂断即可退出。'],
     ['神态', '聊天时小鱼丸自己选神态。你也能在舞台上点「动作与表情」，手动动作优先。'],
     ['天气与光线', '默认跟随本机时间。点「更多」可选择城市同步天气，或单独切换晴昼、落日和月夜。'],
-    ['音效', '顶栏的扬声器控制切页、消息和互动提示音。海浪声单独开关，也可以调节音量。'],
-    ['消息', '双击消息可以引用。按 Enter 发送，Shift + Enter 换行。点快捷短语可以先填入草稿。'],
+    ['音效', '顶栏的扬声器控制切页、消息和互动提示音。设置里的「音频与语音」可以单独调节界面、音乐、语音、环境和脚步。'],
+    ['消息', '双击消息可以引用。按 Enter 发送，Shift + Enter 换行。'],
     ['图片', '点输入框旁边的图片按钮，也可以从剪贴板粘贴或拖入图片。发送前能预览和移除。'],
     ['回忆', '在聊天页点「搜索」找以前说过的话，点「资料」查看收藏和图片。'],
     ['日常', '展开聊天页顶部的穿搭栏，查看今天的安排和身体状态，也能设置字号和主动聊天频率。']
   ];
   view.innerHTML = '';
-  var ver = el('div', 'about-ver');
-  ver.innerHTML = '<b>潮汐 ' + APP_VERSION + '</b>' +
-    '<span>2026-12-12 · 海边来信</span>';
+  var ver = el('div', 'about-ver tu-art');
+  ver.innerHTML = '<img class="ab-logo" src="icon-192.png" alt="潮汐">' +
+    '<div class="ab-brand"><b>潮汐 ' + APP_VERSION + '</b>' +
+    '<span>海洋情感陪伴桌面软件 · 潮汐 3.0 品质重构进行中</span></div>';
   view.appendChild(ver);
   var wrap = el('div', 'about');
   var head1 = el('div', 'ab-h', '她能做什么');
   wrap.appendChild(head1);
+  var grid = el('div', 'ab-grid');
   rows.forEach(function (r) {
     var box = el('div', 'ab-row');
     box.appendChild(el('div', 'ab-k', r[0]));
     box.appendChild(el('div', 'ab-v', r[1]));
-    wrap.appendChild(box);
+    grid.appendChild(box);
   });
+  wrap.appendChild(grid);
   var foot = el('div', 'ab-foot');
-  foot.textContent = '潮汐 · 私有部署';
+  foot.innerHTML = '<span>潮汐 · 私有部署</span><a href="house/source.html" target="_blank" rel="noopener">家园源码与资源授权说明</a>';
   wrap.appendChild(foot);
   view.appendChild(wrap);
 }
 
+var readingEvents = new AbortController();
 function route() {
+  readingEvents.abort();
+  readingEvents = new AbortController();
   try { view.querySelector('.physio-page')?.contentWindow?.PhysioStudio?.flushPending(); } catch (e) {}
   if (closeMonitor) closeMonitor();
+  TideUI.leave();
   Tide.captureStage();
   document.querySelector('#mhead .cctop')?.remove();
   Tide.leave();
   var h = location.hash.replace(/^#\/?/, '');
   var seg = h.split('/').filter(Boolean);
-  var k = seg[0] || '';
+  var k = seg[0] || 'home';
+  document.body.classList.toggle('home-mode',k==='home');
+  document.body.classList.toggle('wardrobe-mode',k==='wardrobe'||k==='fit');
+  document.body.dataset.theme=k==='house'?'hearth':['star','diary','timeline','album','memory'].includes(k)?'stars':'ocean';
   document.body.dataset.scene=k||'chat';
-  const reading=['star','memory','album','diary'].includes(k);
+  const reading=document.body.dataset.theme==='stars';
   document.body.classList.toggle('reading-mode',reading);
   const dock=document.getElementById('side');
   dock.hidden=reading;dock.inert=reading;
@@ -4408,12 +4953,14 @@ function route() {
   if (StarMap && StarMap.stop) StarMap.stop();
   if (stopSea) { stopSea(); stopSea = null; }
   document.body.classList.toggle('chat-mode', k === '' || k === 'chat');
+  StageCues.route();
   if (k === '' || k === 'chat') return renderChat();
   chatMenuClose();
   chatViewportObserver?.disconnect();
   delete sub.dataset.orig;
   sub.classList.remove('typing-sub');
   chatHeadAvatar(false);
+  if (k === 'home') return TideUI.home();
   if (k === 'overview') return renderOverview();
   if (k === 'timeline') return renderTimeline();
   if (k === 'search') return renderSearch(seg[1]);
@@ -4421,7 +4968,7 @@ function route() {
   if (k === 'diary' && seg[1]) return renderArticle(seg[1]);
   if (k === 'diary') return renderDiary();
   if (k === 'star') return renderStar();
-  if (k === 'sea') return renderSea();
+  if (k === 'sea') return renderSea(seg[1]==='passage');
   if (k === 'house') return renderHouse();
   if (k === 'memory') return renderMemory();
   if (k === 'album') return renderAlbum();
@@ -4431,6 +4978,7 @@ function route() {
 
   if (k === 'life') return renderLife();
   if (k === 'console') return renderConsole();
+  if (k === 'settings') return TideUI.settings();
   if (k === 'qzone') return renderQzone();
   if (k === 'about') return renderAbout();
   return renderOverview();
@@ -4450,15 +4998,26 @@ buildNav();
 route();
 startGlobalPoll();
 function syncStage() {
+  if(innerWidth<=720&&document.body.matches('.chat-mode.tu-open')){
+    document.body.classList.add('show-stage');
+    document.querySelector('.mobile-stage')?.setAttribute('aria-pressed','true');
+  }
   var shore = document.body.classList.contains('sea-mode');
-  var chatVisible = !document.hidden && (shore || (document.body.classList.contains('chat-mode') &&
-    (window.innerWidth > 720 || document.body.classList.contains('show-stage'))));
-  stageFrame?.contentDocument?.body?.classList.toggle('shore',shore);
+  var petMode=document.documentElement.classList.contains('desktop-pet');
+  var chatVisible = !document.hidden && document.documentElement.dataset.power !== "fullscreen" && (petMode || shore || document.body.classList.contains('home-mode') ||
+    document.body.classList.contains('wardrobe-mode') ||
+    (document.body.classList.contains('chat-mode') && (window.innerWidth > 720 || document.body.classList.contains('show-stage'))));
+  var stageDocBody = stageFrame?.contentDocument?.body;
+  if (stageDocBody) {
+    stageDocBody.classList.toggle('shore', shore || document.body.classList.contains('wardrobe-mode'));
+    stageDocBody.classList.toggle('open-stage', petMode || !shore && (document.body.classList.contains('home-mode') || document.body.classList.contains('chat-mode')));
+  }
   Tide.syncSky();
   var avatar = stageReady && stageFrame?.contentWindow?.PhysioStudio?.avatar;
   var ticker = avatar?.app?.ticker;
   if (!chatVisible) {
     if (ticker?.started) {stageFrame.contentWindow.PhysioStudio.behavior?.attend('away');ticker.stop();}
+    StageCues.sync();
     if (avatar?.videoEl && !avatar.videoEl.paused) {
       avatar.dancePausedOffstage = true;
       avatar.videoEl.pause();
@@ -4471,6 +5030,7 @@ function syncStage() {
     avatar.resumeDanceVideo().catch(function () {});
   }
   stageMount();
+  StageCues.sync();
 }
 window.addEventListener('hashchange', syncStage);
 window.addEventListener('resize', syncStage);

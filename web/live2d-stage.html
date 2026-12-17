@@ -17,7 +17,7 @@
       border:1px solid #afc2ff32; transform:rotate(-20deg) scaleX(.76); pointer-events:none; }
     #stage::after { content:""; position:absolute; inset:0; pointer-events:none;
       background:linear-gradient(0deg,#11172c 1%,transparent 18%); }
-    #avatar { position:absolute; inset:0 }
+    #avatar { position:absolute; inset:0;z-index:1;touch-action:none }
     canvas { display:block }
     #stage {background:linear-gradient(180deg,#393f9538,#26315422 48%,#25265199)}
     #stage::before {display:none}
@@ -67,6 +67,10 @@
     body.shore #stage .footlight::before{display:none}
     #stage .star-thread{position:absolute;width:72%;top:6%;left:14%;color:var(--brass);pointer-events:none}
     body.shore .star-thread{display:none}
+    body.open-stage #stage{background:transparent}
+    body.open-stage #stage .sky-back,body.open-stage #stage::before,body.open-stage #stage::after,body.open-stage .star-thread{opacity:0;pointer-events:none}
+    body.open-stage #stage .footlight{height:5%;opacity:.75;background:radial-gradient(ellipse 24% 36%,#050d20,transparent)}
+    body.open-stage #stage .footlight::before{display:none}
     @media(prefers-reduced-motion:no-preference){
       .star-thread g{animation:twinkle 5s ease-in-out infinite alternate}
       @keyframes twinkle{from{opacity:.42}to{opacity:1}}
@@ -137,31 +141,30 @@
     const reduced=matchMedia('(prefers-reduced-motion:reduce)');
     function boost(){
       if(!avatar.ready || reduced.matches) return;
-      smoothUntil=performance.now()+4200;
-      if(avatar.app.ticker.maxFPS<55) avatar.app.ticker.maxFPS=60;
+      smoothUntil=performance.now()+5000;
+      const power=parent.document.documentElement.dataset.power;
+      if(power!=='fullscreen'&&power!=='battery'&&avatar.app.ticker.maxFPS<55)avatar.app.ticker.maxFPS=60;
     }
     stage.addEventListener('pointerdown',boost,{passive:true});
     stage.addEventListener('pointermove',boost,{passive:true});
     setInterval(()=>{
       if(!avatar.ready || !avatar.app.ticker.started) return;
-      const target=!reduced.matches && (avatar.dancing || Number.isFinite(avatar.voiceLevel) || performance.now()<smoothUntil) ? 60 : performance.now()<smoothUntil+12500 ? 30 : 20;
+      const power=parent.document.documentElement.dataset.power;
+      const busy=avatar.dancing||avatar.motionBusy||avatar.pet?.active||Number.isFinite(avatar.voiceLevel);
+      const target=reduced.matches?20:busy?60:power==='fullscreen'||power==='battery'?15:
+        performance.now()<smoothUntil?60:30;
+      if(avatar.app.ticker.minFPS>15)avatar.app.ticker.minFPS=15;
       if(Math.abs(avatar.app.ticker.maxFPS-target)>1)avatar.app.ticker.maxFPS=target;
     },1000);
     import {presence} from './presence.mjs';
     const behavior=presence(avatar,state,()=>!switchingDance && performance.now()>=manualUntil && !pendingReaction,boost,reduced);
     window.PhysioStudio.behavior=behavior;
-    function attention(phase) {
-      behavior.attend(phase);
-      if(state.physiology.asleep || performance.now()<manualUntil)return;
-      const dir=document.body.classList.contains('shore')?-1:1;
-      if (phase==='typing') avatar.idleLook={x:.43*dir,y:-.29,until:performance.now()+2400};
-      else if (phase==='thinking') avatar.idleLook={x:-.3*dir,y:.22,until:performance.now()+3300};
-    }
     let pendingReaction = null;
     let reactionTimer = 0;
     function queueReaction(data) {
+      if(state.physiology.asleep)return;
       pendingReaction = {data, until:performance.now()+4800};
-      attention('reply');
+      behavior.clear();
       if(data.cue)behavior.remember(data.cue);
       if (!reactionTimer) tryReaction();
     }
@@ -170,7 +173,7 @@
       const item = pendingReaction;
       if (!item || performance.now() > item.until) { pendingReaction = null; return; }
       if (switchingDance || avatar.dancing || !avatar.app.ticker.started || avatar.pointerPhase !== 'idle' ||
-          avatar.pet?.active || avatar.pet?.resetAt || performance.now() < manualUntil ||
+          avatar.contact || avatar.pet?.active || avatar.pet?.resetAt || performance.now() < manualUntil ||
           performance.now() - last < 500) {
         reactionTimer = setTimeout(tryReaction,110);
         return;
@@ -195,7 +198,14 @@
       if (data.kind === 'physio') {
         Object.assign(state.needs,data.state.needs);
         Object.assign(state.cycle,data.state.cycle);
+        if(data.state.asleep&&!state.physiology.asleep){
+          pendingReaction=null;
+          avatar.releaseStagePointer?.();
+          avatar.stopAllActions();
+          behavior.clear();
+        }
         state.physiology.asleep=!!data.state.asleep;
+        state.autoReaction=data.state.autoReaction!==false;
         state.energy=data.state.energy;
         state.valence=data.state.valence??0;
         state.motion=data.state.motion??1;
@@ -204,14 +214,29 @@
       }
       if (data.kind==='quiet'){behavior.setQuiet(data.value);return;}
       if (data.kind==='attention') {
-        attention(data.phase);
+        behavior.attend(data.phase,data.x);
         if(data.phase!=='idle')boost();
+        return;
+      }
+      if(data.kind==='move'){
+        if(!reduced.matches&&avatar.app.ticker.started&&!state.physiology.asleep){
+          avatar.moveWindow(data.vx,data.vy);
+          boost();
+        }
+        return;
+      }
+      if(data.kind==='aside'){
+        if(!reduced.matches&&!state.physiology.asleep&&!avatar.chatLook&&!pendingReaction&&
+           !avatar.motionBusy&&!avatar.dancing&&performance.now()>=manualUntil){
+          behavior.clear();
+          behavior.start('aside');
+        }
         return;
       }
       boost();
       if (data.kind==='dance'||data.kind==='manual') {pendingReaction=null;behavior.clear();}
       if (data.kind === 'dance') {
-        if (switchingDance) return;
+        if (switchingDance) return emit('chaoxi-action-error',{request:data.request});
         if (data.style && data.style !== 'stop' && !dances.some(([key]) => key === data.style)) return;
         avatar.releaseStagePointer?.();
         switchingDance = true;
@@ -222,11 +247,11 @@
             if (avatar.dancing) avatar.stopDance();
             if (!stop) {
               const style = data.style || ((danceIndex++ % 2) ? 'beat' : 'sway');
-              if (!(await avatar.dance(style))) emit('chaoxi-action-error',{message:'这支舞没有播放成功'});
+              if (!(await avatar.dance(style))) emit('chaoxi-action-error',{request:data.request,message:'这支舞没有播放成功'});
             }
           } finally {
             switchingDance = false;
-            emit('chaoxi-dance',{playing:!!avatar.dancing});
+            emit('chaoxi-dance',{playing:!!avatar.dancing,request:data.request});
           }
         };
         void toggle();
@@ -235,7 +260,7 @@
       if (data.kind === 'manual') {
         const executeManual = async () => {
           if (switchingDance) {
-            emit('chaoxi-action-error',{message:'舞蹈正在加载，请稍后再试'});
+            emit('chaoxi-action-error',{request:data.request,message:'舞蹈正在加载，请稍后再试'});
             return;
           }
           const catalog = avatar.catalog();
@@ -245,7 +270,9 @@
           manualUntil = performance.now()+(data.name?4200:2500);
           const clip = catalog.motions[data.group]?.find(entry => entry.index === data.index);
           let ok = false;
-          if (data.command === 'stop' || clip?.group === 'Idle') {
+          if(data.command==='halt'){
+            avatar.stopAllActions();manualUntil=0;ok=true;
+          } else if (data.command === 'stop' || clip?.group === 'Idle') {
             ok = await avatar.toIdle();
           } else if (data.name && catalog.expressions.some(entry => entry.name === data.name)) {
             ok = await avatar.previewExpression(data.name);
@@ -254,10 +281,10 @@
           }
           if (sequence !== manualSequence) return;
           const label = clip?.name || data.name || '待机';
-          if (ok) emit('chaoxi-action-result',{label});
-          else emit('chaoxi-action-error',{message:'动作没有播放成功：'+label});
+          if (ok) emit('chaoxi-action-result',{label,request:data.request});
+          else emit('chaoxi-action-error',{request:data.request,message:'动作没有播放成功：'+label});
         };
-        void executeManual().catch(() => emit('chaoxi-action-error',{message:'动作加载失败'}));
+        void executeManual().catch(() => emit('chaoxi-action-error',{request:data.request,message:'动作加载失败'}));
         return;
       }
       if (data.kind === 'reaction') queueReaction(data);

@@ -1,0 +1,76 @@
+/* 潮汐 3.0 · 生理面板去医疗化 · 温暖海雾玫瑰主题（完整保留原版触摸、滑块与全部分栏） */
+:root{
+ --tu-deep:#0b101d;--tu-panel:#141b2c;--tu-mist:#1c2538;--tu-line:#d8c4df26;
+ --tu-text:#f2f0f6;--tu-sub:#a7b2c7;--tu-gold:#e2c078;--tu-rose:#e3b1c1;--tu-sea:#89bcb8;
+ --tu-serif:"Source Han Serif SC","Noto Serif SC",SimSun,serif;
+ --tu-body:Inter,"Source Han Sans SC","Noto Sans SC","Microsoft YaHei UI",sans-serif;
+}
+html,body{background:linear-gradient(180deg,#0f122488,#0b101ecc 65%,#090d1ad8),url(../bg-star-nebula.jpg) center/cover fixed!important;color:var(--tu-text)!important;font-family:var(--tu-body)!important}
+/* 顶栏去实验室感 */
+.topbar{background:linear-gradient(100deg,#151c2ef2,#1f1d32eb 65%,#12192af5)!important;border-bottom:1px solid #e3b1c128!important;box-shadow:inset 0 -1px 0 #e2c07822,0 6px 24px #04071255!important}
+.topbar .brand{color:var(--tu-text)!important;font-family:var(--tu-serif)!important;letter-spacing:.04em}
+.topbar .brand-mark{color:var(--tu-gold)!important;text-shadow:0 0 12px #e2c07866}
+.topbar .brand small{color:var(--tu-rose)!important;letter-spacing:.08em;font-family:var(--tu-body)}
+.topbar .status-dot{background:var(--tu-rose)!important;box-shadow:0 0 8px #e3b1c199!important}
+.topbar .session{color:var(--tu-sub)!important}
+.topbar #clock{color:var(--tu-gold)!important;font-variant-numeric:tabular-nums}
+/* 面板立体高光与柔和香槟金棱线（暖暖图2风格：通透暖暮玻璃） */
+.panel{background:linear-gradient(160deg,#151c3096,#0e1424b4 78%)!important;backdrop-filter:blur(14px);border:1px solid #ebd7b22c!important;border-radius:10px!important;box-shadow:inset 0 1px 0 #fff5e122,0 12px 34px #04071248!important}
+.panel-heading{border-bottom:1px solid #d8c4df18!important;padding-bottom:10px!important}
+.panel-heading span:first-child{font-family:var(--tu-serif)!important;font-size:15px!important;color:var(--tu-text)!important;letter-spacing:.04em}
+.panel-heading span:first-child i{background:linear-gradient(180deg,var(--tu-gold),var(--tu-rose))!important;box-shadow:0 0 8px #e3b1c166}
+.muted{color:var(--tu-sub)!important}
+/* 角色互动舞台：拱窗柔光氛围，完全保留原版触摸交互 */
+.character-stage{background:radial-gradient(ellipse at 50% 44%,#2c2748aa,#101627ee 74%)!important;border:1px solid #e2c07828!important;border-radius:12px!important;box-shadow:inset 0 0 36px #070b18aa!important}
+.character-stage .stage-lines{opacity:.22!important}
+.stage-caption{background:#12192bd8!important;border:1px solid #e3b1c140!important;color:var(--tu-text)!important;backdrop-filter:blur(8px)}
+.stage-caption .dot{background:var(--tu-rose)!important}
+.identity h1{font-family:var(--tu-serif)!important;color:var(--tu-text)!important;letter-spacing:.05em}
+.outline-tag{border:1px solid #e3b1c166!important;background:#e3b1c11a!important;color:var(--tu-rose)!important;border-radius:6px!important}
+.mini-vitals>div{background:#1a2236cc!important;border:1px solid #d8c4df1c!important;border-radius:10px!important}
+.mini-vitals strong{color:var(--tu-gold)!important;font-variant-numeric:tabular-nums}
+.stage-chat input{background:#0d1322!important;border:1px solid var(--tu-line)!important;color:var(--tu-text)!important;border-radius:8px!important}
+.stage-chat input:focus{border-color:var(--tu-rose)!important;outline:none}
+/* 游戏下划线分类导航（替代药丸墙） */
+.board-tabs{gap:4px!important;padding:0 4px 8px!important;border-bottom:1px solid #d8c4df22!important;background:transparent!important}
+.board-tab{position:relative;border:none!important;background:transparent!important;color:var(--tu-sub)!important;border-radius:8px!important;padding:7px 14px!important;font-size:13.5px!important;transition:color .16s,background-color .16s!important}
+.board-tab:hover{color:var(--tu-text)!important;background:#24203a66!important}
+.board-tab.active{color:var(--tu-gold)!important;background:transparent!important;font-weight:650!important}
+.board-tab.active::after{content:"";position:absolute;left:12px;right:12px;bottom:-9px;height:2px;background:linear-gradient(90deg,var(--tu-rose),var(--tu-gold));border-radius:2px}
+/* 全站按键：暖暖流光珍珠香槟金尖角主按钮（去掉厚重深棕内框） + 轻透玻璃次按钮 */
+button.primary,.stage-chat button,#save{
+ background:linear-gradient(135deg,#fff6df 0%,#eed292 42%,#d7ad5c 78%,#ebd193 100%)!important;
+ color:#2b1e10!important;font-family:var(--tu-serif),var(--tu-body)!important;border:1px solid #fff8e6ee!important;font-weight:700!important;letter-spacing:.1em!important;border-radius:6px!important;
+ clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 50%,calc(100% - 7px) 100%,7px 100%,0 50%);
+ padding-left:18px!important;padding-right:18px!important;
+ box-shadow:inset 0 0 0 1px #ffffff99,inset 0 1px 0 #ffffffdd,0 6px 22px #e6c37355!important;
+ transition:transform .26s cubic-bezier(.34,1.56,.64,1),filter .18s!important
+}
+button.primary:hover,.stage-chat button:hover,#save:hover{filter:brightness(1.08);transform:translateY(-1.5px)}
+button.primary:active,.stage-chat button:active,#save:active{transition:transform .055s ease!important;transform:translateY(1px) scale(.965)}
+.top-actions button:not(#save),.uterus-parts button,.cavity-actions button,.event-actions button,.preg-actions button,.womb-tiers button,.expression-buttons button,#period-preview,#open-uterus,#open-uterus-level,.transport button:not(.primary):not(.text-button){
+ background:linear-gradient(180deg,#252e46e6,#182034f0)!important;
+ color:var(--tu-text)!important;border:1px solid #d8c4df28!important;border-radius:8px!important;
+ box-shadow:inset 0 1px 0 #f2e4f81a,0 2px 6px #04071244!important;
+ transition:transform .14s cubic-bezier(.22,1,.36,1),border-color .16s,color .16s,background-color .16s!important
+}
+.top-actions button:not(#save):hover,.uterus-parts button:hover,.cavity-actions button:hover,.event-actions button:hover,.preg-actions button:hover,.womb-tiers button:hover,.expression-buttons button:hover,#period-preview:hover,#open-uterus:hover,#open-uterus-level:hover{
+ border-color:#e3b1c177!important;color:#f7d5df!important;background:linear-gradient(180deg,#342b48eb,#211f38f2)!important
+}
+.uterus-parts button[aria-pressed=true]{
+ background:linear-gradient(135deg,#5a334ae8,#372540f2)!important;
+ border-color:var(--tu-rose)!important;color:#ffe6ee!important;box-shadow:0 0 14px #e3b1c133!important
+}
+/* 温柔滑杆与进度条（去刺眼医疗青绿） */
+input[type=range]{accent-color:var(--tu-rose)!important;min-height:28px;cursor:pointer}
+.cavity-bar{background:#0e1424!important;border:1px solid #d8c4df22!important;border-radius:99px!important}
+.cavity-bar>i{background:linear-gradient(90deg,#c2afd9,#e3b1c1,#e2c078)!important;border-radius:99px!important}
+#main-feeling{font-family:var(--tu-serif)!important;color:var(--tu-text)!important}
+.uterus-panel canvas{border:1px solid #e3b1c128!important;border-radius:12px!important;background:radial-gradient(ellipse at 50% 45%,#201b32,#0e1320 78%)!important}
+.transport{background:linear-gradient(180deg,#151c2ef2,#0f1524fa)!important;border-top:1px solid #f2d79634!important}
+dialog{background:linear-gradient(155deg,#1d2d52eb,#131f3bf2)!important;color:var(--tu-text)!important;border:1px solid #f2d79648!important;border-radius:14px!important;box-shadow:inset 0 1px 0 #fff8e828,0 24px 60px #040712aa!important}
+.tabs button.active,.tabs button[aria-selected=true]{color:#fae2a4!important;border-bottom-color:#ecc776!important;text-shadow:0 0 12px #e6c37344}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(232,202,138,.30);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(244,218,152,.62)}

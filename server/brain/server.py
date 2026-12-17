@@ -1849,6 +1849,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     _pl = {}
                 return self._send(200, {'ok': True, 'day': line,
+                                        'activity': _pl.get('doing') or '',
                                         'place': _pl.get('place') or '',
                                         'slot': _pl.get('when') or ''})
             except Exception as e:

@@ -6,6 +6,26 @@ for(const file of ['route.js','chaoxi-bridge.js'])vm.runInNewContext(fs.readFile
 (async()=>{
  const plan=await (await context.fetch('/plan.json')).json();
  const walking=context.roomWalker(plan);
+ const scale=plan.expansion;
+ for(const [x,z,dx,dz] of [[-4.66,-1,-1,0],[19.66,-1,1,0],[8,-6.26,0,-1],[5.6,-6.9,0,-1]]){
+   const offset=r=>[(x-dx*r)*scale,(z-dz*r)*scale];
+   const p=offset(.201);
+   assert.equal(walking.at(...p)?.id,'garden','blocked edge '+p);
+   assert(!walking.at(...offset(.199)),'crossed edge '+p);
+   const path=context.roomRoute(plan,[5.6*scale,-3*scale],p);
+   assert(path&&Math.hypot(...path.at(-1).map((v,i)=>v-p[i]))<.12,'edge route '+p);
+ }
+ for(const x of [4.52,6.68])assert(!walking.at(x*scale,-6.4*scale));
+ console.log('West, east, north and gate clearance passed',.2*scale);
+ for(const item of plan.furniture.filter(f=>f.t!=='rug'&&Array.isArray(f.r))){
+   const [x,z,w,d]=item.r;
+   const point=walking.viewpoint(x+w/2,z+d/2);
+   if(point)assert(walking.at(...point),'camera clipped into '+item.t);
+ }
+ const seat=context.roomWalker({rooms:[{id:'test',rect:[0,0,4,4]}],doors:[],furniture:[{r:[1,1,2,2]}]});
+ assert(!seat.at(2,2));
+ assert.equal(seat.at(...seat.viewpoint(2,2)).id,'test');
+ assert.equal(seat.viewpoint(40,40),null);
  for(const d of plan.doors){
    const h=d.dir==='h',dx=h?0:.35,dz=h?.35:0;
    const pos={x:d.x+(h?d.w/2:0)-dx,z:d.y+(h?0:d.w/2)-dz};
@@ -20,6 +40,18 @@ for(const file of ['route.js','chaoxi-bridge.js'])vm.runInNewContext(fs.readFile
  for(const {r:[x,z,w,d]} of plan.obstacles)assert(!walking.at(x+w/2,z+d/2));
  const points=[[2.89,6.28],[6.08,2.2],[10.5,5.4],[7.54,6.15],[1.6,2.14],[10.5,1.44],[10.45,3.1],[4.5,.3]].map(p=>p.map(v=>v*1.25));points.push([-.4,-2.45],[12.8,-2.3],[3,-3]);
  for(const pt of points){pt[0]*=plan.expansion;pt[1]*=plan.expansion;}
+ // Test the old first-person limits and both aisles beside the raised bed.
+ for(const [x,z] of [[11.5,-3.35],[14.23,-3.35],[10.33,-3],[17.55,-2.2],[8,-5.45],[8,-2.71],[12.8,-2.32],[-.4,-2.32],[3.26,-3]]){
+   const p=[x*plan.expansion,z*plan.expansion];
+   assert.equal(walking.at(...p)?.id,'garden','blocked garden aisle '+p);
+   const path=context.roomRoute(plan,points[1],p);
+   assert(path&&Math.hypot(...path.at(-1).map((n,i)=>n-p[i]))<.15,'unreachable '+p);
+ }
+ for(const x of [11.5,14.23]){
+   const pos={x:x*plan.expansion,z:-2.3*plan.expansion};
+   walking.step(pos,0,-1.6*plan.expansion);
+   assert(Math.abs(pos.z+3.9*plan.expansion)<1e-6,'blocked bed aisle '+x);
+ }
  const room=([x,z])=>z<0?"garden":plan.rooms.find(({rect:[u,v,w,h]})=>x>=u&&x<u+w&&z>=v&&z<v+h)?.id;
  let total=0;
  for(const a of points)for(const b of points){
@@ -120,6 +152,41 @@ for(const file of ['route.js','chaoxi-bridge.js'])vm.runInNewContext(fs.readFile
    return {api,scene};
  };
  let {api,scene}=build();
+ const washers=plan.furniture.filter(f=>f.t==='washer');
+ assert.equal(washers.length,1);
+ const app=fs.readFileSync(dir+'static/three-app.js','utf8');
+ const furniture=app.match(/  function buildFurniture\(\) \{[\s\S]*?\n  \}/)[0];
+ const before=scene.children.length;
+ vm.runInNewContext(furniture+'\nbuildFurniture();',{THREE:T,scene,plan:{furniture:washers}});
+ assert.equal(scene.children.length,before,'duplicate procedural washer');
+ let bodies=0;
+ scene.traverse(o=>{if(o.name==='laundry-washer')bodies++;});
+ assert.equal(bodies,1);
+ const quality=app.slice(app.indexOf('const QLEVELS ='),app.indexOf('// Only roam while'));
+ const settings={qs:new URLSearchParams(),qBtn:{addEventListener(){}},window:{devicePixelRatio:2},
+   QUALITY:{},composer:null,garden:null,applyQuality(){}};
+ vm.runInNewContext(quality,settings);
+ assert.equal(settings.qBtn.textContent,'画质：中');
+ assert.equal(settings.QUALITY.bloom,false);
+ assert(!/QUALITY\.bloom\s*=\s*true/.test(app));
+ console.log('One interior washer, no procedural duplicate');
+ // Real Three geometry with a no-op canvas. Count all batches before camera culling.
+ const paint=new Proxy({},{get:()=>()=>paint});
+ context.document.createElement=()=>({getContext:()=>paint});
+ context.performance=performance;
+ vm.runInNewContext(fs.readFileSync(dir+'static/garden.js','utf8'),context);
+ const garden=new T.Group();
+ context.makeGarden(garden,T,scale,()=>{});
+ let triangles=0,instances=0,casters=0;
+ garden.traverse(o=>{
+   if(!o.isMesh)return;
+   if(o.isInstancedMesh)instances+=o.count;
+   if(o.castShadow)casters++;
+   triangles+=(o.geometry.index||o.geometry.attributes.position).count/3*(o.isInstancedMesh?o.count:1);
+ });
+ console.log({triangles,instances,casters});
+ assert(triangles>0&&triangles<=2820000*.4);
+ assert(casters>0&&casters<100);
  api.tick(1,true);const light=scene.children[0].children.find(o=>o.isSpotLight);
  const daylight=light.intensity;
  nodes.curtains.onclick();for(let i=0;i<60;i++)api.tick(i,true);

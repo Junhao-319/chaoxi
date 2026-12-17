@@ -1,0 +1,23 @@
+{
+  "version": 4,
+  "assetBase": "audio/",
+  "notes": "任天堂 Switch / Apple 质感温润原木鹅卵石轻触音效（35-65ms，零刺耳、零电子杂音），全页面任意点击均有清脆温润反馈。",
+  "ambient": { "file": "ambient-sea-piano.wav", "gain": 0.18 },
+  "events": {
+    "tap": { "label": "原木轻叩音", "file": "ui-wood.wav", "gain": 0.62 },
+    "tap-home": { "label": "首页木质按键", "file": "ui-wood.wav", "gain": 0.73 },
+    "tap-chat": { "label": "聊天轻触", "file": "ui-wood.wav", "gain": 0.68 },
+    "tap-sea": { "label": "清润水珠轻触", "file": "ui-drop.wav", "gain": 0.58 },
+    "tap-wardrobe": { "label": "衣柜温润轻叩", "file": "ui-wood.wav", "gain": 0.58 },
+    "confirm-wardrobe": { "label": "换装确认双音木琴", "file": "ui-confirm.wav", "gain": 0.60 },
+    "tap-star": { "label": "星海柔木轻点", "file": "ui-page.wav", "gain": 0.56 },
+    "tap-house": { "label": "家园原木轻叩", "file": "ui-wood.wav", "gain": 0.60 },
+    "tap-soft": { "label": "空白处极轻触点音", "file": "ui-tick.wav", "gain": 0.45 },
+    "page": { "label": "页面切换柔木升音", "file": "ui-page.wav", "gain": 0.58 },
+    "send": { "label": "消息发出双音", "file": "ui-confirm.wav", "gain": 0.58 },
+    "reply": { "label": "收到回复柔音", "file": "ui-drop.wav", "gain": 0.54 },
+    "drop": { "label": "水滴/打水漂水声", "file": "ui-drop.wav", "gain": 0.65 },
+    "star": { "label": "星点点亮双音", "file": "ui-confirm.wav", "gain": 0.56 },
+    "glass": { "label": "立绘轻触水珠音", "file": "ui-drop.wav", "gain": 0.54 }
+  }
+}

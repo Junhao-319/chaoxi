@@ -46,32 +46,6 @@
       ],{duration:250,easing:'cubic-bezier(.24,.71,.23,1)'});
     });
   };
-  let active,box,task=0,px,py;
-  function reset(){
-    cancelAnimationFrame(task);task=0;
-    active?.classList.remove('following');active=null;
-  }
-  document.addEventListener('pointermove',e=>{
-    if(e.pointerType!=='mouse'||reduced.matches||e.buttons)return reset();
-    const b=e.target.closest('.abtn,#csend,.shore-play,.sea-send,.tide-sheet .accent,.cq,.cemo');
-    if(active!==b){
-      reset();
-      if(!b || b.disabled)return;
-      active=b;box=b.getBoundingClientRect();b.classList.add('following');
-    }
-    if(!active)return;
-    px=e.clientX-box.left;py=e.clientY-box.top;
-    if(!task)task=requestAnimationFrame(()=>{
-      task=0;
-      if(!active)return;
-      active.style.setProperty('--dx',((px/box.width-.5)*5).toFixed(1)+'px');
-      active.style.setProperty('--dy',((py/box.height-.5)*4).toFixed(1)+'px');
-      active.style.setProperty('--shine',Math.round(px)+'px '+Math.round(py)+'px');
-    });
-  },{passive:true});
-  window.addEventListener('blur',reset);
-  document.addEventListener('pointerleave',reset);
-  document.addEventListener('pointerdown',reset,true);
   // Add momentum only to discrete mouse wheel steps. Precision trackpads retain native scrolling.
   let wheelFrame=0,velocity=0,scroller,clock;
   function halt(){cancelAnimationFrame(wheelFrame);wheelFrame=velocity=0;}
@@ -94,23 +68,4 @@
     if(!wheelFrame){clock=performance.now();wheelFrame=requestAnimationFrame(coast);}
   },{passive:false});
   for(const ev of ['keydown','pointerdown','hashchange'])window.addEventListener(ev,halt,true);
-})();
-// Anchor a short reflection to the actual contact point, even when navigation replaces the control.
-(()=>{
- const reduce=matchMedia('(prefers-reduced-motion: reduce)');
- document.addEventListener('click',e=>{
-   const b=e.target.closest('button:not(:disabled),a[href],[role=button]');
-   if(!b||!e.isTrusted||reduce.matches||b.matches('.ctm,.creact,.cspeak')||!b.isConnected)return;
-   const r=b.getBoundingClientRect(),x=e.detail?e.clientX:r.left+r.width/2,y=r.bottom-2;
-   const flare=document.createElement('span');
-   flare.className='tide-contact';flare.setAttribute('aria-hidden','true');
-   flare.style.left=x+'px';flare.style.top=y+'px';
-   (b.closest('dialog[open]')||document.body).append(flare);
-   for(let i=0;i<6;i++){
-     const grain=document.createElement('i'),theta=(i+.5)*Math.PI/6,dist=10+Math.random()*13;
-     flare.append(grain);
-     grain.animate([{opacity:1,transform:'scale(.5)'},{opacity:1,offset:.24},{opacity:0,transform:'translate('+Math.cos(theta)*dist+'px,'+(Math.sin(theta)*dist)+'px) scale(.25)'}],{duration:380+Math.random()*220,easing:'cubic-bezier(.1,.62,.33,1)'});
-   }
-   setTimeout(()=>flare.remove(),620);
- },true);
 })();

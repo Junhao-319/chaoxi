@@ -10,7 +10,11 @@ Tide.voice=(()=>{
   interrupt.hidden=true;
   interrupt.onclick=()=>chatSpeakStop();
   document.body.append(interrupt);
+  // Smoke checks may feed PCM through an inaudible mixer to test the actual analyser.
+  const silent=()=>!!(window.tideAudioMuted || navigator.webdriver || !window.tideMix?.on('tts') ||
+    window.tideMix.value('tts')<=0);
   function init(){
+    if(silent())return;
     if(!ctx && window.AudioContext)ctx=new AudioContext({latencyHint:'interactive'});
     if(ctx?.state==='suspended')ctx.resume().catch(()=>{});
   }
@@ -26,58 +30,101 @@ Tide.voice=(()=>{
       call.querySelector('.mic-action').click();
     },750);
   }
-  function follow(audio,cue){
+  function playing(btn,active){
+    if(!btn)return;
+    btn.classList.toggle('playing',active);
+    btn.setAttribute('aria-pressed',String(active));
+    btn.querySelector('.sp-ico').textContent=active?'Ⅱ':'▶';
+    if(!active)btn.querySelector('.sp-prog').style.width='0';
+  }
+  // A short history of measured energy travels across the bars. No idle oscillator.
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  function meter(owner,cue){
+    const history=[0,0,0,0,0];
+    let last=-Infinity,avatar;
+    function clear(){
+      if(avatar)delete avatar.voiceLevel;
+      avatar=null;
+      call?.classList.remove('speaking');
+      for(const target of [call,owner.btn]){
+        if(!target)continue;
+        for(let i=0;i<5;i++)target.style.removeProperty('--sample-'+i);
+      }
+    }
+    function update(power){
+      if(power==null || silent()){clear();return;}
+      const actor=Tide.stage();
+      if(avatar && actor!==avatar)delete avatar.voiceLevel;
+      avatar=actor;
+      if(avatar?.app?.ticker?.started){
+        avatar.voiceLevel=power;
+        if(cue?.turn && avatar.expressionHold?.turn===cue.turn){
+          const clock=document.getElementById('stageFrame')?.contentWindow?.performance;
+          if(clock)avatar.expressionHold.until=clock.now()+850;
+        }
+      }
+      const now=performance.now();
+      if(reduced.matches || now-last<40)return;
+      last=now;
+      history.shift();history.push(power);
+      for(const target of [call,owner.btn]){
+        if(!target)continue;
+        history.forEach((v,i)=>target.style.setProperty('--sample-'+i,(.16+v*.84).toFixed(2)));
+      }
+    }
+    return {update,clear};
+  }
+  function follow(audio,cue,btn,run){
     detach?.();
-    let input,analyser,wave,avatar,amp=0;
+    try{init();}catch{}
+    const owner=run||{btn};
+    const levels=meter(owner,cue);
+    if(!run)playing(btn,true);
+    let release=window.tideMix.attach('tts',audio);
+    let input,analyser,gain,measure;
     function update(){
       if(audio.paused || audio.ended)return;
       frame=requestAnimationFrame(update);
-      avatar=Tide.stage();
-      if(!avatar || !avatar.app?.ticker.started || !analyser)return;
-      analyser.getFloatTimeDomainData(wave);
-      let power=0;
-      for(let i=0;i<wave.length;i++)power+=wave[i]*wave[i];
-      const level=Math.min(.98,Math.max(0,Math.sqrt(power/wave.length)-.007)*7.8);
-      amp+=(level-amp)*(amp<level ? .72 : .4);
-      avatar.voiceLevel=amp;
-      call?.style.setProperty('--voice-power',(.24+amp).toFixed(2));
-      if(cue?.turn && avatar.expressionHold?.turn===cue.turn)avatar.expressionHold.until=document.getElementById('stageFrame').contentWindow.performance.now()+850;
+      if(measure)levels.update(measure());
     }
     function begin(){
       status('小鱼丸在说话');call?.classList.add('speaking');
       cancelAnimationFrame(frame);
-      if(ctx?.state==='running' && !input) {
+      if(ctx?.state==='running' && !input){
         try{
           analyser=ctx.createAnalyser();
-          analyser.fftSize=512;
-          wave=new Float32Array(analyser.fftSize);
+          measure=Tide.speechMeter(analyser);
+          gain=ctx.createGain();
           input=ctx.createMediaElementSource(audio);
-          input.connect(ctx.destination);
-          input.connect(analyser);
-        }catch{}
+          // Measure before the mixer so changing volume cannot exaggerate a syllable.
+          release();
+          release=window.tideMix.attach('tts',gain);
+          input.connect(analyser).connect(gain).connect(ctx.destination);
+          audio.volume=1;
+        }catch{measure=null;}
       }
       update();
     }
     function end(){
       cancelAnimationFrame(frame);
-      call?.classList.remove('speaking');
-      if(avatar)delete avatar.voiceLevel;
+      levels.clear();
     }
     function done(){
-      if(!current)interrupt.hidden=true;
+      if(!run)interrupt.hidden=true;
       detach?.();
     }
+    function progress(){
+      if(!run && btn && audio.duration>0)
+        btn.querySelector('.sp-prog').style.width=(audio.currentTime/audio.duration*100)+'%';
+    }
     interrupt.hidden=false;
-    audio.addEventListener('playing',begin);
-    audio.addEventListener('pause',end);
-    audio.addEventListener('ended',done);
-    audio.addEventListener('error',done);
+    const events={playing:begin,pause:end,waiting:end,ended:done,error:done,timeupdate:progress};
+    for(const [type,fn] of Object.entries(events))audio.addEventListener(type,fn);
     detach=()=>{
-      detach=null;end();input?.disconnect();analyser?.disconnect();
-      audio.removeEventListener('playing',begin);
-      audio.removeEventListener('pause',end);
-      audio.removeEventListener('ended',done);
-      audio.removeEventListener('error',done);
+      detach=null;end();
+      if(!run)playing(btn,false);
+      for(const [type,fn] of Object.entries(events))audio.removeEventListener(type,fn);
+      input?.disconnect();analyser?.disconnect();gain?.disconnect();release();
     };
   }
   function stop(){
@@ -86,7 +133,7 @@ Tide.voice=(()=>{
     current=null;
     previous?.abort.abort();
     previous?.notify?.();
-    if(previous?.avatar)delete previous.avatar.voiceLevel;
+    previous?.levels?.clear();
     call?.classList.remove('speaking');
     detach?.();
     if(previous?.audio){
@@ -95,11 +142,7 @@ Tide.voice=(()=>{
       previous.audio.load();
     }
     if(previous?.url)URL.revokeObjectURL(previous.url);
-    if(previous?.btn){
-      previous.btn.classList.remove('playing');
-      previous.btn.querySelector('.sp-ico').textContent='▶';
-      previous.btn.querySelector('.sp-prog').style.width='0';
-    }
+    playing(previous?.btn,false);
     interrupt.hidden=true;
     if(call&&!holding)status('轮到你了');
   }
@@ -123,9 +166,10 @@ Tide.voice=(()=>{
   }
   function start(btn){
     chatSpeakStop();
-    const run=current={abort:new AbortController(),btn};
+    const run=current={abort:new AbortController(),btn,manual:!!btn};
     interrupt.hidden=false;
-    if(btn){btn.classList.add('playing');btn.querySelector('.sp-ico').textContent='❚❚';}
+    playing(btn,true);
+    try{init();}catch{}
     status('在等小鱼丸开口…');
     return run;
   }
@@ -177,47 +221,36 @@ Tide.voice=(()=>{
       const rate=speed*(['shy','soft'].includes(mood(face)) ? .94 : mood(face)==='bright' ? 1.055 : 1);
       if(blob instanceof Response){
         run.streaming=true;
-        let avatar;
+        const levels=run.levels=meter(run,face);
         call?.classList.add('speaking');status('小鱼丸在说话');
         await Tide.playPCM(ctx,blob,run,rate,(power,fraction)=>{
           if(current!==run)return;
-          if(power===null){
-            if(avatar)delete avatar.voiceLevel;
-            call?.classList.remove('speaking');return;
-          }
-          avatar=Tide.stage();
-          if(avatar?.app?.ticker.started){
-            run.avatar=avatar;
-            avatar.voiceLevel=power;
-            if(face?.turn && avatar.expressionHold?.turn===face.turn)
-              avatar.expressionHold.until=document.getElementById('stageFrame').contentWindow.performance.now()+850;
-          }
-          call?.style.setProperty('--voice-power',(.24+power).toFixed(2));
+          levels.update(power);
           if(run.btn)run.btn.querySelector('.sp-prog').style.width=100*(end-clip.length*(1-fraction))/run.text.length+'%';
         });
       }else{
-      const audio=run.audio=new Audio(run.url=URL.createObjectURL(blob));
-      follow(audio,face);
-      audio.playbackRate=rate;
-      if(run.btn)audio.ontimeupdate=()=>{
-        if(audio.duration>0)run.btn.querySelector('.sp-prog').style.width=100*(end-clip.length*(1-audio.currentTime/audio.duration))/run.text.length+'%';
-      };
-      await new Promise((resolve,reject)=>{
-        const finish=()=>{run.abort.signal.removeEventListener('abort',finish);resolve();};
-        run.abort.signal.addEventListener('abort',finish,{once:true});
-        audio.onended=finish;
-        audio.onerror=reject;
-        audio.play().catch(reject);
-      });
-      URL.revokeObjectURL(run.url);
-      run.url=null;
+        const audio=run.audio=new Audio(run.url=URL.createObjectURL(blob));
+        follow(audio,face,null,run);
+        audio.playbackRate=rate;
+        audio.ontimeupdate=()=>{
+          if(run.btn&&current===run&&audio.duration>0)run.btn.querySelector('.sp-prog').style.width=100*(end-clip.length*(1-audio.currentTime/audio.duration))/run.text.length+'%';
+        };
+        await new Promise((resolve,reject)=>{
+          const finish=()=>{run.abort.signal.removeEventListener('abort',finish);resolve();};
+          run.abort.signal.addEventListener('abort',finish,{once:true});
+          audio.onended=finish;
+          audio.onerror=reject;
+          audio.play().catch(reject);
+        });
+        URL.revokeObjectURL(run.url);
+        run.url=null;
       }
       if(current===run && (!run.final||run.offset<run.text.length)){
         const gap=['shy','soft'].includes(mood(face))?185:['playful','bright'].includes(mood(face))?55:100;
         await pause(run,/[。！？!?…]$/.test(clip)?gap:38);
       }
     }
-    if(current===run){stop();if(!run.btn)resumeConversation();}
+    if(current===run){stop();if(!run.manual)resumeConversation();}
   }
   function perform(run,text,face,final=true){
     if(run!==current)return;
@@ -236,20 +269,27 @@ Tide.voice=(()=>{
     run.started=true;run.offset=0;
     play(run).catch(()=>{
       if(current!==run)return;
-      stop();status('语音未连接，文字已保留');
+      stop();
+      if(silent()||window.__desktopSmoke)return;
+      status('语音未连接，文字已保留');
       toast('请先打开小鱼丸语音连接器');
     });
   }
   function ticket(text,auto,voice,once=false){
     const requested=/(?:^|[，。！？\n])\s*(?:请|可以|能不能)?(?:用语音|语音)(?:回(?:复|答)?我?|说)(?:一下|吧|呀)?(?=$|[\s，。！？：!?:])/.test(text);
+    if(silent())return {warm(){},cancel(){},play(){}};
     const use=desktop&&(call||once||requested||(auto&&voice===voiceId));
-    if(!use)return {warm(){},cancel(){},play(reply){if(auto)chatSpeak(reply);}};
+    if(!use)return {warm(){},cancel(){},play(reply,face,btn){if(auto)chatSpeak(reply,btn,voice,face);}};
     if(holding)cancelMic();
     const run=start();
     return {
       warm(partial,face){perform(run,partial,face,false);},
       cancel(){if(current===run)stop();},
-      play(reply,face){perform(run,reply,face);}
+      play(reply,face,btn){
+        if(current!==run)return;
+        if(btn){run.btn=btn;playing(btn,true);}
+        perform(run,reply,face);
+      }
     };
   }
   function cancelMic(){
@@ -336,6 +376,6 @@ Tide.voice=(()=>{
   document.addEventListener('keydown',e=>{if(e.key==='Escape' && call)leave();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();});
   window.addEventListener('pagehide',leave);
-  return {ticket,stop,button,leave,follow,read(txt,btn,face){perform(start(btn),txt,face);}};
+  return {ticket,stop,button,leave,follow,silent,read(txt,btn,face){if(!silent())perform(start(btn),txt,face);}};
 })();
 
