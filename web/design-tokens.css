@@ -1,0 +1,48 @@
+:root {
+  /* 底色与场景 */
+  --bg-deep: #16202E;
+  --bg-warm: #F6EBDD;
+  --panel: rgba(255, 248, 238, 0.88);
+  --panel-solid: #FFF8EE;
+  --ink: #2E2A26;
+  --ink-soft: #6B6156;
+  --line: rgba(120, 96, 70, 0.18);
+
+  /* 强调色：全软件只许两个 */
+  --accent: #E8A15C;
+  --accent-soft: #F3C98B;
+  --accent-2: #7FB5A8;
+  --danger: #D96C5F;
+
+  /* 间距：8px 基准，五档 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 16px;
+  --sp-4: 24px;
+  --sp-5: 40px;
+
+  /* 圆角：三档 */
+  --r-s: 10px;
+  --r-m: 16px;
+  --r-l: 24px;
+
+  /* 阴影：两档暖色投影 */
+  --shadow-1: 0 2px 10px rgba(90, 64, 40, 0.10);
+  --shadow-2: 0 12px 32px rgba(90, 64, 40, 0.16);
+
+  /* 动效时长：三档 */
+  --t-fast: 120ms;
+  --t-base: 220ms;
+  --t-slow: 420ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* 字阶与字体 */
+  --fs-1: 12px;
+  --fs-2: 13px;
+  --fs-3: 15px;
+  --fs-4: 20px;
+  --fs-5: 28px;
+  --font-display: "Source Han Serif SC", "Noto Serif SC", "STSong", SimSun, serif;
+  --font-body: "Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
+}

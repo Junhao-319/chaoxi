@@ -1720,13 +1720,11 @@
         const knob=cyl(.035,.025,.039,brassHardware,.14,1.163,-.119);g.add(knob);lid.userData.moving=knob.userData.moving=true;
         g.userData.fx=u=>{lid.position.y=1.125+.12*u;knob.position.y=1.163+.12*u;};
       }
-      if(kind==='counter'||kind==='cabinet'){
+      if(kind==='cabinet'){
         const drawer=rbox(.38,.19,.316,.017,mat(0x99b9ad),0,.654,0);g.add(drawer);
         const pull=box(.16,.021,.048,brassHardware,0,.65,0);g.add(pull);drawer.userData.moving=pull.userData.moving=true;
-        if(kind==='counter'){drawer.rotation.y=pull.rotation.y=Math.PI/2;drawer.position.z=pull.position.z=d*.375;}
         g.userData.fx=u=>{
-          if(kind==='counter'){drawer.position.x=w/2-.114+.145*u;pull.position.x=drawer.position.x+.173;}
-          else{drawer.position.z=d/2-.117+.146*u;pull.position.z=drawer.position.z+.17;}
+          drawer.position.z=d/2-.117+.146*u;pull.position.z=drawer.position.z+.17;
         };
         g.userData.fx(0);
       }
@@ -2055,8 +2053,8 @@
     const kitCounter = findF('counter');
     if (kitCounter) {
       const [x, z, w, d] = kitCounter.r;
-      placePropModel(loader, 'kettle', x + w * 0.46, 0.88, z + d * 0.18, 0.24, Math.PI / 2, 0.28);
-      placePropModel(loader, 'microwave', x + w * 0.48, 0.88, z + d * 0.82, 0.30, Math.PI / 2, 0.52);
+      placePropModel(loader, 'kettle', x + w * 0.46, 0.88, z + d * 0.12, 0.24, Math.PI / 2, 0.28);
+      placePropModel(loader, 'microwave', x + w * 0.48, 0.88, z + d * 0.34, 0.30, Math.PI / 2, 0.52);
     }
     const bed = findF('bed');
     if (bed) {
@@ -2656,7 +2654,7 @@
   };
   pad.onpointermove=steer;
   pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{if(e.pointerId===axis.id)releaseStick();};
-  const controls=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+  const controls=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'];
   window.addEventListener('keydown',e=>{
     if(!fp.on||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||!controls.includes(e.code)||
        e.target.closest?.('input,textarea,select,[contenteditable]'))return;
@@ -2670,7 +2668,8 @@
     const down=(key,alt)=>Number(moveKeys.has(key)||moveKeys.has(alt));
     const x=axis.x+down('KeyD','ArrowRight')-down('KeyA','ArrowLeft');
     const z=axis.z+down('KeyS','ArrowDown')-down('KeyW','ArrowUp');
-    const speed=1.62/Math.max(1,Math.hypot(x,z)),c=Math.cos(fp.yaw),sn=Math.sin(fp.yaw);
+    const sprint=(moveKeys.has('ShiftLeft')||moveKeys.has('ShiftRight'))?1.88:1;
+    const speed=(1.62*sprint)/Math.max(1,Math.hypot(x,z)),c=Math.cos(fp.yaw),sn=Math.sin(fp.yaw);
     const response=1-Math.exp(-dt*(x||z?14:22));
     axis.vx+=((x*c+z*sn)*speed-axis.vx)*response;
     axis.vz+=((z*c-x*sn)*speed-axis.vz)*response;
