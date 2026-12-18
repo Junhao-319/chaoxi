@@ -28,3 +28,8 @@ body.shore .sky-back,body.shore .weather-layer{display:none}
 :root[data-air=rain] .weather-layer::before,:root[data-air=snow] .weather-layer::before{display:none}
 :root[data-light=night][data-air=rain] .weather-layer{background:linear-gradient(#12204866,#30578625)}
 :root[data-light=night][data-air=rain] .bay-lights i,:root[data-air=snow] .bay-lights i{display:none}
+@layer precision {
+ .star-controls{position:absolute!important;inset:auto 16px 16px auto!important;height:36px!important;border-radius:18px!important;background:var(--bg-panel-solid)!important}
+ .star-controls button{height:36px!important;min-height:36px!important;border-radius:18px!important}
+ .star-hint{background:var(--bg-panel-solid)!important;border:1px solid var(--line)!important;color:var(--ink)!important;padding:8px 16px!important;border-radius:10px!important}
+}

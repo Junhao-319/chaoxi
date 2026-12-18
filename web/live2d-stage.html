@@ -126,6 +126,23 @@
     avatar.warmupInteractAssets = () => {};
     avatar.mount(window.stageManifest).then(() => {
       if (avatar.app.ticker) avatar.app.ticker.maxFPS = 30;
+      // Sample only the strip just above the floor from the existing PIXI render.
+      const mirror=document.createElement('canvas');
+      mirror.width=384;mirror.height=48;
+      mirror.style.cssText='position:absolute;z-index:2;top:93.5%;width:100%;height:7%;pointer-events:none;opacity:.12;transform:scaleY(-1.15);mask-image:linear-gradient(transparent,black)';
+      document.body.append(mirror);
+      const water=mirror.getContext('2d'),source=avatar.app.view;
+      let sampled=0;
+      avatar.app.renderer.on('postrender',()=>{
+        const now=performance.now();
+        if(now-sampled<80)return;
+        sampled=now;
+        mirror.hidden=!parent.document.body.classList.contains('chat-mode');
+        if(mirror.hidden)return;
+        water.clearRect(0,0,384,48);
+        water.drawImage(source,0,source.height*.865,source.width,source.height*.07,0,0,384,48);
+      });
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)mirror.animate([{transform:'scaleY(-1.15)'},{transform:'translateY(2px) scaleY(-1.15)'}],{duration:2600,iterations:Infinity,direction:'alternate'});
       document.body.dataset.live2d = 'ready';
       window.PhysioStudio.readyAt = performance.now();
       emit('chaoxi-ready');

@@ -2,7 +2,7 @@
 
 var StarMap = (function () {
   const kinds = {
-    memory: {label: '记忆', color: '124, 239, 222', angle: -2.43},
+    memory: {label: '记忆', color: '232, 195, 122', angle: -2.43},
     diary: {label: '日记', color: '255, 201, 157', angle: -.62},
     qzone: {label: '说说', color: '183, 172, 255', angle: 1.4}
   };
@@ -76,9 +76,9 @@ var StarMap = (function () {
     function advance(now) {
       if (!camera) return;
       const {from,to,start} = camera;
-      const t = reduced.matches ? 1 : Math.min(1, Math.max(0,now-start)/200);
-      const mix = 1 - (1-t)**3;
-      zoom = from.zoom + (to.zoom-from.zoom)*mix;
+      const t = reduced.matches ? 1 : Math.min(1, Math.max(0,now-start)/420);
+      const mix = t===1?1:1-Math.exp(-7.47*t)*(Math.cos(4.75*t)+1.57*Math.sin(4.75*t));
+      zoom = Math.max(.6,Math.min(2.2,from.zoom + (to.zoom-from.zoom)*mix));
       panX = from.panX + (to.panX-from.panX)*mix;
       panY = from.panY + (to.panY-from.panY)*mix;
       if (t === 1) camera = null;
@@ -165,8 +165,8 @@ var StarMap = (function () {
         if (moving && pointers.size === 0) {
           yaw += yawSpeed;
           pitch = Math.max(-1.42, Math.min(1.42, pitch + pitchSpeed));
-          yawSpeed *= .81;
-          pitchSpeed *= .81;
+          yawSpeed *= .92;
+          pitchSpeed *= .92;
         }
         if (moving && lastFrame) seconds += Math.min(70, now - lastFrame) / 1000;
         lastFrame = now;
@@ -265,13 +265,14 @@ var StarMap = (function () {
         if (x < -48 || x > width+48 || y < -48 || y > height+48) continue;
         const focus = entry === selected || entry === hover;
         const depth = Math.min(1.32,Math.max(.72,1+(size-1)*2));
-        const core = (1.9 + entry.weight*.48) * depth * Math.min(1.42,Math.sqrt(zoom));
-        const radius = core * (focus ? 4.6 : 3.4);
+        const important=entry.kind==='memory' && entry.weight>=3;
+        const core=(important?5:3)*(entry===hover?1.6:1);
+        const radius = important?24:core*3.4;
         ctx.globalAlpha = focus ? 1 : Math.min(1,depth*.93) * (target ? .78 : 1);
         ctx.drawImage(sprites[entry.kind][focus ? 'bright' : 'small'], x-radius,y-radius,radius*2,radius*2);
         ctx.beginPath();
-        ctx.arc(x,y,Math.max(1.7,core*.82),0,turn);
-        ctx.fillStyle = focus ? '#fff9df' : 'rgb('+kinds[entry.kind].color+')';
+        ctx.arc(x,y,core,0,turn);
+        ctx.fillStyle = important?'#E8C37A':'#B9E1FF';
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = '#09152ba8';
         ctx.stroke(); ctx.fill();
@@ -345,7 +346,7 @@ var StarMap = (function () {
     }
     function zoomAt(factor, x = width/2, y = height/2, direct = false) {
       const base = camera?.to || {zoom,panX,panY};
-      const next = Math.min(4.5, Math.max(.55, base.zoom*factor));
+      const next = Math.min(2.2, Math.max(.6, base.zoom*factor));
       const ratio = next/base.zoom;
       const px = (x-width/2)*(1-ratio) + base.panX*ratio;
       const py = (y-height/2)*(1-ratio) + base.panY*ratio;

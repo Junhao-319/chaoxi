@@ -575,7 +575,7 @@ function renderTimeline() {
         s.append(pageDate(g.day));
         var list = el('div', 'tl');
         rows.forEach(function (it) {
-          var row = el('div', 'tl-row');
+          var row = el('div', 'tl-row');Tide.appear(row);
           row.innerHTML =
             '<time class="tl-time">' + esc(it.hm) + '</time>' +
             '<div class="tl-body">' +
@@ -917,6 +917,9 @@ function renderAlbum() {
           const im = el('img');
           im.loading = 'lazy';
           im.decoding = 'async';
+          im.style.visibility='hidden';
+          im.onerror=()=>{im.remove();print.classList.add('unpainted');print.prepend(el('span','','这张还没画好'));};
+          im.onload=()=>{im.style.visibility='';};
           im.src = photo.src + '?w=360';
           im.dataset.full = photo.src;
           im.alt = '查看图片';
@@ -963,7 +966,7 @@ function renderAlbum() {
 function lightbox(src, caption, photos, startAt) {
   var list = photos?.length ? photos : [{src,caption}];
   var index = startAt || 0;
-  var lb = el('dialog', 'lb');
+  var lb = el('dialog', 'lb');if(location.hash.startsWith('#/album'))lb.classList.add('album-full');
   lb.setAttribute('aria-label','图片浏览');
   var im = el('img');
   im.alt = '聊天图片';
@@ -981,11 +984,11 @@ function lightbox(src, caption, photos, startAt) {
   prev.setAttribute('aria-label','上一张');
   next.setAttribute('aria-label','下一张');
   var jump = el('button','lb-jump','查看原消息');
-  var error = el('button','lb-error','图片加载失败 · 点击重试');
+  var error = el('button','lb-error','这张还没画好 · 点击重试');
   error.hidden = true;
   error.onclick = function () { var url = im.src; im.removeAttribute('src'); im.src = url; error.hidden = true; };
-  im.onerror = function () { error.hidden = false; };
-  im.onload = function () { error.hidden = true; im.classList.add('ready'); apply(); };
+  im.onerror = function () { im.style.visibility='hidden';error.hidden = false; };
+  im.onload = function () { im.style.visibility='';error.hidden = true; im.classList.add('ready'); apply(); };
   lb.append(im,x,saveA,cap,prev,next,jump,error);
   const sizeWatch = new ResizeObserver(() => apply());
   sizeWatch.observe(im);
@@ -1003,12 +1006,13 @@ function lightbox(src, caption, photos, startAt) {
   // Coordinates stay in screen pixels. Keep the image under the pointer or pinch centre.
   let lbZoom = 1, lbX = 0, lbY = 0, swipe = null;
   const touches = new Map();
+  const imageSpace=()=>lb.clientWidth*(lb.classList.contains('album-full')&&innerWidth>720?.62:1);
   function apply() {
     const bound = (offset, dim, space) => {
       const limit = Math.max(0, (dim * lbZoom - space) / 2);
       return Math.max(-limit, Math.min(limit, offset));
     };
-    lbX = bound(lbX, im.offsetWidth, lb.clientWidth);
+    lbX = bound(lbX, im.offsetWidth, imageSpace());
     lbY = bound(lbY, im.offsetHeight, lb.clientHeight);
     im.style.transform = 'translate3d(' + lbX + 'px,' + lbY + 'px,0) scale(' + lbZoom + ')';
     im.style.cursor = lbZoom > 1 ? 'grab' : 'zoom-in';
@@ -1016,7 +1020,7 @@ function lightbox(src, caption, photos, startAt) {
   function zoomTo(scale, x = 0, y = 0, dx = 0, dy = 0) {
     const next = Math.min(5, Math.max(1, scale));
     const k = 1 - next / lbZoom;
-    lbX += (x - lb.clientWidth/2 - lbX)*k + dx;
+    lbX += (x - imageSpace()/2 - lbX)*k + dx;
     lbY += (y - lb.clientHeight/2 - lbY)*k + dy;
     lbZoom = next;
     apply();
@@ -1028,6 +1032,7 @@ function lightbox(src, caption, photos, startAt) {
     im.classList.remove('ready','dragging');
     zoomTo(1);
     error.hidden = true;
+    im.style.visibility='hidden';
     im.src = photo.src;
     if (im.complete && im.naturalWidth) im.classList.add('ready');
     im.alt = photo.caption || '图片';
@@ -1064,7 +1069,7 @@ function lightbox(src, caption, photos, startAt) {
   lb.addEventListener('keydown', e => {
     if (!['+', '=', '-', '0'].includes(e.key) || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    zoomTo(e.key === '0' ? 1 : lbZoom*(e.key === '-' ? .8 : 1.25),lb.clientWidth/2,lb.clientHeight/2);
+    zoomTo(e.key === '0' ? 1 : lbZoom*(e.key === '-' ? .8 : 1.25),imageSpace()/2,lb.clientHeight/2);
   });
   im.onpointerdown = e => {
     if (e.button !== 0 || touches.size >= 2) return;
@@ -2052,7 +2057,7 @@ function renderQzone() {
       e.innerHTML = '<div style="font-size:14.5px;line-height:1.85;white-space:pre-wrap">' +
         esc(q.text) + '</div><div class="mm"><span>' + esc(q.ts_cn || '') + '</span>' +
         (q.src === 'local' ? '<span class="qznew">刚写</span>' : '') + '</div>';
-      sect.appendChild(e);
+      sect.appendChild(e);Tide.appear(e);
     });
   }).catch(function () {
     if (view.firstElementChild === placeholder) view.innerHTML = '<div class="empty"><b>读不到</b></div>';

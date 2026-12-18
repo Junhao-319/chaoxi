@@ -3,7 +3,7 @@
   toggle.className = 'sound-toggle';
   toggle.type = 'button';
   document.querySelector('#topbar').append(toggle);
-  let enabled = true, ctx, bus, lastPress = -Infinity, uiVol = 0.78, manifest = null;
+  let enabled = true, ctx, bus, lastPress = -Infinity, uiVol = .3, manifest = null;
   let bgmOn = false, bgmVol = 0.18, bgmEl = null;
   const muted=()=>navigator.webdriver||window.tideAudioMuted||window.__desktopSmoke;
   const cooldowns=new Map();
@@ -57,7 +57,7 @@
     const decoder=ctx || (window.OfflineAudioContext && new OfflineAudioContext(2,1,48000));
     if (!decoder) return;
     for (const entry of Object.values(manifest.events)) {
-      if (!entry?.file) continue;
+      if (!entry?.file || !['ui-wood.wav',manifest.events.drop?.file,manifest.events.glass?.file].includes(entry.file)) continue;
       const url = (/^(https?:|data:|\/)/i.test(entry.file) ? entry.file : (manifest.assetBase || 'audio/') + entry.file) + AUDIO_VER;
       if (buffers.has(url)) continue;
       buffers.set(url, 'loading');
@@ -66,6 +66,7 @@
     }
   }
   fetch('audio-manifest.json' + AUDIO_VER).then(r => r.ok ? r.json() : null).then(m => { manifest = m; preloadAll(); }).catch(() => {});
+  let pan=0;
   function update() {
     const label = enabled ? '关闭界面音效' : '开启界面音效';
     toggle.setAttribute('aria-pressed', String(enabled));
@@ -81,6 +82,7 @@
         ctx = new AudioContext({latencyHint:'interactive'});
         bus = ctx.createGain();
         bus.gain.value = enabled ? uiVol : 0;
+        preloadAll();
         limiter=ctx.createDynamicsCompressor();
         limiter.threshold.value=-7;
         limiter.knee.value=3;
@@ -91,7 +93,7 @@
         const ceiling=ctx.createWaveShaper();
         ceiling.curve=Float32Array.from({length:1025},(_,i)=>.82*Math.tanh((i/512-1)/.82));
         bus.connect(limiter).connect(ceiling).connect(ctx.destination);
-        preloadAll();
+
       }
       if (ctx.state === 'suspended' && !resuming) {
         resuming = ctx.resume().catch(()=>{}).finally(()=>{ resuming=null; });
@@ -112,6 +114,8 @@
     return 'tap-soft';
   }
   const signals = {
+    press:[[820,620,.065,.25]], release:[[587,740,.08,.16]],
+    primary:[[980,520,.135,.26],[1568,1568,.16,.095,.018]],
     'switch-on':[[660,782,.067,.16],[1175,1175,.065,.045,.016]],
     'switch-off':[[698,523,.082,.14],[1046,784,.05,.04]],
     'try-look':[[587,622,.095,.14],[880,932,.112,.075,.027]],
@@ -134,7 +138,11 @@
     }
     const group=ctx.createGain();
     group.sources=[];
-    group.connect(bus);
+    if(ctx.createStereoPanner){
+      const stereo=ctx.createStereoPanner();
+      stereo.pan.value=pan;
+      group.connect(stereo).connect(bus);
+    }else group.connect(bus);
     voice=group;
   }
   function playAsset(name, pitch) {
@@ -192,22 +200,16 @@
     }
     const now=performance.now();
     if(kind==='hover'){strike(kind);return;}
-    if(kind) lastPress=now;
-    else {
-      // Ambient impacts share a cooldown. Direct presses always bypass it.
-      const material=resolved==='drop'||resolved==='glass' ? 'impact' : resolved;
-      if(now<(cooldowns.get(material)??0))return;
-      cooldowns.set(material,now+85);
-    }
+    if(kind)lastPress=now;
+    const key=kind==='primary'?'primary':signals[resolved]?resolved:'press';
+    const ambient=!kind&&(key==='glass'||key==='drop');
+    const channel=ambient?'impact':key;
+    if(now<(cooldowns.get(channel)||0))return;
+    cooldowns.set(channel,now+60);
     nextVoice();
-    if(kind)strike(kind);
-    pitch=Number.isFinite(pitch)?Math.max(.65,Math.min(1.5,pitch)):1;
-    if(resolved==='glass')pitch*=1.18;
-    if(resolved==='drop')pitch*=.88;
-    const jitter = resolved.startsWith('tap') ? (0.955 + Math.random() * 0.09) : 1;
-    if (playAsset(resolved, (pitch || 1) * jitter)) return;
-    if (resolved !== name && playAsset(name, (pitch || 1) * jitter)) return;
-    for (const [from,to,length,gain,delay=0] of signals[resolved] || (resolved==='tap-sea'?signals.drop:signals.tap)) {
+    if(ambient&&playAsset(key,key==="glass"?1.18:.88))return;
+    pitch*=2**((Math.random()*60-30)/1200);
+    for (const [from,to,length,gain,delay=0] of signals[key]) {
       const osc=ctx.createOscillator(), env=ctx.createGain(), t=ctx.currentTime+delay;
       osc.frequency.setValueAtTime(from*pitch,t);
       osc.frequency.exponentialRampToValueAtTime(to*pitch,t+length*.8);
@@ -250,7 +252,7 @@
   };
 
   // Keep existing storage keys and separate mute from the saved fader.
-  const defaults={ui:.78,bgm:.18,tts:1,ambient:1,steps:.18};
+  const defaults={ui:.3,bgm:.18,tts:1,ambient:1,steps:.18};
   const outputs=new Set(),channels={};
   for(const id of ['ambient','tts','steps']){
     const channel=channels[id]={on:true,value:defaults[id]};
@@ -327,7 +329,11 @@
     doc.addEventListener('pointerdown',e=>{
       if(!e.isPrimary || e.button!==0)return;
       unlock();
+      pan=.6*Math.min(1,Math.max(0,e.clientX/doc.defaultView.innerWidth))-.3;
       feedback(e,house());
+    },opts);
+    doc.addEventListener('pointerup',e=>{
+      if(e.isTrusted&&e.isPrimary&&e.button===0&&control(e)&&!e.target.closest('.nav-item,.tu-primary,#csend,.primary,summary'))tone('release');
     },opts);
     doc.addEventListener('keydown',e=>{
       if(!e.repeat && ['Enter',' '].includes(e.key) &&
@@ -380,7 +386,7 @@
       }
     }
     const primary=item.matches('.tu-primary,.begin-chat,#csend,.primary,.shore-play');
-    tone(sound,1,primary?'primary':sound);
+    tone(sound.startsWith('tap')?'press':sound,1,primary?'primary':sound);
   }
   document.addEventListener('contextmenu',event=>{
     if(event.isTrusted && event.target.closest?.('#cbox .msg,#cbox .sticker'))tone('tap-chat');

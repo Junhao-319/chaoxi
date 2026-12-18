@@ -105,7 +105,7 @@ function createSurface(canvas, image) {
       image=next;
     },
     resize(width,height) {
-      const resolution = Math.min(devicePixelRatio || 1,localStorage.getItem("tide:quality")==="low"?.75:1.35,Math.sqrt(2073600/(width*height)));
+      const resolution = Math.min(devicePixelRatio || 1,localStorage.getItem("tide:quality")==="low"?.75:localStorage.getItem("tide:quality")==="high"?2:1.35,Math.sqrt(2073600/(width*height)));
       canvas.width = Math.max(1,Math.round(width*resolution));
       canvas.height = Math.max(1,Math.round(height*resolution));
       gl.viewport(0,0,canvas.width,canvas.height);

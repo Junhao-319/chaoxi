@@ -713,11 +713,11 @@ const TideUI=(()=>{
       }},
       {id:'quality',label:'画质',render(box){
         const row=el('div','tu-set-seg');
-        for(const [key,name] of [['auto','自适应'],['low','节能']]){
-          const b=button(name,()=>{localStorage.setItem('tide:quality',key);draw('quality');},'tab');
+        for(const [key,name] of [['low','流畅'],['auto','均衡'],['high','极致']]){
+          const b=button(name,()=>{localStorage.setItem('tide:quality',key);Tide.quality();draw('quality');},'tab');
           b.setAttribute('aria-pressed',String((localStorage.getItem('tide:quality')||'auto')===key));row.append(b);
         }
-        box.append(row,el('p','tu-note','节能模式降低看海和灯塔湾的渲染分辨率，下次进入场景时生效。'));
+        box.append(row,el('p','tu-note','拖尾与背景模糊立即调整。海景分辨率在进入场景时更新。'));
       }},
       {id:'data',label:'数据',render(box){
         jump(box,'查看记忆统计和备份记录。','查看数据与备份','console');
@@ -740,7 +740,7 @@ const TideUI=(()=>{
           row.append(cancel,button('确认恢复',()=>{
             for(const key of ['fb:font','tide.ui.trail','tide:quality','tide:sky','tide:city','tide:surf','tide:wind','coast:alerts','coast:sip','coast:sipMinutes','coast:sipPause','coast:quietUntil'])localStorage.removeItem(key);
             for(const [id,v] of Object.entries(window.tideMix.defaults))window.tideMix.set(id,v,id!=='bgm');
-            Tide.resetSky();chatApplyFont();
+            Tide.resetSky();Tide.quality();chatApplyFont();
             window.dispatchEvent(new CustomEvent('tide-trail-change',{detail:'soft'}));
             d.close();toast('已恢复默认设置');
           },'primary'));
@@ -776,7 +776,7 @@ const TideUI=(()=>{
       if(focusIndex>=0)card.querySelectorAll('button')[focusIndex]?.focus({preventScroll:true});
     }
     wrap.append(nav,body);view.replaceChildren(wrap);
-    draw('appearance');
+    draw('appearance');Tide.slider(nav,'[aria-pressed=true]');
   }
   /* ── 五场景独立鼠标拖尾（丝带 + 星芒/水沫/星轨）+ 差异化点击触点特效（单层 Canvas，空闲零开销） ── */
   (function initFX(){
@@ -833,6 +833,7 @@ const TideUI=(()=>{
     }
     resize();
     window.addEventListener('resize',resize,{passive:true});
+    window.addEventListener('qualitychange',()=>{particles.length=ribbon.length=0;});
     window.addEventListener('tide-trail-change',e=>{trailMode=e.detail||read('trail','soft');});
     function drawParticle(pt,alpha){
       ctx.save();ctx.translate(pt.x,pt.y);
@@ -959,7 +960,7 @@ const TideUI=(()=>{
       return document.body.dataset.scene==='house';
     }
     document.addEventListener('pointermove',e=>{
-      if(reduced.matches||trailMode==='off'||e.pointerType!=='mouse'||document.hidden||performance.now()<degradedUntil)return;
+      if(reduced.matches||document.documentElement.dataset.quality==='low'||trailMode==='off'||e.pointerType!=='mouse'||document.hidden||performance.now()<degradedUntil)return;
       const now=performance.now();
       if(quietSurface(e.target)||e.target.closest(control))return;
       const dim=isTypingOrHouse()?.24:1;
@@ -969,7 +970,7 @@ const TideUI=(()=>{
       const gap=trailMode==='normal'?18:32;
       if(now-lastMove>=gap){
         lastMove=now;
-        const maxP=trailMode==='normal'?44:24;
+        const maxP=document.documentElement.dataset.quality==='high'?60:30;
         if(particles.length<maxP){
           particles.push({
             x:e.clientX+(Math.random()-.5)*5,y:e.clientY+(Math.random()-.5)*5,
@@ -995,7 +996,8 @@ const TideUI=(()=>{
         rgb:primary?'248,220,152':th.ripple,
         style:primary?'double-gold':th.ringStyle
       });
-      const sparks=primary?8:5;
+      const limit=({low:0,auto:30,high:60})[document.documentElement.dataset.quality]??30;
+      const sparks=Math.min(limit-particles.length,primary?8:5);
       for(let i=0;i<sparks;i++){
         const ang=(Math.PI*2*i/sparks)+(Math.random()-.5)*.38;
         const spd=28+Math.random()*42;

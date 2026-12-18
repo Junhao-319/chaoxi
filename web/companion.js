@@ -213,6 +213,9 @@ window.Tide=(()=>{
       panel.hidden=false;
       panel.scrollTop=0;
       position();
+      const r=more.getBoundingClientRect(), box=panel.getBoundingClientRect();
+      panel.style.transformOrigin=(r.left+r.width/2-box.left)+'px '+(r.top+r.height/2-box.top)+'px';
+      if(!reduced.matches)panel.animate([{opacity:0,transform:'translateY(-6px) scale(.96)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.22,1.4,.4,1)'});
       more.setAttribute('aria-expanded','true');
       panel.querySelector('button').focus({preventScroll:true});
     };

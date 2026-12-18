@@ -199,7 +199,7 @@ export function mountBaySandbox(scene, { on, after, say, react, disturb, remembe
   let W = 1, H = 1, DPR = 1;
   function resize() {
     const r = scene.getBoundingClientRect();
-    DPR = Math.min(window.devicePixelRatio || 1, localStorage.getItem("tide:quality")==="low"?1:2);
+    DPR = Math.min(window.devicePixelRatio || 1, localStorage.getItem("tide:quality")==="low"?1:localStorage.getItem("tide:quality")==="high"?2:1.5);
     W = Math.max(1, r.width);
     H = Math.max(1, r.height);
     canvas.width = Math.round(W * DPR);
