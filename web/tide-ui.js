@@ -801,7 +801,7 @@ const TideUI=(()=>{
     const chibiEl=document.createElement('div');
     chibiEl.id='tu-chibi-cursor';
     chibiEl.setAttribute('aria-hidden','true');
-    chibiEl.style.cssText='position:fixed;left:0;top:0;width:50px;height:50px;pointer-events:none;z-index:9999;opacity:0;will-change:transform,opacity;transition:opacity .18s ease;filter:drop-shadow(0 4px 10px rgba(6,16,36,.42));transform-origin:50% 65%;';
+    chibiEl.style.cssText='position:fixed;left:0;top:0;width:40px;height:40px;pointer-events:none;z-index:9999;opacity:0;will-change:transform,opacity;transition:opacity .18s ease;filter:drop-shadow(0 2px 8px rgba(125,211,252,.28));transform-origin:50% 60%;';
     const chibiImg=document.createElement('img');
     chibiImg.src='chibi-cursor.png';
     chibiImg.alt='';
