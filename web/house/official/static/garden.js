@@ -640,31 +640,52 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
     const a=i*Math.PI/3;
     put('post',i%2?0x4d291d:0x362322,fx0+.07*Math.cos(a),.123+.014*i,fz0+.07*Math.sin(a),.045,.46,.045,0,-a,1.43);
   }
-  const fireClock={value:0};
-  const plume=new T.PlaneGeometry(1,1,1,1);
-  const fireMat=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{clock:fireClock},
-    vertexShader:`varying vec2 v;void main(){
-      v=uv;
-      vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
-      p.xy+=vec2(position.x*length(modelMatrix[0].xyz),(position.y+.5)*length(modelMatrix[1].xyz));
-      gl_Position=projectionMatrix*p;
-    }`,
-    fragmentShader:`varying vec2 v;uniform float clock;
-    void main(){
-      float y=v.y,phase=clock*5.-y*7.;
-      float x=abs(v.x-.5+y*(.12*sin(phase)+.075*sin(phase*1.8)));
-      float heat=1.-length(vec2(x*(2.45+3.5*y),y));
-      float alpha=smoothstep(.04,.38,heat)*smoothstep(0.,.14,y);
-      vec3 c=mix(vec3(1.,.26,.025),vec3(1.,.89,.37),smoothstep(.17,.7,heat));
-      gl_FragColor=vec4(c,.86*alpha);
-    }`
-  });
+  const firelight=new T.PointLight(0xff983d,2,5.8,1.65);
+  scene.add(firelight);
+  let fed=-100;
+  // Bend tapered rings independently, keeping the roots anchored to the logs.
   for(let i=0;i<9;i++){
-    const a=i*2.4,r=i===0?0:.075+.06*(i%2);
-    const fm=new T.Mesh(plume,fireMat);
-    fm.position.set(fx0+r*Math.cos(a),.165,fz0+r*Math.sin(a));
-    fm.scale.set(.23,.32,1);scene.add(fm);flames.push(fm);
+    const geo=new T.CylinderGeometry(.004,1,1,9,8);
+    geo.translate(0,.5,0);
+    const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({
+      color:i<5?0xff5514:0xffdf76,transparent:true,opacity:i<5?.68:.95,depthWrite:false
+    }));
+    const a=i*2.4,r=i===0?0:i<5?.13:.086;
+    mesh.position.set(fx0+r*Math.cos(a),.22,fz0+r*Math.sin(a));
+    mesh.renderOrder=i<5?2:1;
+    scene.add(mesh);flames.push({mesh,base:geo.attributes.position.array.slice()});
+  }
+  const embers=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffb339}),72);
+  embers.frustumCulled=false;scene.add(embers);
+  function burn(t){
+    const age=Math.max(0,t-fed),boost=Math.exp(-age*1.18);
+    const clock=reduced.matches?0:t;
+    flames.forEach(({mesh,base},i)=>{
+      const phase=clock*(6+i*.37)+i*2.4;
+      const radius=(i<5?.145:.094)*(1+.18*boost);
+      mesh.scale.set(radius,(i===0?.72:i<5?.48:.37)*(1+.95*boost+.14*Math.sin(phase)),radius);
+      const p=mesh.geometry.attributes.position;
+      for(let j=0;j<p.count;j++){
+        const y=p.getY(j),bend=y*y;
+        p.setX(j,base[j*3]+bend*.66*Math.sin(phase-y*4));
+        p.setZ(j,base[j*3+2]+bend*.48*Math.cos(phase*.83-y*3));
+      }
+      p.needsUpdate=true;
+    });
+    firelight.position.set(fx0+.047*Math.sin(clock*8),.68+.3*boost,fz0);
+    firelight.intensity=(2.3+.24*Math.sin(clock*13)+.15*Math.cos(clock*19))*(1+2*boost);
+    firelight.color.setRGB(1,.32-.11*boost,.065-.04*boost);
+    embers.visible=!reduced.matches;
+    embers.count=age<1.4?72:24;
+    for(let i=0;i<embers.count;i++){
+      const burst=i>=24,u=burst?age/1.4:(clock*(.51+i*.013)+i*.618)%1;
+      const a=i*2.4+u*1.7,r=.08+u*(burst?.71:.29);
+      tmp.position.set(fx0+r*Math.sin(a),.36+u*(1+i%7*.14)+(burst?.52*Math.sin(u*3.14):0),fz0+r*Math.cos(a));
+      tmp.rotation.set(0,a,.28*Math.sin(a));
+      tmp.scale.set(.012,.032,.012).multiplyScalar(1-u);
+      tmp.updateMatrix();embers.setMatrixAt(i,tmp.matrix);
+    }
+    embers.instanceMatrix.needsUpdate=true;
   }
   // 跨池小拱桥
   const arc=t=>.035+.32*(1-t*t);
@@ -1044,14 +1065,10 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
         k.m.userData.tail.rotation.y=Math.sin(t*5+k.ph)*.42;
         k.m.position.set(nx,-.022,nz);
       }
-      fireClock.value=reduced.matches?0:t;
-      flames.forEach((fm,idx)=>{
-        const fl=.92+.24*Math.sin(fireClock.value*(6+idx*.42)+idx*1.7);
-        fm.scale.set(.24*fl,(idx===0?.48:idx%2?.26:.36)*fl,1);
-      });
     }
+    burn(t);
   }
-  return {spots,act,tick,label,updateVisibility,get lit(){return lit;},
+  return {stoke(t){fed=t;},spots,act,tick,label,updateVisibility,get lit(){return lit;},
     seat:()=>[-.4*scale,1.15*(2.53-2*Math.cos(pivot.rotation.x)),(-3.21-2.3*Math.sin(pivot.rotation.x))*scale],
     pick:ray=>ray.intersectObjects(targets,false)[0]?.object.userData.id};
 };

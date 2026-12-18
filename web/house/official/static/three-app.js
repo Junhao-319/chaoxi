@@ -142,9 +142,10 @@
   }
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 140);
+  const overview=()=>25.1*(plan?.expansion||1.26);
   const view = {
-    target: new THREE.Vector3(8.4, 0, 5.71),
-    dist: 28.1,
+    target: new THREE.Vector3(7.5*(plan?.expansion||1.26),0,5.1*(plan?.expansion||1.26)),
+    dist: overview(),
     az: Math.PI / 4,
     el: Math.PI / 4,
   };
@@ -238,7 +239,7 @@
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.038;
   sun.shadow.radius = 3.2;
-  sun.target.position.set(8.4, 0, 5.71);
+  sun.target.position.set(7.5*(plan?.expansion||1.26),0,5.1*(plan?.expansion||1.26));
   scene.add(sun.target);
 
   const keySpot = new THREE.SpotLight(0xffc98c, 1.65, 20, 0.68, 0.62, 1.15);
@@ -742,7 +743,7 @@
       panGoal.set(x+w/2,.53,z+d/2);
       cameraMove={az:Math.PI*.36,el:room.id==='toilet'?1.29:1.075,dist:Math.min(32,Math.max(8.4,d*1.93,w*1.76/camera.aspect))};
     }else{
-      panGoal.set(8.4,0,5.71);cameraMove={az:Math.PI/4,el:Math.PI/4,dist:28.1};
+      panGoal.set(7.5*(plan?.expansion||1.26),0,5.1*(plan?.expansion||1.26));cameraMove={az:Math.PI/4,el:Math.PI/4,dist:overview()};
     }
     if(reducedMotion.matches)panSmooth.copy(panGoal);
   }
@@ -765,7 +766,7 @@
       panGoal.set(x,.72,z);
       cameraMove={az:Math.PI*.36,el:1.04,dist:Math.max(7.92,6.96/camera.aspect)};
     }else{
-      panGoal.set(8.4,0,5.71);cameraMove={az:Math.PI/4,el:Math.PI/4,dist:28.1};
+      panGoal.set(7.5*(plan?.expansion||1.26),0,5.1*(plan?.expansion||1.26));cameraMove={az:Math.PI/4,el:Math.PI/4,dist:overview()};
     }
     if(reducedMotion.matches)panSmooth.copy(panGoal);
   }
@@ -797,8 +798,8 @@
     $('visit').textContent=value?'回家':'花园';
     $('visit').setAttribute('aria-pressed',String(value));
     $('garden-tools').hidden=!value;
-    cameraMove=value?{az:-Math.PI/2,el:.81,dist:Math.min(38,Math.max(14.8,29.1/camera.aspect))}:homeView;
-    if(value)panGoal.set(6.83,0,-3.7);
+    cameraMove=value?{az:-Math.PI/2,el:.81,dist:plan.expansion*Math.min(44,Math.max(15,29/camera.aspect))}:homeView;
+    if(value)panGoal.set(7.5*plan.expansion,0,-3.13*plan.expansion);
     else if(homeView)panGoal.copy(homeView.center);
     if(reducedMotion.matches)panSmooth.copy(panGoal);
   }
@@ -1093,7 +1094,7 @@
         for(let i=0;i<6;i++)scene.add(box(len,.057,.064,slat,cx,2.45,-.106-.105*i));
       }
       // 玻璃（城市外景贴图暂不启用，避免窗面像一块海报）
-      const glass = box(horiz ? len : 0.06, 1.35, horiz ? 0.06 : len,
+      const glass = box(horiz ? len-.07 : .016, 1.26, horiz ? .016 : len-.07,
         new THREE.MeshStandardMaterial({
           color: 0x9fb8c8, transparent: true, opacity: 0.035,
           metalness: 0.2, roughness: 0.05, emissive: 0x0a1a22, emissiveIntensity: 0.6, envMapIntensity: 0.2,
@@ -1106,28 +1107,7 @@
       const trim=new THREE.Group();trim.position.set(cx,0,cz);
       trim.rotation.y=horiz?(ay===0?0:Math.PI):(ax===0?Math.PI/2:-Math.PI/2);
       finishFurniture(trim,'sash',len,0);scene.add(trim);
-      const fm = mat(0xb68b6d, { metal: 0.12, rough: 0.41 });
-      const f1 = box(horiz ? len : 0.1, 0.06, horiz ? 0.1 : len, fm, cx, 0.88, cz);
-      const f2 = box(horiz ? len : 0.1, 0.06, horiz ? 0.1 : len, fm, cx, 2.22, cz);
-      scene.add(f1, f2);
-      const jamb = 0.07;
-      for (const k of [0, 1]) {
-        const px = ax + (bx - ax) * k;
-        const pz = ay + (by - ay) * k;
-        scene.add(box(horiz ? jamb : 0.1, 1.4, horiz ? 0.1 : jamb, fm, px, 1.55, pz));
-      }
-      scene.add(box(horiz ? len : 0.1, 0.07, horiz ? 0.1 : len, fm, cx, 2.2, cz));
-      scene.add(box(horiz ? len + 0.2 : 0.26, 0.06, horiz ? 0.26 : len + 0.2,
-        mat(0x2a2622, { metal: 0.2, rough: 0.6 }), cx, 0.9, cz));
-      // 竖向窗棂
-      const n = 2;
-      for (let i = 1; i < n; i++) {
-        const k = i / n;
-        const px = ax + (bx - ax) * k;
-        const pz = ay + (by - ay) * k;
-        const bar = box(0.05, 1.35, 0.05, fm, px, 1.55, pz);
-        scene.add(bar);
-      }
+      // The crafted sash already includes jambs, rails, mullion and sill.
 
     }
   }
@@ -1912,6 +1892,11 @@
         const center=bounds.getCenter(v);
         frame.position.set(x-center.x*frame.scale.x,baseY-bounds.min.y*frame.scale.y,z-center.z*frame.scale.z);
         frame.name=key;
+        if(['garden_bench','outdoor_set','fire_pit'].includes(key)){
+          frame.traverse(o=>{
+            if(o.isMesh){o.userData.yard=footprint;yardTargets.push(o);}
+          });
+        }
         tuneModel(frame);registerFade(frame);scene.add(frame);renderer.shadowMap.needsUpdate=true;
         return;
       }
@@ -1971,7 +1956,7 @@
         const size = box.getSize(new THREE.Vector3());
         if (f.t === 'plant') {
           const maxH = key === 'planter_small' ? 0.58 : (key === 'planter_01' ? 1.15 : 0.88);
-          const s = Math.min((w * 1.15) / Math.max(0.01, size.x), (d * 1.15) / Math.max(0.01, size.z), maxH / Math.max(0.01, size.y));
+          const s = Math.min((w * .98) / Math.max(0.01, size.x), (d * .98) / Math.max(0.01, size.z), maxH / Math.max(0.01, size.y));
           root.scale.setScalar(s);
         } else if (f.t === 'table' || f.t === 'desk' || f.t === 'coffee') {
           const targetH = f.t === 'coffee' ? 0.43 : (f.t === 'desk' ? 0.74 : 0.75);
@@ -2053,8 +2038,8 @@
     const kitCounter = findF('counter');
     if (kitCounter) {
       const [x, z, w, d] = kitCounter.r;
-      placePropModel(loader, 'kettle', x + w * 0.46, 0.88, z + d * 0.12, 0.24, Math.PI / 2, 0.28);
-      placePropModel(loader, 'microwave', x + w * 0.48, 0.88, z + d * 0.34, 0.30, Math.PI / 2, 0.52);
+      placePropModel(loader, 'kettle', x + w * 0.5, 0.925, z + .20, 0.24, Math.PI / 2, 0.28);
+      placePropModel(loader, 'microwave', x + w * 0.56, 0.925, z + d - .30, 0.30, Math.PI / 2, 0.52);
     }
     const bed = findF('bed');
     if (bed) {
@@ -2074,23 +2059,19 @@
       const [x, z, w, d] = balCoffee.r;
       placePropModel(loader, 'ukulele', x - 0.28, 0, z + d * 0.5, 0.62, 0.6, 0.32);
       placePropModel(loader, 'lantern', x + w * 0.52, 0.43, z + d * 0.5, 0.30, 0.25, 0.26);
-      placePropModel(loader, 'planter_small', 14.25, 0, 1.15, 0.58, 0.4, 0.44);
+      placePropModel(loader, 'planter_small', 12.72*plan.expansion, 0, 1.03*plan.expansion, 0.58, 0.4, 0.44);
     }
     // 玄关门口藤编欢迎地垫（从花园步入室内的温暖过渡）
     const coir=mat(0xc8a477,{rough:.96});coir.map=weave;coir.bumpMap=weave;coir.bumpScale=.014;
     const coirTrim=mat(0x4b7478,{rough:.92});
-    scene.add(rbox(1.12,.022,.64,.04,coir,6.25,.014,.56));
-    scene.add(rbox(.96,.024,.48,.025,coirTrim,6.25,.016,.56));
-    scene.add(rbox(.88,.026,.40,.02,coir,6.25,.017,.56));
+    scene.add(rbox(1.12,.022,.64,.04,coir,5.58*plan.expansion,.014,.56));
+    scene.add(rbox(.96,.024,.48,.025,coirTrim,5.58*plan.expansion,.016,.56));
+    scene.add(rbox(.88,.026,.40,.02,coir,5.58*plan.expansion,.017,.56));
     // 花园高精户外创意场景（户外茶桌椅、星空篝火石灶+暖火光、木野餐桌、庭院木长椅、花箱、木灯笼、小猫雕塑）
     const scale=plan.expansion||1;
     for(const item of window.courtyardProps){
       const {key,x,z,h,yaw}=item;
       placePropModel(loader,key,x*scale,0,z*scale,h,yaw,null,item);
-      if(key==='fire_pit'){
-        const light=new THREE.PointLight(0xff8c38,1.45,5.2,1.6);
-        light.position.set(x*scale,.55,z*scale);scene.add(light);lamps.push(light);
-      }
     }
     // 室内非重复特色家具与艺术摆件（落地大摆钟、复古座钟、第二款花瓶、单人休闲椅）
     const bedCab = findF('cabinet');
@@ -2099,8 +2080,8 @@
       placePropModel(loader, 'mantel_clock', x + w * 0.35, 0.76, z + d * 0.5, 0.26, 0, 0.30);
       placePropModel(loader, 'vase_02', x + w * 0.75, 0.76, z + d * 0.5, 0.28, 0, 0.22);
     }
-    placePropModel(loader, 'grandfather_clock', 5.25, 0, 0.46, 1.98, 0, 0.62);
-    placePropModel(loader, 'lounge_chair', 3.95, 0, 9.65, 0.88, Math.PI * 0.82, 0.95);
+    placePropModel(loader, 'grandfather_clock', 4.69*scale, 0, 0.46, 1.98, 0, 0.62);
+    placePropModel(loader, 'lounge_chair', 3.53*scale, 0, 8.62*scale, 0.88, Math.PI * 0.82, 0.95);
   }
 
   // ------------------------------------------------------------ 摆设（复用已有模型）
@@ -2306,8 +2287,8 @@
       const cx = x + w / 2;
       const cz = y + d / 2;
       if(f.t==='counter'){
-        scene.add(rbox(.45,.042,.32,.019,oak,cx,.953,cz+.53));
-        scene.add(cyl(.095,.08,.17,mat(0xc97553,{rough:.46}),cx,.99,cz+.91,18));
+        scene.add(rbox(.45,.042,.32,.019,oak,cx,.946,cz+.53));
+        scene.add(cyl(.095,.08,.17,mat(0xc97553,{rough:.46}),cx,1.01,cz+.825,18));
       }
       if (f.t === 'vanity') {
         const bx=x+w+.32, brass=mat(0xc88f4b,{metal:.58,rough:.32});
@@ -2663,8 +2644,62 @@
   window.addEventListener('keyup',e=>moveKeys.delete(e.code));
   window.addEventListener('blur',stopWalk);
   document.addEventListener('visibilitychange',stopWalk);
+  const yardTargets=[];
+  let seated=null;
+  function useYard(p){
+    if(!garden||!p)return;
+    const k=plan.expansion,x=p.x*k,z=p.z*k;
+    if(p.key==='fire_pit'){
+      garden.stoke(performance.now()/1000);
+      parent.tideTone?.('tap');
+      return;
+    }
+    if(seated)return;
+    const bench=p.key==='garden_bench';
+    const sx=x+(bench?0:.58),sz=z+(bench?.06:.08);
+    const exit=walker.viewpoint(sx,z+p.d*k/2+.42);
+    if(!exit)return;
+    if(visiting)visitGarden(false);
+    cameraMove=null;
+    if(!fp.on)setFP(true,'living',false);
+    stopWalk();
+    fp.eye=1.52;fp.her=false;syncFpAvatar();
+    fp.room='garden';
+    fp.pos.set(sx,fp.eye,sz);
+    const pit=window.courtyardProps.find(v=>v.key==='fire_pit');
+    fp.yaw=bench?Math.atan2(sx-pit.x*k,sz-pit.z*k):Math.PI/2;
+    fp.pitch=bench?-.24:-.16;
+    seated={exit,elapsed:0};
+    document.querySelector('#fpbar .tag').textContent='坐在庭院 · WASD / 空格 / Esc 起身';
+  }
+  function standUp(){
+    const [x,z]=seated.exit;
+    seated=null;fp.pos.set(x,fp.eye,z);
+    document.querySelector('#fpbar .tag').textContent='第一人称 · 花园';
+  }
+  window.addEventListener('keydown',e=>{
+    if(!fp.on||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||
+       e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+    if(seated&&['KeyW','KeyA','KeyS','KeyD','Space','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)){
+      standUp();
+      if(e.code==='Escape'||e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();}
+      return;
+    }
+    if(e.code!=='KeyE'||e.repeat||fp.pos.z>=0)return;
+    const distance=p=>Math.hypot(fp.pos.x-p.x*plan.expansion,fp.pos.z-p.z*plan.expansion);
+    const nearby=window.courtyardProps.filter(p=>['garden_bench','outdoor_set','fire_pit'].includes(p.key)&&
+      (!seated||p.key==='fire_pit')&&distance(p)<(seated?2.65:1.9));
+    useYard(nearby.sort((a,b)=>distance(a)-distance(b))[0]);
+  },true);
   function walkFrame(dt){
     if(!fp.on||fp.her)return;
+    if(seated&&(axis.x||axis.z))standUp();
+    if(seated){
+      seated.elapsed+=dt;
+      const u=reducedMotion.matches?1:Math.min(1,seated.elapsed/.25);
+      fp.pos.y=fp.eye+(1.09-fp.eye)*u*u*(3-2*u)+(reducedMotion.matches?0:.005*Math.sin(seated.elapsed*1.7));
+      return;
+    }
     const down=(key,alt)=>Number(moveKeys.has(key)||moveKeys.has(alt));
     const x=axis.x+down('KeyD','ArrowRight')-down('KeyA','ArrowLeft');
     const z=axis.z+down('KeyS','ArrowDown')-down('KeyW','ArrowUp');
@@ -2696,6 +2731,7 @@
 
   function fpJump(roomId, useHer) {
     if (!plan) return;
+    seated=null;
     const room = fpRoom(roomId);
     if (!room) return;
     const [rx, rz, rw, rh] = room.rect;
@@ -2813,7 +2849,7 @@
       if (on && roomId) fpJump(roomId, useHer !== false);
       return;
     }
-    fp.on = on;stopWalk();
+    seated=null;fp.on = on;stopWalk();
     enclosure.visible=on;
     camera.near=on?.035:.1;
     renderer.shadowMap.needsUpdate=true;
@@ -2835,7 +2871,7 @@
       const vb = $('viewbtn');
       if (vb) { vb.textContent = '俯瞰视角'; vb.classList.add('on'); }
       const sub = $('subhint');
-      if (sub) sub.textContent = 'WASD 或摇杆走动 · 拖动看四周';
+      if (sub) sub.textContent = 'WASD 移动 · Shift 加速 · E 拨火或坐下 · 拖动看四周';
       $('hint').innerHTML = '拖动看四周 · 滚轮调视野 · 点房间切换 · <a href="#" id="fp-exit2">F 返回俯瞰</a>';
       $('hint').style.bottom = '58px';
       const ex = $('fp-exit2');
@@ -2873,9 +2909,9 @@
         view.az = fp.savedAz;
         view.el = fp.savedEl;
       } else {
-        panGoal.set(8.4, 0, 5.71);
+        panGoal.set(7.5*(plan?.expansion||1.26),0,5.1*(plan?.expansion||1.26));
         panSmooth.copy(panGoal);
-        view.dist = 28.1;
+        view.dist = overview();
       }
       applyCamera();
       liveCanvas.style.opacity = '0';
@@ -2980,7 +3016,7 @@
     panGoal.addScaledVector(right, -dx * wpp);
     panGoal.addScaledVector(fwd, dy * wpp);
     panGoal.x = clamp(panGoal.x, gardenBounds[0]*plan.expansion, (gardenBounds[0]+gardenBounds[2])*plan.expansion);
-    panGoal.z = clamp(panGoal.z, gardenGate[2]*plan.expansion, 12.9);
+    panGoal.z = clamp(panGoal.z, gardenGate[2]*plan.expansion, 11.52*plan.expansion);
   }
 
   function onUp() {
@@ -2997,7 +3033,7 @@
       return;
     }
     const before = screenToGround(e.clientX, e.clientY);
-    view.dist = clamp(view.dist * Math.exp(e.deltaY * 0.0012), 6.5, 34);
+    view.dist = clamp(view.dist * Math.exp(e.deltaY * 0.0012), 6.5, 44*plan.expansion);
     view.target.copy(panSmooth);
     applyCamera();
     if (before) {
@@ -3005,7 +3041,7 @@
       if (after) {
         panGoal.add(before.sub(after));
         panGoal.x = clamp(panGoal.x, gardenBounds[0]*plan.expansion, (gardenBounds[0]+gardenBounds[2])*plan.expansion);
-        panGoal.z = clamp(panGoal.z, gardenGate[2]*plan.expansion, 12.9);
+        panGoal.z = clamp(panGoal.z, gardenGate[2]*plan.expansion, 11.52*plan.expansion);
         panSmooth.copy(panGoal);
       }
     }
@@ -3019,7 +3055,7 @@
         e.touches[0].clientX - e.touches[1].clientX,
         e.touches[0].clientY - e.touches[1].clientY);
       if(pinch)cameraMove=null;
-      if (pinch) view.dist = clamp(view.dist * (pinch / d), 6.5, 34);
+      if (pinch) view.dist = clamp(view.dist * (pinch / d), 6.5, 44*plan.expansion);
       pinch = d;
       e.preventDefault();
     }
@@ -3232,7 +3268,7 @@
       if(!state?.her.inHouse||state.her.asleep||fp.on)return;
       holdRoutine();parent.tideTone?.('tap');
       const balcony=item.kind==='coffee'&&item.g.position.x>12;
-      if(await walkTo(balcony?14.74:x,balcony?2.1:z)){
+      if(await walkTo((balcony?14.74:x)*plan.expansion/1.12,(balcony?2.1:z)*plan.expansion/1.12)){
         invitation={action,lines,end:state.her.end,item};
       }
     };
@@ -3367,6 +3403,13 @@
       const label=_ray.intersectObjects(roomLabels,false).find(hit=>hit.object.visible);
       if(label){inspectRoom(label.object.userData.room);parent.tideTone?.('tap');return;}
     }
+    const yardHit=_ray.intersectObjects(yardTargets,false)[0];
+    if(yardHit&&(!fp.on||(fp.pos.z<0&&yardHit.distance<3.4))){
+      const cover=_ray.intersectObjects(occluders.concat(interactive),false)[0];
+      if(!cover||cover.distance>=yardHit.distance-.04){
+        useYard(yardHit.object.userData.yard);return;
+      }
+    }
     if(!visiting&&touchAt(_ray))return;
     if(fp.on)return;
     const spot=garden?.pick(_ray);
@@ -3480,7 +3523,7 @@
     if(!tired&&(interior.stage()===2||interior.stage()===4)){
       await doChore('wash');return;
     }
-    const options=list.filter(k=>k!==previousStop&&Math.hypot(...(stops[k]||garden.spots[k].at).map((v,i)=>v-h.pos[i]))>.8);
+    const options=list.filter(k=>k!==previousStop&&Math.hypot(...(garden.spots[k]?.at||stops[k].map(v=>v*plan.expansion)).map((v,i)=>v-h.pos[i]))>.8);
     restUntil=performance.now()+85000+Math.random()*85000;
     if(!options.length)return;
     const key=options[Math.floor(Math.random()*options.length)];
@@ -3678,9 +3721,9 @@
       if(inspecting){inspectRoom(null);return;}
       if(visiting){visitGarden(true);return;}
       if(!$('chores').hidden){utility(false);return;}
-      panGoal.set(8.4, 0, 5.71);
+      panGoal.set(7.5*(plan?.expansion||1.26),0,5.1*(plan?.expansion||1.26));
       panSmooth.copy(panGoal);
-      view.dist = 28.1;
+      view.dist = overview();
     });
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('touchmove', onTouchMove, { passive: false });

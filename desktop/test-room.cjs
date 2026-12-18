@@ -35,7 +35,7 @@ for(const file of ['route.js','chaoxi-bridge.js'])vm.runInNewContext(fs.readFile
    assert(to&&to.id!==from.id,'blocked door '+d.room);
    assert.equal(walking.step(pos,-dx*2,-dz*2).id,from.id);
  }
- const wall={x:5,z:-1};
+ const wall={x:4.46*scale,z:-.89*scale};
  assert.equal(walking.step(wall,0,5).id,'garden');
  for(const {r:[x,z,w,d]} of plan.obstacles)assert(!walking.at(x+w/2,z+d/2));
  const points=[[2.89,6.28],[6.08,2.2],[10.5,5.4],[7.54,6.15],[1.6,2.14],[10.5,1.44],[10.45,3.1],[4.5,.3]].map(p=>p.map(v=>v*1.25));points.push([-.4,-2.45],[12.8,-2.3],[3,-3]);
@@ -155,6 +155,21 @@ for(const file of ['route.js','chaoxi-bridge.js'])vm.runInNewContext(fs.readFile
  const washers=plan.furniture.filter(f=>f.t==='washer');
  assert.equal(washers.length,1);
  const app=fs.readFileSync(dir+'static/three-app.js','utf8');
+ const fp={on:true,pos:new T.Vector3(),eye:1.52};
+ const keys={};
+ const controls={fp,plan,walker:walking,garden:{},window:{...context,addEventListener:(k,f)=>keys[k]=f},
+   document:{querySelector:()=>({})},syncFpAvatar(){},stopWalk(){},visiting:false,axis:{x:0,z:0},reducedMotion:{matches:false}};
+ vm.runInNewContext(app.slice(app.indexOf('  const yardTargets='),app.indexOf('  function fpRoom(')),controls);
+ for(const seat of context.courtyardProps.filter(o=>['garden_bench','outdoor_set'].includes(o.key))){
+   fp.pos.set(seat.x*scale,1.52,(seat.z+.9)*scale);
+   const key=code=>keys.keydown({code,target:{},preventDefault(){},stopImmediatePropagation(){}});
+   key('KeyE');controls.walkFrame(.12);
+   assert(fp.pos.y>1.1&&fp.pos.y<1.52);
+   controls.walkFrame(.15);assert(Math.abs(fp.pos.y-1.09)<.01);
+   key('Escape');assert.equal(fp.pos.y,1.52);
+   assert.equal(walking.at(fp.pos.x,fp.pos.z).id,'garden');
+ }
+ console.log('Both seats, E, seated eye height and safe exits passed');
  const furniture=app.match(/  function buildFurniture\(\) \{[\s\S]*?\n  \}/)[0];
  const before=scene.children.length;
  vm.runInNewContext(furniture+'\nbuildFurniture();',{THREE:T,scene,plan:{furniture:washers}});
@@ -176,7 +191,13 @@ for(const file of ['route.js','chaoxi-bridge.js'])vm.runInNewContext(fs.readFile
  context.performance=performance;
  vm.runInNewContext(fs.readFileSync(dir+'static/garden.js','utf8'),context);
  const garden=new T.Group();
- context.makeGarden(garden,T,scale,()=>{});
+ const yard=context.makeGarden(garden,T,scale,()=>{});
+ yard.tick(1,12);
+ const fire=garden.children[0].children.find(o=>o.isPointLight&&o.distance===5.8);
+ const power=fire.intensity;
+ yard.stoke(1);yard.tick(1,12);
+ assert(fire.intensity>power*2);
+ yard.tick(9,12);assert(fire.intensity<power*1.5);
  let triangles=0,instances=0,casters=0;
  garden.traverse(o=>{
    if(!o.isMesh)return;

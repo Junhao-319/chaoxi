@@ -14,7 +14,7 @@
     [/卫生间|洗手间|厕所/,'toilet','stand'],
     [/书桌|书房/,'dad_room','stand']
   ];
-  const expansion=1.12;
+  const expansion=1.26;
   const roomIds = {bedroom:'her_room',study:'dad_room'};
   const scale = value => Math.min(1,Math.max(0,Number(value)||0)/100);
 
@@ -166,14 +166,14 @@
       for(const r of plan.rooms){
         r.rect=stretch(r.rect);if(r.labelPos)r.labelPos=stretch(r.labelPos);
       }
-      plan.rooms.find(r=>r.id==='her_room').labelPos=[1.35,7.2];
+      plan.rooms.find(r=>r.id==='her_room').labelPos=stretch([1.21,6.43]);
       for(const obj of [...plan.furniture,...plan.obstacles])if(Array.isArray(obj.r))obj.r=stretch(obj.r);
       for(const w of plan.windows){w.a=stretch(w.a);w.b=stretch(w.b);}
       for(const d of plan.doors)[d.x,d.y,d.w]=stretch([d.x,d.y,d.w]);
       for(const z of plan.zones||[])[z.x,z.y]=stretch([z.x,z.y]);
       for(const spots of Object.values(plan.spots))for(const k of Object.keys(spots))spots[k]=stretch(spots[k]);
       // Reserve the clearance for an open fridge door, even while closed.
-      plan.obstacles.push({r:[15.68,9.33,.99,.88]},{r:[0,1.73,.38,1.24]});
+      plan.obstacles.push({r:stretch([14,8.33,.884,.786])},{r:stretch([0,1.545,.34,1.107])});
       const [u,v]=plan.rooms.find(r=>r.id==='laundry').rect;
       for(const [t,x,z,w,d] of [['washer',.13,.35,.77,.76],['linen',.13,1.17,.77,1.27],['flowers',3.59,.48,.46,1.82],['dryer',2.93,.47,.53,1.83]]){
         plan.furniture.push({t,r:[u+x,v+z,w,d]});
