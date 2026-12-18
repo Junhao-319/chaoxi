@@ -109,11 +109,11 @@ async function testFeedback(){
    return {...props,connect(next){this.output=next;return next;}};
  }
  class AudioContext{
-   constructor(){devices++;this.state='running';this.destination=node();}
-   createGain(){const g=node({gain:{setTargetAtTime(v){this.value=v;}}});gains.push(g);return g;}
+   constructor(){this.currentTime=0;devices++;this.state='running';this.destination=node();}
+   createGain(){const g=node({gain:{exponentialRampToValueAtTime(v,t){this.fade=t;},setTargetAtTime(v){this.value=v;}}});gains.push(g);return g;}
    createDynamicsCompressor(){return node({threshold:{},knee:{},attack:{},release:{},ratio:{}});}
    createWaveShaper(){return ceiling=node();}
-   createBufferSource(){const s=node({playbackRate:{},start(){starts++;}});sources.push(s);return s;}
+   createBufferSource(){const s=node({playbackRate:{},stop(t){this.end=t;},start(){starts++;}});sources.push(s);return s;}
    decodeAudioData(){return {duration:.08};}
  }
  const env={document:doc,location:{hash:'#/sea'},navigator:{webdriver:true},AudioContext,
@@ -134,7 +134,10 @@ async function testFeedback(){
  assert(sources[0].playbackRate.value<sources[1].playbackRate.value);
  assert(Math.max(...ceiling.curve)<=.82&&Math.min(...ceiling.curve)>=-.82);
  env.tideSetUiVolume(0);now=300;env.tideTone('tap');assert.equal(starts,2);
- env.tideStep('bath',1);env.tideStep('bath',1);assert.equal(starts,3);
+ env.tideStep('toilet',1);env.tideStep('bath',1);assert.equal(starts,3);
+ assert(sources[2].playbackRate.value>=1.12&&sources[2].playbackRate.value<1.17);
+ assert.equal(sources[2].end,.15);
+ assert.equal(sources[2].output.gain.fade,.145);
  assert.equal(sources[2].output.output,gains[0].output);
  assert.equal(gains[0].output.output,ceiling);
  doc.hidden=true;now=500;env.tideStep('bath',1);assert.equal(starts,3);

@@ -65,9 +65,9 @@
         }
         return t;
       };
-      const strength=name==='plaster'?.34:name==='wood'?.55:.85;
+      const strength=name==='plaster'?.45:name==='wood'?.73:1.04;
       surfaces.set(key,{map:load('diff'),normalMap:load('nor'),normalScale:new THREE.Vector2(strength,strength),
-        roughnessMap:load('rough'),roughness:.94,metalness:0,envMapIntensity:.42});
+        roughnessMap:load('rough'),roughness:name==='wood'?.72:name==='stone'?.82:.94,metalness:0,envMapIntensity:.5});
     }
     return surfaces.get(key);
   }
@@ -931,7 +931,7 @@
         color: isWood?0xfff2dd:0xc6e1f5,
         bumpMap:tex,bumpScale:isWood?.017:.009,
         metalness: .025,roughnessMap:grain,
-        roughness: isWood?.68:.52,
+        roughness: isWood?.64:.43,
         envMapIntensity: isWood?.36:.48,
       });
       // Bake edge and footprint occlusion in metres. No additional frame passes.
@@ -957,7 +957,7 @@
       const floor=new THREE.Mesh(geo,m);
       floor.receiveShadow=true;floor.position.set(x+w/2,.02,y+h/2);scene.add(floor);
       if (room.id !== 'balcony'){
-        const lamp=new THREE.PointLight(0xffd7a8,0,Math.min(6.4,Math.max(w,h)*.82),1.75);
+        const lamp=new THREE.PointLight(0xffd7a8,0,Math.min(6.4,Math.max(w,h)*.82),1.95);
         lamp.userData.zone=room.id;
         lamp.position.set(x+w*.49,2.17,y+h*.49);
         scene.add(lamp);
@@ -1009,6 +1009,50 @@
   const enclosure=new THREE.Group();
   enclosure.visible=false;scene.add(enclosure);
   const ceilingLights=[],hands=[];
+  const roof=new THREE.Group(),clouds=new THREE.Group();
+  scene.add(roof,clouds);
+  const haze=new THREE.ShaderMaterial({
+    side:THREE.BackSide,depthWrite:false,
+    uniforms:{edge:{value:new THREE.Color()},zenith:{value:new THREE.Color()}},
+    vertexShader:`varying float altitude;
+      void main(){altitude=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying float altitude;uniform vec3 edge,zenith;
+      void main(){gl_FragColor=vec4(mix(edge,zenith,smoothstep(-.04,.58,altitude)),1.);
+      #include <tonemapping_fragment>
+      #include <encodings_fragment>
+      }`
+  });
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(115,48,32),haze);
+  dome.renderOrder=-10;scene.add(dome);
+  const vapor=new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x999999});
+  function buildRoof(){
+    const [w,d]=plan.size,base=WALL_H+.14,rise=2.38,angle=Math.atan2(rise,d/2);
+    const tiles=new THREE.MeshStandardMaterial(pbr('roof',10,4)),trim=mat(0x613e2c);
+    for(const side of [-1,1]){
+      const slope=box(w+1,.16,(d/2+.54)/Math.cos(angle),tiles,w/2,base+rise/2-.24*Math.tan(angle),d/2+side*(d/4+.24));
+      slope.rotation.x=side*angle;
+      for(const edge of [-1,1]){
+        const fascia=box(.08,.22,d/2/Math.cos(angle)+.57,trim,w/2+edge*(w/2+.5),slope.position.y,slope.position.z);
+        fascia.rotation.x=slope.rotation.x;roof.add(fascia);
+      }
+      roof.add(slope,box(w+1,.23,.13,trim,w/2,base-.24,d/2+side*(d/2+.48)));
+      const shape=new THREE.Shape();
+      shape.moveTo(0,0);shape.lineTo(d/2,rise);shape.lineTo(d,0);
+      const gable=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.1,bevelEnabled:false}),mat(0xe4d4bb));
+      gable.rotation.y=-Math.PI/2;gable.position.set(side<0?.05:w+.05,base-.03,0);
+      gable.castShadow=gable.receiveShadow=true;roof.add(gable);
+    }
+    roof.add(box(w+1,.18,.28,trim,w/2,base+rise,d/2));
+    const bank=new THREE.InstancedMesh(new THREE.SphereGeometry(1,18,12),vapor,240);
+    const puff=new THREE.Object3D();
+    for(let i=0;i<240;i++){
+      const n=Math.floor(i/10),a=n*2.4,r=48+17*(n%3),k=i%10-4.5;
+      const h=1.2+(1-Math.abs(k)/5)*(1.4+Math.sin(i*43));
+      puff.position.set(Math.cos(a)*r-k*1.8*Math.sin(a),12+n%5*5+h*.56,Math.sin(a)*r+k*1.8*Math.cos(a));
+      puff.scale.set(3+h,h,3.5);puff.updateMatrix();bank.setMatrixAt(i,puff.matrix);
+    }
+    clouds.add(bank);
+  }
   function buildCeilings(){
     const finish=surface(512,(g,r)=>{
       g.fillStyle='#fff4e0';g.fillRect(0,0,512,512);
@@ -1040,6 +1084,7 @@
       enclosure.add(cyl(.338,.315,.087,shade,cx,2.44,cz,36));
     }
   }
+  const solidSpans=[];
   function buildWalls() {
     const lines = new Map();
     function edge(axis, at, start, end, height) {
@@ -1094,6 +1139,7 @@
           segment(a,b,0.9);
           segment(a,b,WALL_H-2.2,2.2);
         } else {
+          solidSpans.push({axis,at,a,b});
           segment(a,b,Math.max(...covering.map(span =>
             windows.some(overlaps(span.start,span.end)) ? WALL_H : span.height)));
         }
@@ -2268,7 +2314,7 @@
       bulb.position.set(x, 3.45, z);
       scene.add(bulb);
       scene.add(cyl(.095,.164,.174,mat(0xffd49a,{emissive:0xffb77d,ei:.29}),nx,.627,nz,20));
-      const pl = new THREE.PointLight(0xffc880, 0.5, 6, 1.4);
+      const pl = new THREE.PointLight(0xffc880, 0.5, 6, 1.85);
       pl.position.set(x, 3.3, z);
       scene.add(pl);
     }
@@ -2499,7 +2545,7 @@
       const pin=$('location-pin');
       const [gx,gz]=visible?herPos(now()):[0,0];
       const seated=trip?.arrived&&trip.id==='swing';
-      const [ax,ay,az]=seated?garden.seat():[gx,gz<0?-.06:0,gz];
+      const [ax,ay,az]=seated?garden.seat():[gx,bridgeHeight(gx,gz)||(inGarden(gx,gz,plan.expansion)?-.06:0),gz];
       const point=project3(ax,ay,az);
       const height=Math.round(clamp(canvas.clientHeight*(seated?1.46:1.65)/(2*Math.tan(camera.fov*Math.PI/360)*Math.max(.2,camera.position.distanceTo(new THREE.Vector3(ax,ay,az)))),38,320));
       pin.hidden=!visible||fp.on||!point.visible;
@@ -2525,7 +2571,7 @@
         const [x,z]=herPos(now());
         herRing.position.set(x,0.03,z);
         herGlow.position.set(x,0.95,z);
-        herShadow.position.set(x,z<0?-.05:.052,z);
+        herShadow.position.set(x,ay+.012,z);
         herLight.position.set(x,1,z);
       }
       return;
@@ -2671,6 +2717,10 @@
   window.addEventListener('blur',stopWalk);
   document.addEventListener('visibilitychange',stopWalk);
   const yardTargets=[];
+  function bridgeHeight(x,z){
+    const u=(x/plan.expansion-17.4)/1.72;
+    return Math.abs(z/plan.expansion-4.6)<.54?Math.max(0,.387-.32*u*u):0;
+  }
   let seated=null;
   function useYard(p){
     if(!garden||!p)return;
@@ -2734,7 +2784,7 @@
     const response=1-Math.exp(-dt*(x||z?14:22));
     axis.vx+=((x*c+z*sn)*speed-axis.vx)*response;
     axis.vz+=((z*c-x*sn)*speed-axis.vz)*response;
-    if(Math.abs(axis.vx)+Math.abs(axis.vz)<.002){fp.pos.y=fp.eye;return;}
+    if(Math.abs(axis.vx)+Math.abs(axis.vz)<.002){fp.pos.y=fp.eye+bridgeHeight(fp.pos.x,fp.pos.z);return;}
     const px=fp.pos.x,pz=fp.pos.z;
     const room=walker.step(fp.pos,axis.vx*dt,axis.vz*dt);
     const travelled=Math.hypot(px-fp.pos.x,pz-fp.pos.z);
@@ -2742,7 +2792,7 @@
     axis.phase+=travelled*6.12;
     if(Math.floor(axis.phase/Math.PI)!==footfall&&!document.hidden)
       parent.tideStep?.(room?.id,Math.min(1,travelled/Math.max(dt,.001)));
-    fp.pos.y=fp.eye+(reducedMotion.matches?0:.009*Math.sin(axis.phase)*Math.min(1,travelled/Math.max(dt,.001)));
+    fp.pos.y=fp.eye+bridgeHeight(fp.pos.x,fp.pos.z)+(reducedMotion.matches?0:.009*Math.sin(axis.phase)*Math.min(1,travelled/Math.max(dt,.001)));
     if(room&&room.id!==fp.room){
       fp.room=room.id;document.querySelector('#fpbar .tag').textContent='第一人称 · '+room.name;
       updateFpButtons();
@@ -3134,20 +3184,23 @@
     else if(state?.env?.lamp)lampI=Math.max(.46,lampI);
     const ang = (h / 24) * Math.PI * 2;
     const altitude=Math.max(0,-Math.cos(ang));
-    sun.position.set(8.4+Math.sin(ang)*15,6.1+altitude*13,5.71+Math.cos(ang)*10);
+    sun.position.set(8.4+Math.sin(ang)*15,5.2+altitude*9,5.71+Math.cos(ang)*10);
 
-    const sunset=h>=17&&h<20;
+    const sunset=(h>=17&&h<20)||(h>=5&&h<7);
     const night=1-THREE.MathUtils.smoothstep(h,5,7)+THREE.MathUtils.smoothstep(h,17,20);
     indoorNight.value=night;
-    hemi.intensity=.78-.32*night+(cloud?.17:0);
+    hemi.intensity=.67-.26*night+(cloud?.17:0);
     hemi.color.setHex(0xc4e1fc).lerp(fillTint.setHex(0x89abe6),night);
     hemi.groundColor.setHex(0x89715e).lerp(fillTint.setHex(0x404860),night);
-    amb.intensity=.085;
+    amb.intensity=.045;
     scene.fog.color.setHex(sunset?0xffdbbd:0xc8dce5).lerp(fillTint.setHex(0x202e49),night);
     if(wet)scene.fog.color.lerp(fillTint.setHex(air==='snow'?0xcadbe5:0x728699),.42-.24*night);
     scene.fog.density=(wet?.022:.0085)+(h>=5&&h<8?.004:0);
-    sun.intensity=sunI*1.23;
-    moonFill.intensity=.06+.12*night;
+    haze.uniforms.edge.value.copy(scene.fog.color);
+    haze.uniforms.zenith.value.setHex(sunset?0x886eaa:0x4396df).lerp(fillTint.setHex(0x08132f),night);
+    vapor.emissive.setHex(sunset?0xffad84:0x98b6d2).lerp(fillTint.setHex(0x182442),night);
+    sun.intensity=sunI*1.48;
+    moonFill.intensity=.045+.09*night;
     roomSpot.intensity=lampI*.84;
     const day = h >= 7 && h < 18;
     if(hands.length){hands[0].rotation.z=-hourOf(t)*Math.PI/6;hands[1].rotation.z=-hourOf(t)*Math.PI*2;}
@@ -3203,7 +3256,7 @@
     if (!state) return;
     const [px,pz]=herPos(now());
     const current=state.her.end && plan.rooms.find(({rect:[x,z,w,d]})=>px>=x&&px<x+w&&pz>=z&&pz<z+d);
-    $('where').textContent = pz<0?'花园':current?.name || state.her.room_name || '——';
+    $('where').textContent = inGarden(px,pz,plan.expansion)?'花园':current?.name || state.her.room_name || '——';
     $('activity').textContent = trip?.arrived?({swing:'在荡秋千',water:'在照料花圃',tree:'在树下看花'})[trip.id]:state.her.activity || '——';
     const switcher=document.querySelector('[data-act=lamp]');
     switcher.classList.toggle('on',!!state.env.lamp);
@@ -3442,7 +3495,7 @@
       if(label){inspectRoom(label.object.userData.room);parent.tideTone?.('tap');return;}
     }
     const yardHit=_ray.intersectObjects(yardTargets,false)[0];
-    if(yardHit&&(!fp.on||(fp.pos.z<0&&yardHit.distance<3.4))){
+    if(yardHit&&(!fp.on||(inGarden(fp.pos.x,fp.pos.z,plan.expansion)&&yardHit.distance<3.4))){
       const cover=_ray.intersectObjects(occluders.concat(interactive),false)[0];
       if(!cover||cover.distance>=yardHit.distance-.04){
         useYard(yardHit.object.userData.yard);return;
@@ -3456,7 +3509,7 @@
     if(spot&&_hit.z<0){useGarden(spot);return;}
     const request=++moveRequest;
     markedAt=performance.now();
-    destination.position.set(_hit.x,_hit.z<0?.035:.046,_hit.z);
+    destination.position.set(_hit.x,bridgeHeight(_hit.x,_hit.z)+.046,_hit.z);
     destination.visible=true;
     const d = await postHouse('/api/house/move', { x: _hit.x, z: _hit.z, note: '你点到哪，我走到哪' });
     if(request!==moveRequest)return;
@@ -3683,6 +3736,11 @@
     animateObjects(ts/1000,dt);plumbing.tick(ts/1000);
     if(garden)updateGarden(ts,HOUR_LOCK??hNow);
     placeLive2D();
+    roof.visible=fp.on||visiting;
+    enclosure.visible=roof.visible;
+    dome.position.copy(camera.position);
+    clouds.position.copy(camera.position);clouds.position.y=0;
+    if(!reducedMotion.matches)clouds.rotation.y+=dt*.002;
     const post=!!composer&&(QUALITY.ssao||QUALITY.bloom);
     renderer.outputEncoding=post?THREE.LinearEncoding:THREE.sRGBEncoding;
     if(roomBenchmark){
@@ -3717,7 +3775,7 @@
     walker=roomWalker(plan);
     buildFloors();
     const staticStart=scene.children.length;
-    buildWalls();buildCeilings();
+    buildWalls();buildCeilings();buildRoof();
     for(const mesh of occluderMeshes)if(mesh.isMesh)occluders.push(mesh);
     buildWindows();
     buildDoors();
@@ -3817,7 +3875,7 @@
     buildFineDetails();
     for(const kind of ['bath-details','room-details','kitchen-details']){
       await nextFrame();
-      const decor=new THREE.Group();finishFurniture(decor,kind,0,0);scene.add(decor);
+      const decor=new THREE.Group();finishFurniture(decor,kind,0,0,{plan,spans:solidSpans});scene.add(decor);
     }
     scene.traverse(({material:m,geometry:g})=>{
       if(!m?.isMeshStandardMaterial||!g.attributes.uv||m.normalMap)return;

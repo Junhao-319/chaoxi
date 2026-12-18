@@ -307,17 +307,19 @@
   };
   window.tideStep=(room,speed)=>{
     if(muted()||!Number.isFinite(speed)||speed<=0||performance.now()<nextStep||!mix.level("steps")||!ctx||ctx.state!=='running'||document.hidden)return;
-    const tiled=['bath','kitchen','laundry','bathroom'].includes(room);
-    const file=tiled?'ui-drop.wav':'ui-wood.wav';
+    const tiled=['toilet','bath','kitchen','laundry','bathroom'].includes(room);
+    const file='ui-wood.wav';
     const buffer=buffers.get((manifest?.assetBase||'audio/')+file+AUDIO_VER);
     if(!buffer?.duration)return;
     const step=ctx.createBufferSource(),gain=ctx.createGain();
     step.buffer=buffer;
-    step.playbackRate.value=(tiled?.66:.45)+Math.random()*.045;
-    gain.gain.value=stepLevel*Math.min(1.5,speed)*.54;
+    step.playbackRate.value=(tiled?1.12:.96)+Math.random()*.045;
+    gain.gain.value=stepLevel*Math.min(1.5,speed)*(tiled?.25:.32);
     nextStep=performance.now()+110;
     step.connect(gain).connect(limiter);
     step.start();
+    gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.145);
+    step.stop(ctx.currentTime+.15);
   };
   function bindGestures(doc,frame){
     const opts={capture:true,passive:true};

@@ -30,7 +30,7 @@
   function move(x,z){
     const h=snapshot().her;
     if(h.asleep||!h.inHouse)return {ok:false,msg:h.asleep?'她睡着了，先让她休息吧':'她现在不在家'};
-    const target=(z<0&&inGarden(x,z,expansion)?{id:"garden",name:"花园"}:null)||plan.rooms.find(r=>{const [a,b,w,d]=r.rect;return x>a&&z>b&&x<a+w&&z<b+d;});
+    const target=(inGarden(x,z,expansion)?{id:"garden",name:"花园"}:null)||plan.rooms.find(r=>{const [a,b,w,d]=r.rect;return x>a&&z>b&&x<a+w&&z<b+d;});
     if(!target)return {ok:false,msg:'点一下房间里的地面吧'};
     const now=Date.now()/1000;
     const from=roomPosition(h.route,h.route_at,h.speed,now);

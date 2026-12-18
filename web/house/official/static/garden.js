@@ -265,7 +265,7 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
     tree(a,8+b,.8+rand(),i%4===1);
   }
   for(const [x,z,s,p] of [
-    [-3,2,1.28,0],[-3.4,9,.96,1],[17.8,1,1.1,1],[1,13,.98,0],[16,13,.92,0],[-4.9,-3,1.34,0],[13.6,13,.94,1],[-2.5,5.9,1.06,0],
+    [-3,2,1.28,0],[-3.4,9,.96,1],[17.8,1,1.1,1],[1,13,.98,0],[16,13,.92,0],[-4.9,-3,1.34,0],[13.6,13,.94,1],[-5.8,5.9,1.06,0],
     [-6.8,-5.5,1.22,1],[21.2,-5.2,1.18,0],[-6.4,4.2,1.15,0],[21.5,5.8,1.12,1],[6.5,15.2,1.18,0],[10.8,15.4,1.05,1],[-1.8,-8.8,1.12,1],[11.6,-8.6,1.24,0],[16.4,-8.2,1.08,1],[21.0,11.6,1.22,0],[-6.2,12.2,1.16,1]
   ])tree(x,z,s,p);
   function bush(x,z){
@@ -530,7 +530,7 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
     bulbs.push(part(scene,0xffde94,x,1.65,-3.4,.31,.38,.31));
     for(const side of [-1,1])for(const edge of [-1,1])
       box(0x3b3931,x+side*.158,1.66,-3.4+edge*.158,.026,.4,.026);
-    const light=new T.PointLight(0xffc577,1.8,4.2,1.6);
+    const light=new T.PointLight(0xffc577,1.8,4.2,1.92);
     light.position.set(8+(x-8)*1.15,1.41,-3.4);scene.add(light);lights.push(light);
   }
   for(let i=0;i<12;i++){
@@ -572,7 +572,7 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
   const blooms=batches.flowers.map(([m])=>m);
   // Understorey beyond the walking area. Share the existing wind and LOD batches.
   for(const [x,z,s,pinkTips] of [[-5,6,.93,0],[-2,-7,1.04,1],[3.25,-9,.71,0],
-      [10.6,-7.8,1.17,0],[15.5,-7,.84,1],[18.1,5,1.19,0],[17.8,9,.88,1],[6.4,13,.97,0],[10,13.7,1.21,1]]){
+      [10.6,-7.8,1.17,0],[15.5,-7,.84,1],[21.2,3,1.19,0],[17.8,9,.88,1],[6.4,13,.97,0],[10,13.7,1.21,1]]){
     const fork=new T.Vector3(x+.13*s,1.1*s,z-.15*s);
     branch(new T.Vector3(x,-.14,z),fork,.12*s);
     for(let i=0;i<11;i++){
@@ -644,7 +644,7 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
     const a=i*Math.PI/3;
     put('post',i%2?0x4d291d:0x362322,fx0+.07*Math.cos(a),.123+.014*i,fz0+.07*Math.sin(a),.045,.46,.045,0,-a,1.43);
   }
-  const firelight=new T.PointLight(0xff983d,2,5.8,1.65);
+  const firelight=new T.PointLight(0xff983d,2,5.8,1.9);
   scene.add(firelight);
   let fed=-100;
   // Bend tapered rings independently, keeping the roots anchored to the logs.

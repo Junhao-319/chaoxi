@@ -17,6 +17,17 @@ for(const file of ['route.js','chaoxi-bridge.js'])vm.runInNewContext(fs.readFile
  }
  for(const x of [4.52,6.68])assert(!walking.at(x*scale,-6.4*scale));
  console.log('West, east, north and gate clearance passed',.2*scale);
+ const bridge={x:15.32*scale,z:4.6*scale};
+ for(const sign of [1,-1]){
+   assert.equal(walking.step(bridge,sign*4.06*scale,0)?.id,'garden');
+   assert(Math.abs(bridge.x-(sign>0?19.38:15.32)*scale)<1e-5);
+ }
+ assert(!walking.at(17.4*scale,5.6*scale),'deep pond');
+ assert(!walking.at(17.4*scale,4.99*scale),'bridge rail');
+ for(const [x,z] of [[-2,3],[7,12],[18.7,9],[17.4,4.6]]){
+   assert.equal(walking.at(x*scale,z*scale)?.id,'garden');
+   assert(context.roomRoute(plan,[5.6*scale,-3*scale],[x*scale,z*scale])?.length,'unreachable lawn '+[x,z]);
+ }
  for(const item of plan.furniture.filter(f=>f.t!=='rug'&&Array.isArray(f.r))){
    const [x,z,w,d]=item.r;
    const point=walking.viewpoint(x+w/2,z+d/2);

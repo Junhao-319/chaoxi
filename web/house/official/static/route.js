@@ -16,15 +16,27 @@ window.gardenBed={key:'raised_bed',x:12.8,z:-3.35,w:1.80,d:1.02};
 window.gardenTrees=[[2.4,-3.5,.92,true],[18,-4,1.29,false]];
 window.gardenPosts=[[1.2,-2.45],[4.2,-1.35],[7.3,-1.45],[10.4,-2.35],[13.2,-1.55]];
 // Stucco inner faces. The path ends on the first slab beyond the gate.
-window.gardenBounds=[-4.66,-6.26,24.32,6.26];
+window.gardenBounds=[-4.66,-6.26,24.32,19.72];
 window.gardenGate=[4.61,6.59,-6.9];
 function inGarden(x,z,scale,margin=0){
   const [a,b,w]=window.gardenBounds,[left,right,end]=window.gardenGate;
-  return z<=0&&x>=a*scale+margin&&x<=(a+w)*scale-margin&&
+  const u=x/scale,v=z/scale,m=margin/scale;
+  if(u>-m&&u<15+m&&v> -m&&v<10+m){
+    if(v>=0||!margin)return false;
+    // Only the entry may approach the north wall within the body radius.
+    if(u<0||u>15)return false;
+  }
+  const dz=Math.abs(v-4.6),dx=Math.abs(u-17.4);
+  if(dx<1.8&&dz<.54){
+    if(dz>.465-m)return false;
+  }else if((dx/1.55)**2+(dz/2.45)**2<1)return false;
+  return v<=13.46-m&&x>=a*scale+margin&&x<=(a+w)*scale-margin&&
     (z>=b*scale+margin||(x>=left*scale+margin&&x<=right*scale-margin&&z>=end*scale+margin));
 }
 window.gardenSolids=[
   ...window.courtyardProps,window.gardenBed,
+  ...[[-3,2],[-3.4,9],[17.8,1],[1,13],[16,13],[13.6,13],[17.8,9],[6.4,13]].map(([x,z])=>({x,z,w:.32,d:.32})),
+  ...[-1,1].flatMap(i=>[-1,1].map(j=>({x:-2.55+i*1.08,z:6.3+j*1.08,w:.28,d:.28}))),
   ...window.gardenTrees.map(([x,z,s])=>({x:x+.06*s,z,w:.49*s,d:.42*s})),
   ...window.gardenPosts.map(([x,z])=>({x,z,w:.24,d:.24})),
   {x:-2.8,z:-4.1,w:1.44,d:1.44},
@@ -40,9 +52,9 @@ window.gardenSolids=[
 const roomGrids=new WeakMap();
 function roomRoute(plan,from,to){
   const scale=plan.expansion||1,step=.1*scale;
-  const [a,,w]=window.gardenBounds;
+  const [a,b,w,depth]=window.gardenBounds;
   const west=Math.floor(a),north=Math.floor(window.gardenGate[2]);
-  const width=Math.ceil((a+w-west)*10),height=(10-north)*10;
+  const width=Math.ceil((a+w-west)*10),height=Math.ceil((b+depth-north)*10);
   const size=width*height;
   const point=i=>[(i%width+.5)*step+west*scale,(Math.floor(i/width)+.5)*step+north*scale];
   let grid=roomGrids.get(plan);
@@ -172,6 +184,7 @@ function roomWalker(plan){
     const room=zones.find(r=>inside(r,x,z));
     if(!room)return null;
     const [a,b,w,d]=room.rect;
+    if(room.id==='garden'&&z<0&&z> -margin&&x>=0&&x<=15*scale&&!door('h',0,x))return null;
     if((x<a+margin&&!door('v',a,z))||(x>a+w-margin&&!door('v',a+w,z))||
        (room.id!=='garden'&&z<b+margin&&!door('h',b,x))||(z>b+d-margin&&!door('h',b+d,x)))return null;
     if(solids.some(({r:[u,v,width,depth]})=>{

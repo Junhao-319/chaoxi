@@ -12,7 +12,27 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
   const cube=geo('box',()=>new T.BoxGeometry()),orb=geo('ball',()=>new T.SphereGeometry(1,16,11));
   const round=geo('cyl',()=>new T.CylinderGeometry(1,1,1,20));
   const temp=new T.Object3D(),v=new T.Vector3(),matrix=new T.Matrix3(),paint=new T.Color();
-  function details(g,kind,w,d){
+  function details(g,kind,w,d,layout){
+    // Translate both packed vertices and standalone rounded meshes together.
+    function mount(room,axis,width,x,z,ratio,draw){
+      const [a,b,w,h]=layout.plan.rooms.find(r=>r.id===room).rect;
+      const horizontal=axis==='h',wall=horizontal?b:a,start=horizontal?a:b,end=start+(horizontal?w:h);
+      const preferred=start+(end-start)*ratio;
+      let center;
+      for(const span of layout.spans){
+        if(span.axis!==axis||Math.abs(span.at-wall)>.025)continue;
+        const lo=Math.max(start,span.a)+width/2+.14,hi=Math.min(end,span.b)-width/2-.14;
+        if(lo>hi)continue;
+        const candidate=Math.max(lo,Math.min(hi,preferred));
+        if(center==null||Math.abs(candidate-preferred)<Math.abs(center-preferred))center=candidate;
+      }
+      if(center==null)return;
+      const dx=(horizontal?center:wall+.05)-x,dz=(horizontal?wall+.05:center)-z;
+      const first=points.length,child=g.children.length;
+      draw();
+      for(let i=first;i<points.length;i+=3){points[i]+=dx;points[i+2]+=dz;}
+      for(const mesh of g.children.slice(child)){mesh.position.x+=dx;mesh.position.z+=dz;}
+    }
     const points=[],uv=[],normals=[],shades=[],indices=[];
     function pack(shape,c,x,y,z,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0){
       const start=points.length/3;
@@ -66,6 +86,7 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
       cushion.castShadow=cushion.receiveShadow=true;g.add(cushion);return cushion;
     }
     if(kind==='bath-details'){
+      mount('toilet','v',1.24,.053,2.348,.46,()=>{
       // Towel rail, folded linen and toiletries use only the wall zone.
       const shelf=gY=>g.add(rbox(.296,.044,1.19,.02,mat(oak),.201,gY,2.348));
       for(const end of [1.883,2.815]){
@@ -94,11 +115,13 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
         g.add(rbox(.065,.585,.289,.032,cloth,.257,.782,z));
         for(let i=0;i<2;i++)block(ivory,.292,.544+.021*i,z,.005,.009,.279);
       }
+      });
       // A small oval woven bath mat, flush with the tile.
       for(const [r,y,c] of [[1,.016,teal],[.941,.023,ivory],[.884,.027,0x6aa4a8]]){
         pack(round,c,1.354,y,3.206,.689*r,.013,.288*r);
       }
       for(let i=0;i<15;i++)block(0x94c4b5,.832+i*.074,.035,3.206,.012,.004,.377*Math.sin((i+1)*Math.PI/16));
+      mount('toilet','h',1.4,1.34,.06,.31,()=>{
       // Paper roll and a recessed timber ledge over the cistern.
       block(oak,1.17,1.424,.183,.952,.057,.245);
       for(const x of [.82,1.497])block(brass,x,1.325,.119,.042,.188,.127);
@@ -107,6 +130,7 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
       block(brass,1.811,.714,.161,.038,.038,.22);
       pack(round,ivory,1.727,.719,.263,.088,.168,.088,0,0,Math.PI/2);
       block(ivory,1.727,.639,.349,.166,.168,.008);
+      });
     }
     if(kind==='kitchen-details'){
       // A woven runner in front of the worktop, with both doorways clear.
@@ -116,6 +140,7 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
         for(const step of [.68,.728,.81])block(ivory,13.988,.027,9.45+step*sign,.709,.004,.015);
         for(let i=-8;i<=8;i++)block(0xdbc6a5,13.988+i*.041,.018,9.45+sign*.963,.017,.009,.066);
       }
+      mount('kitchen','h',1.08,16.04,5.657,.83,()=>{
       // Breakfast shelf beside the laundry doorway.
       block(oak,16.04,1.733,5.808,1.076,.051,.282);
       for(const x of [15.636,16.442])block(brass,x,1.601,5.709,.035,.238,.108);
@@ -135,8 +160,10 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
         if(i===1)block(oak,x,1.101,5.821,.087,.119,.026);
         else bead(i?0x637587:oak,x,1.091,5.818,.056,.083,.023);
       }
+      });
     }
     if(kind==='room-details'){
+      mount('living','h',1.16,7.78,.049,.41,()=>{
       // Hall hooks, mail ledge and two keys. Anchor everything above walking clearance.
       block(oak,7.78,1.222,.148,1.151,.052,.198);
       for(let j=0;j<3;j++){
@@ -147,6 +174,8 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
       ring(brass,7.397,1.011,.204,.047,.006,0);
       block(brass,7.408,.919,.206,.017,.11,.012,0,0,.17);
       herb(8.117,1.251,.161,.78);
+      });
+      mount('dad_room','h',1.72,8.621,5.643,.28,()=>{
       // The study's book rail is narrow enough to leave the chair clear.
       block(oak,8.621,1.572,5.786,1.709,.056,.286);
       for(let j=0;j<6;j++){
@@ -156,6 +185,8 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
       }
       for(const x of [7.993,9.243])block(walnut,x,1.443,5.72,.045,.221,.114);
       herb(9.158,1.603,5.775,1);
+      });
+      mount('her_room','h',1.4,.9625,5.6585,.43,()=>{
       // Small warm frames and abstract layered coastal print on bedroom wall.
       for(let i=0;i<2;i++){
         const x=.584+i*.757,y=1.679+i*.14;
@@ -166,6 +197,7 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
         for(let j=0;j<3;j++)bead([0x9fc7c7,0x508594,0x304868][j],x,y-.113-j*.058,5.748+j*.005,.223,.061,.008,0,0,.095*(1-j));
       }
 
+      });
     }
     if(kind==='wall'){
       for(const side of [-1,1]){
