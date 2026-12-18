@@ -330,38 +330,56 @@
     font-weight: 600 !important;
   }
   body.home-mode .tu-home .tu-worn {
-    display: inline-flex;
-    align-items: center;
+    display: block;
+    width: fit-content;
+    margin-top: var(--sp-2);
+    margin-bottom: var(--sp-3);
     padding: var(--sp-1) var(--sp-3);
     border-radius: var(--r-s);
-    background: var(--panel);
+    background: rgba(13, 28, 52, 0.56);
     color: var(--ink) !important;
     border: 1px solid var(--line);
-    box-shadow: var(--shadow-1);
     font-size: var(--fs-1);
   }
   body.home-mode .tu-home .begin-chat,
   body.home-mode .tu-home .tu-links button:first-child {
-    min-height: 52px !important;
-    border-radius: var(--r-l) !important;
-    background: var(--accent) !important;
-    color: var(--ink) !important;
-    border: 1px solid var(--accent-soft) !important;
+    display: inline-flex !important;
+    min-height: 48px !important;
+    padding: 0 28px !important;
+    margin-top: var(--sp-2) !important;
+    border-radius: 999px !important;
+    background: linear-gradient(135deg, rgba(232, 161, 92, 0.22), rgba(16, 35, 63, 0.86)) !important;
+    color: var(--panel-warm) !important;
+    border: 1.5px solid rgba(232, 195, 122, 0.68) !important;
     font-size: var(--fs-3) !important;
     font-weight: 600 !important;
-    box-shadow: var(--shadow-1) !important;
-    animation: warmBreath 2.4s ease-in-out infinite;
-    transition: transform var(--t-fast) var(--ease-spring), box-shadow var(--t-fast) var(--ease-out), background-color var(--t-fast) !important;
+    letter-spacing: 0.06em;
+    box-shadow: 0 6px 20px rgba(4, 12, 28, 0.35), 0 0 18px rgba(232, 161, 92, 0.14) !important;
+    animation: none !important;
+    transition: transform var(--t-fast) var(--ease-spring), border-color var(--t-fast), background-color var(--t-fast) !important;
+  }
+  body.home-mode .tu-home .begin-chat svg,
+  body.home-mode .tu-home .tu-links button:first-child svg {
+    color: var(--accent-2) !important;
   }
   body.home-mode .tu-home .begin-chat:hover,
   body.home-mode .tu-home .tu-links button:first-child:hover {
     transform: translateY(-1px) !important;
-    box-shadow: var(--shadow-2) !important;
+    background: linear-gradient(135deg, rgba(232, 161, 92, 0.34), rgba(16, 35, 63, 0.92)) !important;
+    border-color: var(--accent-2) !important;
   }
   body.home-mode .tu-home .begin-chat:active,
   body.home-mode .tu-home .tu-links button:first-child:active {
     transform: scale(0.97) !important;
-    box-shadow: var(--shadow-1) !important;
+  }
+  body.home-mode #stagePane .stage-controls button {
+    border-radius: 999px !important;
+    border: 1px solid var(--line) !important;
+    background: rgba(13, 28, 52, 0.62) !important;
+    color: var(--ink) !important;
+    min-height: 34px !important;
+    padding: 0 14px !important;
+    font-size: var(--fs-1) !important;
   }
   body.home-mode .tu-home .destinations button:not(.begin-chat),
   body.home-mode .tu-home .tu-links button:nth-child(n+2) {
