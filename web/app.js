@@ -2722,6 +2722,8 @@ function stageMount() {
   var f = document.getElementById('stageFrame');
   var poster = document.getElementById('stagePoster');
   var controls = el('div', 'stage-controls');
+  controls.setAttribute('role','group');
+  controls.setAttribute('aria-label','舞台操作');
   var dance = el('button', 'stage-dance', '跳舞');
   dance.id = 'stageDance';
   dance.disabled = true;
@@ -4681,7 +4683,8 @@ function renderChat() {
   head('小鱼丸', '她在等你说话', false);
   renderChatActions();
   view.innerHTML = '';
-  var wrap = el('div', 'chatwrap');
+  var wrap = el('section', 'chatwrap');
+  wrap.setAttribute('aria-label','与小鱼丸的对话');
   var box = el('div', 'chatbox');
   box.id = 'cbox';
   chatSelection = null;

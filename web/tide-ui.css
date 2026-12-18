@@ -787,7 +787,7 @@ body .tu-settings .tu-set-card .tu-set-row:last-child {border-bottom:0;padding-b
  @media(max-width:640px){.chat-mode #main .chatbar{margin:8px!important}}
 }
 @layer tideControls {
- .wardrobe-mode #app {background:url(bg-pearl-colonnade.jpg) left center/60% 100% no-repeat,var(--ui-panel)!important}
+ .wardrobe-mode #app {background:url(bg-pearl-colonnade.jpg) center/cover no-repeat,var(--ui-panel)!important}
  .wardrobe-mode #main {background:var(--ui-panel)!important;color:var(--ui-ink)!important;border-left:1px solid var(--ui-line)!important}
  .wardrobe-mode #view {width:100%!important;padding:24px!important;overflow:auto!important}
  .wardrobe-mode .closet {
@@ -815,9 +815,9 @@ body .tu-settings .tu-set-card .tu-set-row:last-child {border-bottom:0;padding-b
   .wardrobe-mode #side {padding:0 0 12px!important}
   .wardrobe-mode #stagePane .stage-controls{width:fit-content!important;margin:auto!important}
  }
- @media(max-width:900px){
+ @media(max-width:720px){
   .wardrobe-mode #app{display:grid!important;grid-template-areas:"top" "stage" "main"!important;grid-template-columns:100%!important;grid-template-rows:auto 37dvh minmax(0,1fr)!important;background:var(--ui-panel)!important}
-  .wardrobe-mode #side{display:flex!important;grid-area:stage!important;position:relative!important;inset:auto!important;transform:none!important;min-height:0!important;width:100%!important;height:100%!important;padding:0!important;background:url(bg-pearl-colonnade.jpg) center/cover!important}
+  .wardrobe-mode #side{display:flex!important;grid-area:stage!important;position:relative!important;inset:auto!important;transform:none!important;min-height:0!important;width:100%!important;height:100%!important;padding:0!important;background:transparent!important}
   .wardrobe-mode #stagePane{display:block!important;position:relative!important;width:100%!important;height:100%!important;min-height:0!important;background:none!important}
   .wardrobe-mode #main{grid-area:main!important;min-height:0!important;height:auto!important}
   .wardrobe-mode #view{padding:16px!important}

@@ -325,7 +325,7 @@
         sound=card?.classList.contains('previewing')?'switch-off':'try-look';
       }
       else if(item.matches('[data-k=more],summary'))sound=(item.open||item.getAttribute('aria-expanded')==='true')?'switch-off':'drawer';
-      else if(item.matches('.nav-item,a[href],#back,.tu-links button,#expandedNav [data-k],.closet-sections button,.tu-tab'))sound='page';
+      else if(item.matches('.nav-item,a[href],#back,.destinations button,.begin-chat,#expandedNav [data-k],.closet-sections button,.tu-tab'))sound='page';
       else if(item.matches('#expandedNav button'))sound='drawer';
       else if(item.matches('[role=switch],[role=checkbox],input[type=checkbox]')){
         const on=item.matches('input')?item.checked:item.getAttribute('aria-checked')!=='true';

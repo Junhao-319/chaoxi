@@ -1,377 +1,132 @@
-/* Round 35b: Architectural Game-UI Aesthetic (Matte, Sharp Hairlines, Restrained Luxury) */
-
-/* 1. Topbar: Slim, matte, zero-clutter architectural header */
-body[data-scene] #app #topbar {
-  height: 54px !important;
-  min-height: 54px !important;
-  padding: 0 20px !important;
-  background: rgba(8, 12, 18, 0.88) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-  border-bottom: 1px solid rgba(237, 234, 226, 0.1) !important;
-  box-shadow: none !important;
-}
-
-#app #topbar .app-brand {
-  gap: 10px;
-  padding: 0 6px 0 0;
-  border-radius: 2px;
-}
-#app #topbar .app-brand .brand-icon {
-  width: 26px;
-  height: 26px;
-  border-radius: 3px;
-  box-shadow: none;
-}
-#app #topbar .app-brand strong {
-  font-family: var(--tu-serif);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: #edeae2;
-}
-
-#app #topbar #nav > .nav-item {
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 2px !important;
-  background: transparent !important;
-  color: #8f9cad;
-  font-size: 13.5px;
-  letter-spacing: 0.04em;
-  transition: color 0.16s ease;
-}
-#app #topbar #nav > .nav-item:hover {
-  background: rgba(237, 234, 226, 0.05) !important;
-  color: #edeae2 !important;
-}
-#app #topbar #nav > .nav-item.on {
-  background: transparent !important;
-  color: #edeae2 !important;
-}
-#app #topbar #nav.has-line::before {
-  height: 2px;
-  background: #d8c296 !important;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-#app #topbar #netstat {
-  padding: 2px 8px;
-  border-radius: 2px;
-  background: transparent;
-  border: 1px solid rgba(237, 234, 226, 0.14);
-  color: #9ba8b8;
-  font-size: 11.5px;
-  letter-spacing: 0.04em;
-}
-
-/* Expanded Nav & Dialogs */
-#app #topbar #expandedNav:not([hidden]) {
-  background: rgba(10, 14, 22, 0.96) !important;
-  backdrop-filter: blur(16px) !important;
-  border: 1px solid rgba(237, 234, 226, 0.14) !important;
-  border-radius: 4px !important;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65) !important;
-}
-#app #topbar #expandedNav .menu-area button {
-  border-radius: 2px !important;
-  color: #c7d0db;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-#app #topbar #expandedNav .menu-area button:hover {
-  background: rgba(216, 194, 150, 0.1) !important;
-  color: #edeae2 !important;
-}
-
-:root body dialog:is(.tu-dev, .tide-sheet)::backdrop {
-  background: rgba(4, 7, 12, 0.72);
-  backdrop-filter: blur(4px);
-}
-:root body dialog:is(.tu-dev, .tide-sheet) {
-  background: #0d121b;
-  border-radius: 4px;
-  border: 1px solid rgba(237, 234, 226, 0.16);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
-}
-
-/* 2. Stage Floating Ghost Bar (Minimal, unobtrusive) */
-body:is(.home-mode, .chat-mode, .wardrobe-mode) #app #stagePane .stage-controls {
-  background: rgba(8, 12, 18, 0.54) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
-  border: 1px solid rgba(237, 234, 226, 0.12) !important;
-  border-radius: 3px !important;
-  padding: 3px 6px !important;
-  gap: 2px !important;
-  box-shadow: none !important;
-  width: fit-content;
-  margin-inline: auto;
-}
-body:is(.home-mode, .chat-mode, .wardrobe-mode) #app #stagePane .stage-controls button {
-  border-radius: 2px !important;
-  border: 1px solid transparent !important;
-  background: transparent !important;
-  color: rgba(237, 234, 226, 0.78) !important;
-  min-height: 30px !important;
-  padding: 2px 10px !important;
-  font-size: 12px !important;
-  letter-spacing: 0.04em;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
-}
-body:is(.home-mode, .chat-mode, .wardrobe-mode) #app #stagePane .stage-controls button:hover {
-  background: rgba(237, 234, 226, 0.08) !important;
-  border-color: rgba(216, 194, 150, 0.35) !important;
-  color: #edeae2 !important;
-}
-
-/* 3. Home Mode: Editorial Architectural Layout (Zero boxy cards) */
-html:not(.desktop-pet) body.home-mode #app {
-  background:
-    linear-gradient(90deg, rgba(7, 11, 17, 0.12) 15%, rgba(7, 11, 17, 0.52) 48%, rgba(7, 11, 17, 0.84) 85%),
-    linear-gradient(0deg, rgba(7, 11, 17, 0.88), transparent 45%),
-    var(--coast) 30% 50% / cover !important;
-}
-
-body.home-mode #app .tu-home .tu-almanac {
-  background: transparent !important;
-  backdrop-filter: none !important;
-  border: 0 !important;
-  border-bottom: 1px solid rgba(237, 234, 226, 0.16) !important;
-  border-radius: 0 !important;
-  padding: 0 0 12px !important;
-  box-shadow: none !important;
-  color: #b7c2cf !important;
-  font-size: 12.5px !important;
-  letter-spacing: 0.06em !important;
-}
-body.home-mode #app .tu-home .tu-almanac button {
-  padding: 3px 10px !important;
-  border-radius: 2px !important;
-  background: transparent !important;
-  border: 1px solid rgba(216, 194, 150, 0.32) !important;
-  color: #d8c296 !important;
-  font-size: 12px !important;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-body.home-mode #app .tu-home .tu-almanac button:hover {
-  background: rgba(216, 194, 150, 0.12) !important;
-  border-color: #d8c296 !important;
-  color: #edeae2 !important;
-}
-
-body.home-mode #app .harbor-period {
-  color: #d8c296 !important;
-  font-size: 12px !important;
-  letter-spacing: 0.28em !important;
-}
-body.home-mode #app .harbor-period:before {
-  width: 28px;
-  opacity: 0.7;
-}
-body.home-mode #app .tu-home .tu-greeting h2 {
-  color: #f2efe9 !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.06em !important;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
-}
-body.home-mode #app .tu-home .tu-greeting p {
-  color: #dce2ea !important;
-  font-weight: 400 !important;
-}
-body.home-mode #app .tu-home .tu-day {
-  color: #9ba8b8 !important;
-  font-size: 13.5px !important;
-  line-height: 1.85 !important;
-}
-body.home-mode #app .tu-home .tu-worn {
-  display: inline-flex;
-  align-items: center;
-  width: fit-content;
-  margin-top: 12px;
-  padding: 3px 10px;
-  border-radius: 2px;
-  background: rgba(216, 194, 150, 0.08);
-  border: 1px solid rgba(216, 194, 150, 0.24);
-  color: #d8c296 !important;
-  font-size: 12px;
-  letter-spacing: 0.05em;
-}
-
-body.home-mode #app .tu-home .tu-links {
-  gap: 10px !important;
-  max-width: 540px !important;
-}
-body.home-mode #app .tu-home .tu-links button.tu-control {
-  border-radius: 2px !important;
-  box-shadow: none !important;
-}
-body.home-mode #app .tu-home .tu-links button:first-child {
-  padding: 14px 20px !important;
-  background: #edeae2 !important;
-  color: #0b1018 !important;
-  border: 1px solid #edeae2 !important;
-  font-size: 15px !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.14em !important;
-}
-body.home-mode #app .tu-home .tu-links button:first-child:hover {
-  background: #d8c296 !important;
-  border-color: #d8c296 !important;
-}
-body.home-mode #app .tu-home .tu-links button:nth-child(n+2) {
-  background: rgba(10, 15, 22, 0.62) !important;
-  backdrop-filter: none !important;
-  border: 1px solid rgba(237, 234, 226, 0.14) !important;
-  color: #d5dce6 !important;
-  padding: 10px 8px 12px !important;
-  gap: 6px !important;
-  font-size: 13px !important;
-  letter-spacing: 0.06em;
-}
-body.home-mode #app .tu-home .tu-links .coastal-sketch {
-  height: 36px !important;
-  color: #d8c296 !important;
-  opacity: 0.72;
-  transition: opacity 0.16s ease, transform 0.16s ease;
-}
-body.home-mode #app .tu-home .tu-links button:nth-child(n+2):hover {
-  background: rgba(216, 194, 150, 0.08) !important;
-  border-color: rgba(216, 194, 150, 0.52) !important;
-  color: #f2efe9 !important;
-  transform: translateY(-1px);
-}
-body.home-mode #app .tu-home .tu-links button:nth-child(n+2):hover .coastal-sketch {
-  opacity: 1;
-}
-
-/* 4. Chat Mode: Atmospheric Dialogue Stream (No plastic white bubbles) */
-body.chat-mode #app #main .chatwrap {
-  background: rgba(8, 12, 19, 0.78) !important;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-body.chat-mode #app #main #mhead {
-  background: rgba(8, 12, 19, 0.88) !important;
-  backdrop-filter: none !important;
-  border-bottom: 1px solid rgba(237, 234, 226, 0.1) !important;
-}
-
-body.chat-mode #app #main #cbox .crow .msg:is(.me, .her) {
-  box-shadow: none !important;
-  padding: 12px 16px !important;
-  line-height: 1.72 !important;
-}
-body.chat-mode #app #main #cbox .crow .msg.her {
-  background: rgba(22, 29, 40, 0.92) !important;
-  color: #ece9e0 !important;
-  border: 1px solid rgba(237, 234, 226, 0.12) !important;
-  border-left: 2px solid #d8c296 !important;
-  border-radius: 2px 8px 8px 8px !important;
-}
-body.chat-mode #app #main #cbox .crow .msg.me {
-  background: rgba(20, 40, 54, 0.9) !important;
-  color: #eef5f7 !important;
-  border: 1px solid rgba(158, 212, 208, 0.2) !important;
-  border-radius: 8px 2px 8px 8px !important;
-}
-body.chat-mode #app #main #cbox .ccol .cspeak {
-  color: #9ba8b8 !important;
-}
-body.chat-mode #app #main #cbox .message-meta {
-  color: #8f9cad !important;
-}
-
-body.chat-mode #app #main .chatbar {
-  margin: 0 !important;
-  padding: 10px 16px !important;
-  border-radius: 0 !important;
-  background: rgba(8, 12, 18, 0.92) !important;
-  backdrop-filter: none !important;
-  border: 0 !important;
-  border-top: 1px solid rgba(237, 234, 226, 0.12) !important;
-  box-shadow: none !important;
-}
-body.chat-mode #app #main .chatbar #cin {
-  background: rgba(18, 25, 35, 0.95) !important;
-  border: 1px solid rgba(237, 234, 226, 0.12) !important;
-  border-radius: 3px !important;
-  padding: 8px 12px !important;
-  color: #edeae2 !important;
-}
-body.chat-mode #app #main .chatbar #cin:focus {
-  outline: none !important;
-  border-color: rgba(216, 194, 150, 0.55) !important;
-}
-body.chat-mode #app #main .chatbar #csend {
-  background: #edeae2 !important;
-  color: #0b1018 !important;
-  border-radius: 2px !important;
-  min-height: 38px !important;
-  padding-inline: 18px !important;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
-body.chat-mode #app #main .chatbar #csend:enabled:hover {
-  background: #d8c296 !important;
-}
-
-/* 5. Wardrobe & Drawers: Sharp Gallery Framing */
-#app #main .tu-drawer {
-  background: rgba(10, 14, 22, 0.95) !important;
-  backdrop-filter: blur(14px);
-  border: 0 !important;
-  border-left: 1px solid rgba(237, 234, 226, 0.14) !important;
-  border-radius: 0 !important;
-  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.55) !important;
-}
-
-body.wardrobe-mode #app {
-  background: radial-gradient(ellipse at 25% 50%, #141c29, #080c12 72%) !important;
-}
-body.wardrobe-mode #app #main {
-  background: rgba(9, 13, 20, 0.88) !important;
-  border-left: 1px solid rgba(237, 234, 226, 0.1) !important;
-}
-body.wardrobe-mode #view .closet .fitem {
-  border-radius: 3px !important;
-  background: rgba(15, 20, 30, 0.92) !important;
-  border: 1px solid rgba(237, 234, 226, 0.12) !important;
-  box-shadow: none !important;
-  transition: transform 0.18s ease, border-color 0.18s ease;
-}
-body.wardrobe-mode #view .closet .fitem:hover {
-  transform: translateY(-2px);
-  border-color: rgba(216, 194, 150, 0.48) !important;
-}
-body.wardrobe-mode #view .closet .fitem.on {
-  border-color: #d8c296 !important;
-  background: rgba(22, 28, 40, 0.96) !important;
-}
-body.wardrobe-mode #view .closet .tu-wcustom {
-  border-radius: 3px;
-  background: rgba(15, 20, 30, 0.9);
-  border: 1px solid rgba(237, 234, 226, 0.12);
-}
-body.wardrobe-mode #view .closet .wcurrent {
-  border-radius: 2px !important;
-  background: rgba(216, 194, 150, 0.1) !important;
-  border: 1px solid rgba(216, 194, 150, 0.3) !important;
-  color: #d8c296 !important;
-}
-
-/* Minimal Scrollbar */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(237, 234, 226, 0.16);
-  border-radius: 2px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(216, 194, 150, 0.36);
+/* Register before tideControls: important declarations in the first layer win. */
+@layer scene {
+  :is(.home-mode,.chat-mode,.wardrobe-mode) {
+    --mist: linear-gradient(90deg, transparent 25%, #081c3870 48%, #071c38dc 88%);
+    & #topbar {
+      background:linear-gradient(90deg,var(--ui-bar),color-mix(in srgb,var(--ui-bar) 80%,transparent))!important;
+      border:0!important;box-shadow:none!important;backdrop-filter:none!important;
+    }
+    & #nav .nav-item {background:none!important;border-radius:0!important;box-shadow:none!important}
+    & #nav .nav-item:is(.on,[aria-current=page]) {box-shadow:inset 0 -2px var(--ui-action)!important}
+    & button:focus-visible {outline:2px solid var(--ui-focus)!important;outline-offset:2px}
+  }
+  #topbar::before {height:2px!important}
+  .chat-mode #main {
+    & #mhead, & #ccard {
+      background-image:linear-gradient(90deg,transparent,#162e49 45%,transparent)!important;
+    }
+    & .chatbar {
+      background:var(--ui-panel) linear-gradient(90deg,#245a7b 2px,transparent 2px)!important;
+    }
+    & #cbox .msg.her {background:linear-gradient(115deg,var(--ui-panel),var(--ui-field))!important}
+    & #cbox .msg.me {background:linear-gradient(115deg,#235977,#173858)!important;color:white!important}
+  }
+  @media(min-width:721px) {
+    :is(.home-mode,.chat-mode,.wardrobe-mode) {
+      --dock:52%;
+      & #app {
+        display:grid!important;grid-template:"top" 64px "scene" minmax(0,1fr) / 100%!important;
+        gap:0!important;padding:0!important;isolation:isolate;
+      }
+      & #app::before {
+        content:""!important;position:absolute!important;inset:0!important;pointer-events:none!important;
+        background:var(--mist)!important;opacity:1!important;z-index:0!important;
+      }
+      & #side,& #main {
+        grid-area:scene!important;position:relative!important;inset:auto!important;transform:none!important;
+        width:100%!important;height:100%!important;min-height:0!important;max-width:none!important;
+        padding:0!important;background:none!important;border:0!important;box-shadow:none!important;
+      }
+      & #side {display:flex!important;z-index:1!important;pointer-events:none}
+      & #stagePane {
+        display:block!important;min-height:0!important;
+        margin:0!important;width:calc(100% - var(--dock))!important;flex:none!important;
+        height:100%!important;aspect-ratio:auto!important;pointer-events:auto;
+        border:0!important;box-shadow:none!important;border-radius:0!important;background:none!important;
+      }
+      & #stagePane::before,& #stagePane::after {content:none!important}
+      & #stageFrame {width:100%!important;height:calc(100% - 48px)!important;inset:0 auto auto 0!important}
+      & #main {width:var(--dock)!important;justify-self:end!important;z-index:2!important}
+      & .stage-controls {
+        position:absolute!important;inset:auto 0 0!important;display:flex!important;justify-content:center!important;
+        width:100%!important;transform:none!important;gap:4px!important;padding:4px!important;
+        border:0!important;background:radial-gradient(ellipse at center bottom,#05182cdb,transparent 72%)!important;
+        box-shadow:none!important;border-radius:0!important;backdrop-filter:none!important;
+      }
+      & .stage-controls button {
+        min-height:40px!important;border:0!important;background:none!important;color:white!important;
+        text-shadow:0 1px 4px #061528!important;padding:4px 12px!important;border-radius:6px!important;
+      }
+      & .stage-controls button:enabled:hover {background:#10294599!important}
+    }
+    .wardrobe-mode {
+      --dock:clamp(364px,37vw,544px);--mist:none;
+      & #main {
+        width:calc(var(--dock) - 24px)!important;height:calc(100% - 32px)!important;
+        margin:16px 24px 16px 0!important;background:var(--ui-panel)!important;
+        border-radius:12px!important;overflow:hidden!important;
+      }
+      & #view {padding:24px!important;scrollbar-width:thin}
+      & .tu-photo img {object-fit:contain!important;height:clamp(128px,22vh,240px)!important}
+    }
+    .chat-mode {
+      --dock:55%;
+      & #main {padding:16px 24px 0 0!important}
+      & :is(.chatwrap,#view) {
+        background:none!important;box-shadow:none!important;backdrop-filter:none!important;border:0!important;
+      }
+      & #mhead {background-color:transparent!important;border-bottom:1px solid #fff4!important}
+      & #cbox {mask-image:linear-gradient(transparent,#000 16px,#000 calc(100% - 8px),transparent)}
+    }
+  }
+  @media(max-width:720px) {
+    .wardrobe-mode #side {background:url(bg-pearl-colonnade.jpg) center/cover no-repeat!important}
+  }
+  .home-mode {
+    & #main #view {background:none!important;padding:0!important}
+    & .tu-home {
+      display:flex!important;flex-direction:column!important;align-items:flex-start!important;
+      justify-content:flex-start!important;height:100%!important;width:100%!important;
+      padding:clamp(24px,6vh,64px) 4vw!important;gap:24px!important;overflow:auto!important;
+      color:#fff6e8!important;
+    }
+    & .tu-home :is(.tu-almanac,.tu-greeting,.destinations) {
+      position:static!important;transform:none!important;margin:0!important;width:100%!important;
+      border:none!important;padding:0!important;background:none!important;color:inherit!important;
+    }
+    & .tu-home :is(.tu-almanac,.destinations) {display:flex!important;align-items:center!important;gap:16px!important;flex-wrap:wrap}
+    & .tu-almanac time {display:block!important;font:500 24px monospace!important}
+    & .tu-home .tu-greeting {margin-block:auto!important}
+    & .tu-home :is(.tu-almanac span,.tu-worn,.tu-day,.harbor-period,h2,p) {
+      color:inherit!important;background:none!important;border:none!important;opacity:1!important;
+      padding:0!important;text-shadow:0 1px 4px #10234166!important;
+    }
+    & .tu-home h2 {font:700 clamp(40px,5vw,76px)/1.3 "Noto Serif SC","Source Han Serif SC",serif!important;letter-spacing:-.02em!important;margin:8px 0 16px!important}
+    & .tu-home p {font:400 16px/1.8 sans-serif!important;margin:0!important}
+    & .tu-home :is(.tu-worn,.tu-day) {font-size:14px!important;margin:8px 0!important}
+    & .tu-home button {
+      display:inline-flex!important;align-items:center!important;gap:8px!important;min-height:44px!important;
+      border:0!important;border-radius:6px!important;background:none!important;color:inherit!important;
+      box-shadow:none!important;padding:4px!important;transition:background-color .2s,transform .2s!important;
+    }
+    & .tu-home button:hover {background:#ffffff20!important}
+    & .tu-home button:active {transform:translateY(1px)!important}
+    & .tu-home .begin-chat {
+      background:var(--ui-action)!important;color:#142339!important;padding:12px 24px!important;
+      margin-top:24px!important;font-size:16px!important;font-weight:600!important;
+    }
+    & .begin-chat:hover {filter:brightness(1.08)}
+    & .tu-home .destinations {border-top:1px solid #fff5!important;padding-top:12px!important;gap:clamp(8px,2vw,32px)!important}
+    @media(max-width:720px) {
+      & .tu-home {background:#081e39d9!important;padding:16px!important;gap:12px!important}
+      & .tu-home h2 {font-size:32px!important}
+    }
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    :is(.home-mode,.chat-mode,.wardrobe-mode) #view>:is(.tu-home,.chatwrap,.closet) {animation:sceneEnter .2s ease-out!important}
+    @keyframes sceneEnter {from {opacity:0;translate:0 4px}}
+  }
+  @media(prefers-reduced-motion:reduce) {
+    .home-mode .tu-home button {transition:none!important}
+  }
 }

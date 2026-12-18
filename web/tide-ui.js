@@ -38,7 +38,7 @@ const TideUI=(()=>{
     hero.innerHTML='<div class="tu-almanac"><time></time><span></span></div>'+
       '<div class="tu-greeting"><h2>小鱼丸</h2><p role="status">正在读取近况…</p><div class="tu-day"></div>'+
       '<div class="tu-worn" data-outfit-current="今日穿搭 · "></div></div>';
-    const links=el('div','tu-links');
+    const links=el('nav','destinations');
     links.append(button('和她聊天',()=>location.hash='#/chat','primary'),
       button('双人夜航',()=>location.hash='#/sea/passage','passage'),
       button('一起看海',()=>location.hash='#/sea'),button('去她的家',()=>location.hash='#/house','text'));
@@ -52,23 +52,13 @@ const TideUI=(()=>{
     Array.from(links.children).forEach((b,i)=>{
       b.insertAdjacentHTML('afterbegin','<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" aria-hidden="true"><path d="'+icons[i]+'"/></svg>');
     });
-    const views=[
-      'M12 61Q34 54 56 61T100 61T144 61 M24 67H55 M76 68H116 M55 50H111L101 59H64Z M82 12V46H58Z M87 23L105 46H87Z M82 12l13 3-13 4 M28 29l5 3 5-3 M118 17l5 3 5-3',
-      'M8 59Q44 51 64 56T112 57L149 55 M21 65H58 M75 68H128 M29 55L40 48L62 45L82 55 M44 46L48 21H58L61 45 M45 21H61 M48 20V13H58V20 M45 13L53 7L61 13 M48 35L59 29 M58 17L123 24 M58 15L123 10 M93 42l6 3 6-3',
-      'M9 61Q36 54 68 58T150 60 M46 55V34L68 15L91 34V59 M39 36L68 11L98 36 M72 15H100L121 35H92 M115 35V58 M95 27V9H102V18 M62 57V40H75V57 M100 42H108V51H100Z M24 56V25 M13 48L24 26L35 48Z M130 59V32 M122 51L130 34L140 51Z'
-    ];
-    views.forEach((d,i)=>{
-      const svg=links.children[i+1].querySelector('svg');
-      svg.setAttribute('class','coastal-sketch');
-      svg.setAttribute('viewBox','0 0 160 76');
-      svg.setAttribute('aria-hidden','true');
-      svg.firstElementChild.setAttribute('d',d);
-      svg.setAttribute('stroke-width','1.5');
-    });
-    const journal=el('div','home-journal');
-    journal.append(hero.firstElementChild,greeting,links);
-    hero.append(journal);view.replaceChildren(hero);
-    const almanac=journal.firstElementChild;
+    const almanac=hero.firstElementChild;
+    const talk=links.firstElementChild;
+    talk.classList.add('begin-chat');
+    links.setAttribute('aria-label','一起去');
+    greeting.append(talk);
+    hero.append(links);
+    view.replaceChildren(hero);
     function clock(){
       const date=new Date();
       const hour=date.getHours();
