@@ -3,11 +3,11 @@
   toggle.className = 'sound-toggle';
   toggle.type = 'button';
   document.querySelector('#topbar').append(toggle);
-  let enabled = true, ctx, bus, last = -Infinity, uiVol = 0.78, manifest = null;
+  let enabled = true, ctx, bus, lastPress = -Infinity, uiVol = 0.78, manifest = null;
   let bgmOn = false, bgmVol = 0.18, bgmEl = null;
   const muted=()=>navigator.webdriver||window.tideAudioMuted||window.__desktopSmoke;
   const cooldowns=new Map();
-  let limiter,requests=0;
+  let limiter, resuming;
   const buffers = new Map();
   const AUDIO_VER = '?v=8';
   try {
@@ -91,9 +91,11 @@
         const ceiling=ctx.createWaveShaper();
         ceiling.curve=Float32Array.from({length:1025},(_,i)=>.82*Math.tanh((i/512-1)/.82));
         bus.connect(limiter).connect(ceiling).connect(ctx.destination);
+        preloadAll();
       }
-      if (ctx.state === 'suspended') ctx.resume().catch(()=>{});
-      preloadAll();
+      if (ctx.state === 'suspended' && !resuming) {
+        resuming = ctx.resume().catch(()=>{}).finally(()=>{ resuming=null; });
+      }
     } catch {}
   }
   function sceneTapName(target) {
@@ -156,19 +158,49 @@
     }
     return false;
   }
-  function tone(name='tap', pitch=1) {
-    requests++;
+  // Strike frequency, resonant partial, decay in seconds.
+  const strikes = {
+    tap:[3350,1680,.028], primary:[3900,1175,.049], page:[2850,2093,.041],
+    drawer:[2700,1470,.037], 'switch-on':[4350,2349,.026],
+    'switch-off':[3100,1318,.022], 'try-look':[3750,2637,.055],
+    confirm:[4100,1760,.046], hover:[2950,2349,.016]
+  };
+  function strike(kind){
+    const [high,ring,length]=strikes[kind] || strikes.tap;
+    const level=kind==='hover' ? .023 : kind==='primary'||kind==='confirm' ? .23 : .16;
+    const t=ctx.currentTime;
+    for(const [hz,end,duration,amp] of [[high,high*.39,.011,level],[ring,ring*.98,length,level*.58]]){
+      const osc=ctx.createOscillator(), env=ctx.createGain();
+      osc.frequency.setValueAtTime(hz,t);
+      osc.frequency.exponentialRampToValueAtTime(end,t+duration);
+      env.gain.setValueAtTime(0,t);
+      env.gain.linearRampToValueAtTime(amp,t+.0006);
+      env.gain.exponentialRampToValueAtTime(.0001,t+duration);
+      osc.connect(env).connect(kind==='hover'?bus:voice);
+      osc.start(t); osc.stop(t+duration);
+    }
+  }
+  function tone(name='tap', pitch=1, kind='') {
     if (muted() || !enabled || document.hidden || uiVol <= 0.001) return;
     if (!ctx || ctx.state==='suspended') unlock();
-    if (!ctx || !bus) return;
-    if(ctx.state!=='running')return;
     const resolved = name === 'tap' ? sceneTapName(null) : name;
-    const now=performance.now(), tap=resolved.startsWith('tap');
-    const material=manifest?.events?.[resolved]?.file || resolved;
-    if(now-last<55 || (tap && now-last<75) || now<(cooldowns.get(material)??0))return;
-    last=now;
+    if (ctx?.state!=='running') {
+      resuming?.then(()=>{
+        if(ctx.state==='running') tone(resolved,pitch,kind);
+      });
+      return;
+    }
+    const now=performance.now();
+    if(kind==='hover'){strike(kind);return;}
+    if(kind) lastPress=now;
+    else {
+      // Ambient impacts share a cooldown. Direct presses always bypass it.
+      const material=resolved==='drop'||resolved==='glass' ? 'impact' : resolved;
+      if(now<(cooldowns.get(material)??0))return;
+      cooldowns.set(material,now+85);
+    }
     nextVoice();
-    cooldowns.set(material,now+(tap?80:resolved==='drop'?85:140));
+    if(kind)strike(kind);
     pitch=Number.isFinite(pitch)?Math.max(.65,Math.min(1.5,pitch)):1;
     if(resolved==='glass')pitch*=1.18;
     if(resolved==='drop')pitch*=.88;
@@ -192,7 +224,7 @@
     try { localStorage.setItem('tide:sound', enabled ? 'on' : 'off'); } catch {}
     update(); unlock();
     if (bus) bus.gain.setTargetAtTime(enabled ? uiVol : 0, ctx.currentTime, .008);
-    if (enabled) tone('reply',1.08);
+
   };
   toggle.onclick = () => window.tideSetSoundEnabled(!enabled);
   window.tideSetUiVolume = v => {
@@ -288,59 +320,71 @@
     step.start();
   };
   function bindGestures(doc,frame){
-    let start,dragged=false;
     const opts={capture:true,passive:true};
+    const house=()=>frame?.classList.contains('house-frame');
     doc.addEventListener('pointerdown',e=>{
-      if(!e.isPrimary)return;
-      start={pointerId:e.pointerId,clientX:e.clientX,clientY:e.clientY};dragged=false;unlock();
+      if(!e.isPrimary || e.button!==0)return;
+      unlock();
+      feedback(e,house());
     },opts);
-    const track=e=>{
-      if(start && start.pointerId===e.pointerId && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>8)dragged=true;
-    };
-    doc.addEventListener('pointermove',track,opts);
-    doc.addEventListener('pointerup',e=>{track(e);start=null;},opts);
-    doc.addEventListener('pointercancel',()=>{start=null;dragged=true;},opts);
-    doc.addEventListener('click',e=>{
-      if(e.detail && dragged)return;
-      feedback(e,frame?.classList.contains('house-frame'));
+    doc.addEventListener('keydown',e=>{
+      if(!e.repeat && ['Enter',' '].includes(e.key) &&
+         e.target.matches('button,summary,[role=button],[role=switch],[role=tab],input[type=checkbox],a[href]'))
+        feedback(e,house());
+    },opts);
+    doc.addEventListener('pointerover',e=>{
+      if(!e.isTrusted || e.pointerType!=='mouse'||e.buttons||ctx?.state!=='running')return;
+      const item=control(e);
+      if(!item?.matches('.nav-item,.set-preview,.tu-photo,.tu-primary,.begin-chat,.destinations button,#csend,.wearbtn,.tile') ||
+         item.contains(e.relatedTarget))return;
+      const now=performance.now();
+      if(now-lastHover<220 || now-lastPress<160)return;
+      lastHover=now;
+      tone('hover',1,'hover');
     },opts);
   }
+  let lastHover=-Infinity;
+  const controls='button,a[href],.set-preview,.tile,.entry,[role=button],[role=tab],[role=switch],[role=menuitem],[role=option],[role=checkbox],input[type=checkbox],input[type=radio],select,summary,[onclick],#cbox .cav,#cbox .sticker';
+  function control(event){
+    const target=event.target;
+    if(target.closest?.('canvas,[draggable=true],[data-drag],input[type=range],.dragging,:disabled,[aria-disabled=true],[aria-busy=true]'))return;
+    return target.closest?.(controls);
+  }
   bindGestures(document);
-  const controls='button,a[href],.set-preview,.tile,.entry,[role=button],[role=tab],[role=switch],[role=menuitem],[role=option],[role=checkbox],input,select,summary,[onclick],#cin,#cbox .cav,#cbox .sticker,#cbox .msg:not(.sys)';
   function feedback(event,house=false){
-    if(!event.isTrusted||event.button!==0)return;
-    const item=event.target.closest?.(controls);
-
-    if(!item||item.matches(':disabled,[aria-disabled=true],[aria-busy=true],.sound-toggle,input[type=range]'))return;
+    if(!event.isTrusted)return;
+    const item=control(event);
+    if(!item)return;
     if(item.closest('#cbox') && !item.ownerDocument.getSelection()?.isCollapsed)return;
-    unlock();
-    // Confirmation belongs to the successful save, including quick changes.
-    if(item.matches('.wearbtn,.tu-wspot-actions .tu-primary,.tu-drawer[aria-label="快捷换装"] .tu-choice'))return;
+    if(item.matches('.wearbtn,.tu-wspot-actions .tu-primary,.tu-drawer[aria-label="快捷换装"] .tu-choice')){
+      tone('tap-wardrobe',1,'confirm');
+      return;
+    }
     let sound=house?'tap-house':sceneTapName(item);
     if(!house){
       if(item.matches('#stageActions,#stageQuick,#stageDance'))sound='drawer';
       else if(item.matches('.tu-photo,.set-preview,.tu-set-prev')){
         const card=item.closest('.set-preview');
-        if(card?.classList.contains('on'))return;
+        if(card?.classList.contains('on'))return tone(sound,1,'tap');
         sound=card?.classList.contains('previewing')?'switch-off':'try-look';
       }
-      else if(item.matches('[data-k=more],summary'))sound=(item.open||item.getAttribute('aria-expanded')==='true')?'switch-off':'drawer';
+      else if(item.matches('[data-k=more],summary'))sound=(item.parentElement?.open||item.getAttribute('aria-expanded')==='true')?'switch-off':'drawer';
       else if(item.matches('.nav-item,a[href],#back,.destinations button,.begin-chat,#expandedNav [data-k],.closet-sections button,.tu-tab'))sound='page';
       else if(item.matches('#expandedNav button'))sound='drawer';
+      else if(item.matches('[aria-pressed]'))sound=item.getAttribute('aria-pressed')==='true'?'switch-off':'switch-on';
       else if(item.matches('[role=switch],[role=checkbox],input[type=checkbox]')){
-        const on=item.matches('input')?item.checked:item.getAttribute('aria-checked')!=='true';
+        const on=item.matches('input')?!item.checked:item.getAttribute('aria-checked')!=='true';
         sound=on?'switch-on':'switch-off';
       }
     }
-    if(['page','try-look','drawer','switch-off','switch-on'].includes(sound)){tone(sound);return;}
-    const before=requests;
-    setTimeout(()=>{if(requests===before)tone(sound);},0);
+    const primary=item.matches('.tu-primary,.begin-chat,#csend,.primary,.shore-play');
+    tone(sound,1,primary?'primary':sound);
   }
   document.addEventListener('contextmenu',event=>{
     if(event.isTrusted && event.target.closest?.('#cbox .msg,#cbox .sticker'))tone('tap-chat');
   },true);
   document.addEventListener('keydown',unlock,true);
-  // Only completed activations produce UI sounds, never a camera drag.
+
   document.addEventListener('load',event=>{
     const frame=event.target;
     if (!(frame instanceof HTMLIFrameElement) || !frame.matches('#stageFrame,.house-frame,.physio-page')) return;

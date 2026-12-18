@@ -942,7 +942,7 @@ body .tu-settings .tu-set-card .tu-set-row:last-child {border-bottom:0;padding-b
  #view .tiles{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))!important;gap:0 24px!important}
  #view :is(.tile,.mon-life .mon-card,.memcard){border:0!important;border-top:1px solid var(--ui-line)!important;border-radius:0!important;padding:16px 0!important;grid-column:auto!important}
  #view :is([data-scene=overview] .tile,[data-scene=overview] .hero .chip,.mon-life .mon-card,.mon-life .mon-hero,.mon-life .mon-reading,.mon-life .mon-status-line,.mb-cell,.mc-imp,.mtag){
-  background:transparent!important;box-shadow:none!important;transform:none!important
+  background:transparent!important;box-shadow:none!important
  }
  #view :is(.tile,.ovchat):hover{background:var(--ui-selected)!important}
  #view :is(.tile,.ovchat):focus-visible{outline:2px solid var(--ui-focus)!important}

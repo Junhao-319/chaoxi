@@ -37,7 +37,7 @@ body[data-scene] #app .tu-range::-webkit-slider-thumb{background:var(--ui-action
  pointer-events:auto;cursor:pointer;color:#f4f6f6!important;background:none!important;box-shadow:none!important;
  text-shadow:0 1px 4px #021020;border:none!important;border-radius:0!important;min-height:36px;min-width:0;
  padding:4px 4px!important;font:500 15px/1.5 var(--tu-body);animation:none!important;
- transition:color .18s,translate .18s;transform:none!important
+ transition:color .18s,translate .18s
 }
 #app #main .bay-routes button{display:inline-flex;align-items:center;gap:8px;font:600 17px/1.55 var(--tu-serif)!important}
 #app #main .bay-routes .bay-signal:before{content:"";width:17px;height:19px;background:currentColor;clip-path:polygon(48% 2%,86% 24%,70% 24%,70% 43%,81% 43%,81% 51%,68% 51%,81% 98%,20% 98%,31% 51%,18% 51%,18% 43%,29% 43%,29% 24%,12% 24%,48% 2%,48% 24%,40% 24%,40% 43%,61% 43%,61% 24%,48% 24%)}
