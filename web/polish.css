@@ -413,14 +413,14 @@
  .chat-mode #stagePane::before{bottom:11%!important}
 }
 
-/* Custom Tide Moonlit-Ocean & Champagne-Gold SVG Cursor + Home Stage Grounding */
+/* Unified Pixel-Art XiaoYuWan Cursor (only inside Tide) + Home Stage Grounding */
 :root{
- --tu-cur-default:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M3.5 2.5 L20.5 13.2 L12.4 14.9 L9.8 22.8 Z' fill='%23163356' stroke='%23f6ebdd' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M9.8 22.8 Q11.8 18.6 14.5 17.6 Q12.4 16.5 12.4 14.9' fill='none' stroke='%23e8c37a' stroke-width='1.1' stroke-linecap='round'/%3E%3Ccircle cx='9.3' cy='11.2' r='1.7' fill='%237dd3fc'/%3E%3C/svg%3E") 3 2,auto;
- --tu-cur-pointer:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M3.5 2.5 L20.5 13.2 L12.4 14.9 L9.8 22.8 Z' fill='%23234770' stroke='%23e8c37a' stroke-width='1.65' stroke-linejoin='round'/%3E%3Ccircle cx='9.3' cy='11.2' r='1.85' fill='%23fde68a'/%3E%3Cpath d='M21.5 3.5 L22.2 5.6 L24.3 6.3 L22.2 7 L21.5 9.1 L20.8 7 L18.7 6.3 L20.8 5.6 Z' fill='%23fde68a'/%3E%3C/svg%3E") 3 2,pointer;
+ --tu-cur-default:url(cur-default.png) 2 2,auto;
+ --tu-cur-pointer:url(cur-pointer.png) 2 2,pointer;
 }
-html:not(.desktop-pet) body:not([data-scene=house]){cursor:var(--tu-cur-default)}
-html:not(.desktop-pet) body:not([data-scene=house]) :is(button,button *,a[href],a[href] *,[role=button],[role=button] *,summary,.tu-control,.tile,.chip,select){cursor:var(--tu-cur-pointer)!important}
-html:not(.desktop-pet) body:not([data-scene=house]) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable]){cursor:text!important}
+html.tu-pixel-cursor:not(.desktop-pet) body:not([data-scene=house]){cursor:var(--tu-cur-default)}
+html.tu-pixel-cursor:not(.desktop-pet) body:not([data-scene=house]) :is(button,button *,a[href],a[href] *,[role=button],[role=button] *,summary,.tu-control,.tile,.chip,select){cursor:var(--tu-cur-pointer)!important}
+html.tu-pixel-cursor:not(.desktop-pet) body:not([data-scene=house]) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable]){cursor:text!important}
 body.home-mode #stagePane::before{
  content:"";display:block;position:absolute;inset:auto 28% 5%;height:30px;
  background:radial-gradient(ellipse at center,rgba(4,12,28,.55) 0%,rgba(24,58,96,.22) 55%,transparent 78%);

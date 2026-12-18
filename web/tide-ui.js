@@ -655,14 +655,14 @@ const TideUI=(()=>{
           b.setAttribute('aria-pressed',String(curTrail===k));trailRow.append(b);
         }
         box.append(trailRow,el('p','tu-note','在文本输入、第一人称镜头操作及低性能模式下自动减弱或关闭。'));
-        box.append(el('h3','','Q 版小鱼丸鼠标装饰'));
+        box.append(el('h3','','Q 版小鱼丸像素鼠标'));
         const curChibi=read('chibiCursor',true);
         const chibiRow=el('div','tu-set-seg');
         for(const [val,name] of [[true,'开启（默认）'],[false,'关闭']]){
           const b=button(name,()=>{save('chibiCursor',val);window.dispatchEvent(new CustomEvent('tide-chibi-cursor-change',{detail:val}));draw('motion');},'tab');
           b.setAttribute('aria-pressed',String(curChibi===val));chibiRow.append(b);
         }
-        box.append(chibiRow,el('p','tu-note','仅在潮汐窗口内显示 Q 版小鱼丸跟随挂件，点击时会轻弹互动；移出窗口或进入她的家/桌宠模式时自动隐去。'));
+        box.append(chibiRow,el('p','tu-note','仅在潮汐窗口内启用一体式像素风 Q 版小鱼丸鼠标指针，悬停按钮时变为金色星光指针。'));
         box.append(el('h3','','减弱动效'));
         const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
         box.append(el('p','tu-note','当前系统偏好：'+(reduced?'已开启减弱动效（自动跳过非必要过渡动画）':'标准动效')+'。'));
@@ -797,19 +797,7 @@ const TideUI=(()=>{
     if(!ctx)return;
     let dpr=1,w=0,h=0,raf=0,lastMove=0,trailMode=read('trail','soft'),chibiOn=read('chibiCursor',true);
     const particles=[],ripples=[],ribbon=[];
-    // Q-version XiaoYuWan cursor mascot (only inside Tide window)
-    const chibiEl=document.createElement('div');
-    chibiEl.id='tu-chibi-cursor';
-    chibiEl.setAttribute('aria-hidden','true');
-    chibiEl.style.cssText='position:fixed;left:0;top:0;width:40px;height:40px;pointer-events:none;z-index:9999;opacity:0;will-change:transform,opacity;transition:opacity .18s ease;filter:drop-shadow(0 2px 8px rgba(125,211,252,.28));transform-origin:50% 60%;';
-    const chibiImg=document.createElement('img');
-    chibiImg.src='chibi-cursor.png';
-    chibiImg.alt='';
-    chibiImg.draggable=false;
-    chibiImg.style.cssText='width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;user-select:none;';
-    chibiEl.appendChild(chibiImg);
-    document.body.appendChild(chibiEl);
-    const chibiState={active:false,tx:0,ty:0,x:0,y:0,vx:0,vy:0,squish:0,visible:false};
+    document.documentElement.classList.toggle('tu-pixel-cursor',!!chibiOn);
     const THEMES={
       wardrobe:{
         ribbon:'250,224,162',
@@ -858,7 +846,7 @@ const TideUI=(()=>{
     window.addEventListener('tide-trail-change',e=>{trailMode=e.detail||read('trail','soft');});
     window.addEventListener('tide-chibi-cursor-change',e=>{
       chibiOn=typeof e.detail==='boolean'?e.detail:read('chibiCursor',true);
-      if(!chibiOn){chibiState.active=false;chibiState.visible=false;chibiEl.style.opacity='0';}
+      document.documentElement.classList.toggle('tu-pixel-cursor',!!chibiOn);
     });
     function drawParticle(pt,alpha){
       ctx.save();ctx.translate(pt.x,pt.y);
@@ -894,15 +882,9 @@ const TideUI=(()=>{
       ctx.restore();
     }
     let prevT=0,slowStreak=0,degradedUntil=0;
-    function chibiAllowed(){
-      if(!chibiOn||reduced.matches||document.hidden)return false;
-      if(document.documentElement.classList.contains('desktop-pet'))return false;
-      if(document.body.dataset.scene==='house')return false;
-      return true;
-    }
     function loop(now){
       raf=0;
-      if(document.hidden){particles.length=0;ripples.length=0;ribbon.length=0;ctx.clearRect(0,0,w,h);chibiEl.style.opacity='0';chibiState.visible=false;return;}
+      if(document.hidden){particles.length=0;ripples.length=0;ribbon.length=0;ctx.clearRect(0,0,w,h);return;}
       const rawDt=prevT?now-prevT:16;
       if(rawDt>45&&rawDt<250){
         if(++slowStreak>=12){degradedUntil=now+4000;slowStreak=0;particles.length=0;}
@@ -986,31 +968,7 @@ const TideUI=(()=>{
         const alpha=Math.sin(Math.min(1,p*3)*Math.PI/2)*(1-p)*pt.alpha;
         drawParticle({...pt,r:pt.r*(1-p*.32)},alpha);
       }
-      // 4. Q-version XiaoYuWan spring cursor mascot
-      let chibiMoving=false;
-      if(chibiState.active && chibiAllowed()){
-        const goalX=Math.min(w-54,Math.max(4,chibiState.tx+18));
-        const goalY=Math.min(h-54,Math.max(4,chibiState.ty+20));
-        const k=210,damp=22;
-        const ax=(goalX-chibiState.x)*k - chibiState.vx*damp;
-        const ay=(goalY-chibiState.y)*k - chibiState.vy*damp;
-        chibiState.vx+=ax*dt;chibiState.vy+=ay*dt;
-        chibiState.x+=chibiState.vx*dt;chibiState.y+=chibiState.vy*dt;
-        chibiState.squish=Math.max(0,chibiState.squish-dt*4.5);
-        const bob=Math.sin(now*0.0042)*2.2;
-        const tilt=Math.max(-14,Math.min(14,chibiState.vx*0.022));
-        const sx=1+chibiState.squish*0.16,sy=1-chibiState.squish*0.13;
-        chibiEl.style.transform=`translate3d(${chibiState.x.toFixed(1)}px,${(chibiState.y+bob).toFixed(1)}px,0) rotate(${tilt.toFixed(1)}deg) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
-        const ae=document.activeElement;
-        const typing=ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.isContentEditable);
-        chibiEl.style.opacity=typing?'0.42':'0.96';
-        chibiState.visible=true;
-        chibiMoving=Math.abs(goalX-chibiState.x)>0.35||Math.abs(goalY-chibiState.y)>0.35||Math.abs(chibiState.vx)>1||Math.abs(chibiState.vy)>1||chibiState.squish>0.01;
-      }else if(chibiState.visible){
-        chibiState.visible=false;
-        chibiEl.style.opacity='0';
-      }
-      if(particles.length||ripples.length||ribbon.length||chibiMoving)raf=requestAnimationFrame(loop);
+      if(particles.length||ripples.length||ribbon.length)raf=requestAnimationFrame(loop);
       else prevT=0;
     }
     function wake(){if(!raf&&!document.hidden)raf=requestAnimationFrame(loop);}
@@ -1027,15 +985,6 @@ const TideUI=(()=>{
     }
     function handleMove(cx,cy,target){
       const now=performance.now();
-      if(chibiAllowed()){
-        if(!chibiState.active){
-          chibiState.x=Math.min(w-54,Math.max(4,cx+18));
-          chibiState.y=Math.min(h-54,Math.max(4,cy+20));
-          chibiState.vx=chibiState.vy=0;
-          chibiState.active=true;
-        }
-        chibiState.tx=cx;chibiState.ty=cy;
-      }
       if(!reduced.matches&&document.documentElement.dataset.quality!=='low'&&trailMode!=='off'&&now>=degradedUntil){
         const quiet=quietSurface(target)||!!target?.closest?.(control);
         const dim=(isTypingOrHouse()?.24:1)*(quiet?.55:1);
@@ -1060,8 +1009,8 @@ const TideUI=(()=>{
             });
           }
         }
+        wake();
       }
-      wake();
     }
     window.tideStagePointer=(cx,cy)=>{
       if(document.hidden||!Number.isFinite(cx+cy))return;
@@ -1071,13 +1020,7 @@ const TideUI=(()=>{
       if(e.pointerType!=='mouse'||document.hidden)return;
       handleMove(e.clientX,e.clientY,e.target);
     },{capture:true,passive:true});
-    const hideChibi=()=>{chibiState.active=false;chibiState.visible=false;chibiEl.style.opacity='0';};
-    document.addEventListener('mouseleave',hideChibi,{passive:true});
-    window.addEventListener('blur',hideChibi,{passive:true});
     document.addEventListener('pointerdown',e=>{
-      if(chibiState.active&&chibiAllowed()&&e.pointerType==='mouse'&&e.button===0){
-        chibiState.squish=1;wake();
-      }
       if(reduced.matches||!e.isTrusted||e.button!==0||document.hidden)return;
       if(quietSurface(e.target)||e.target.closest(control))return;
       const th=currentTheme();
