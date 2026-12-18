@@ -655,6 +655,14 @@ const TideUI=(()=>{
           b.setAttribute('aria-pressed',String(curTrail===k));trailRow.append(b);
         }
         box.append(trailRow,el('p','tu-note','在文本输入、第一人称镜头操作及低性能模式下自动减弱或关闭。'));
+        box.append(el('h3','','Q 版小鱼丸鼠标装饰'));
+        const curChibi=read('chibiCursor',true);
+        const chibiRow=el('div','tu-set-seg');
+        for(const [val,name] of [[true,'开启（默认）'],[false,'关闭']]){
+          const b=button(name,()=>{save('chibiCursor',val);window.dispatchEvent(new CustomEvent('tide-chibi-cursor-change',{detail:val}));draw('motion');},'tab');
+          b.setAttribute('aria-pressed',String(curChibi===val));chibiRow.append(b);
+        }
+        box.append(chibiRow,el('p','tu-note','仅在潮汐窗口内显示 Q 版小鱼丸跟随挂件，点击时会轻弹互动；移出窗口或进入她的家/桌宠模式时自动隐去。'));
         box.append(el('h3','','减弱动效'));
         const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
         box.append(el('p','tu-note','当前系统偏好：'+(reduced?'已开启减弱动效（自动跳过非必要过渡动画）':'标准动效')+'。'));
@@ -787,8 +795,21 @@ const TideUI=(()=>{
     document.body.appendChild(canvas);
     const ctx=canvas.getContext('2d');
     if(!ctx)return;
-    let dpr=1,w=0,h=0,raf=0,lastMove=0,trailMode=read('trail','soft');
+    let dpr=1,w=0,h=0,raf=0,lastMove=0,trailMode=read('trail','soft'),chibiOn=read('chibiCursor',true);
     const particles=[],ripples=[],ribbon=[];
+    // Q-version XiaoYuWan cursor mascot (only inside Tide window)
+    const chibiEl=document.createElement('div');
+    chibiEl.id='tu-chibi-cursor';
+    chibiEl.setAttribute('aria-hidden','true');
+    chibiEl.style.cssText='position:fixed;left:0;top:0;width:50px;height:50px;pointer-events:none;z-index:9999;opacity:0;will-change:transform,opacity;transition:opacity .18s ease;filter:drop-shadow(0 4px 10px rgba(6,16,36,.42));transform-origin:50% 65%;';
+    const chibiImg=document.createElement('img');
+    chibiImg.src='chibi-cursor.png';
+    chibiImg.alt='';
+    chibiImg.draggable=false;
+    chibiImg.style.cssText='width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;user-select:none;';
+    chibiEl.appendChild(chibiImg);
+    document.body.appendChild(chibiEl);
+    const chibiState={active:false,tx:0,ty:0,x:0,y:0,vx:0,vy:0,squish:0,visible:false};
     const THEMES={
       wardrobe:{
         ribbon:'250,224,162',
@@ -835,6 +856,10 @@ const TideUI=(()=>{
     window.addEventListener('resize',resize,{passive:true});
     window.addEventListener('qualitychange',()=>{particles.length=ribbon.length=0;});
     window.addEventListener('tide-trail-change',e=>{trailMode=e.detail||read('trail','soft');});
+    window.addEventListener('tide-chibi-cursor-change',e=>{
+      chibiOn=typeof e.detail==='boolean'?e.detail:read('chibiCursor',true);
+      if(!chibiOn){chibiState.active=false;chibiState.visible=false;chibiEl.style.opacity='0';}
+    });
     function drawParticle(pt,alpha){
       ctx.save();ctx.translate(pt.x,pt.y);
       if(pt.rot)ctx.rotate(pt.rot);
@@ -869,32 +894,49 @@ const TideUI=(()=>{
       ctx.restore();
     }
     let prevT=0,slowStreak=0,degradedUntil=0;
+    function chibiAllowed(){
+      if(!chibiOn||reduced.matches||document.hidden)return false;
+      if(document.documentElement.classList.contains('desktop-pet'))return false;
+      if(document.body.dataset.scene==='house')return false;
+      return true;
+    }
     function loop(now){
       raf=0;
-      if(document.hidden){particles.length=0;ripples.length=0;ribbon.length=0;ctx.clearRect(0,0,w,h);return;}
+      if(document.hidden){particles.length=0;ripples.length=0;ribbon.length=0;ctx.clearRect(0,0,w,h);chibiEl.style.opacity='0';chibiState.visible=false;return;}
       const rawDt=prevT?now-prevT:16;
-      if(rawDt>34&&rawDt<250){
-        if(++slowStreak>=6){degradedUntil=now+15000;slowStreak=0;particles.length=0;ribbon.length=0;}
+      if(rawDt>45&&rawDt<250){
+        if(++slowStreak>=12){degradedUntil=now+4000;slowStreak=0;particles.length=0;}
       }else slowStreak=0;
       const dt=prevT?Math.min(.045,rawDt/1000):.016;prevT=now;
       ctx.clearRect(0,0,w,h);
-      // 1. Silky tapered cursor ribbon
+      // 1. Silky continuous tapered cursor ribbon (smooth quadratic segments)
       for(let i=ribbon.length-1;i>=0;i--){
         ribbon[i].age+=dt;
         if(ribbon[i].age>=ribbon[i].life)ribbon.splice(i,1);
       }
       if(ribbon.length>=2){
+        ctx.save();
+        ctx.lineCap='round';ctx.lineJoin='round';
         for(let i=1;i<ribbon.length;i++){
           const a=ribbon[i-1],b=ribbon[i];
+          if(b.brk)continue;
+          const dx=b.x-a.x,dy=b.y-a.y;
+          if(dx*dx+dy*dy>22500)continue;
           const p=1-(b.age/b.life);
           if(p<=0)continue;
-          ctx.save();
           ctx.strokeStyle=`rgba(${b.rgb},${p*b.alpha})`;
-          ctx.lineWidth=Math.max(.5,p*b.w);
-          ctx.lineCap='round';
-          ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
-          ctx.restore();
+          ctx.lineWidth=Math.max(.6,p*b.w);
+          ctx.beginPath();
+          if(i>=2 && !a.brk && ((a.x-ribbon[i-2].x)**2+(a.y-ribbon[i-2].y)**2)<=22500){
+            const mx1=(ribbon[i-2].x+a.x)*.5,my1=(ribbon[i-2].y+a.y)*.5;
+            const mx2=(a.x+b.x)*.5,my2=(a.y+b.y)*.5;
+            ctx.moveTo(mx1,my1);ctx.quadraticCurveTo(a.x,a.y,mx2,my2);
+          }else{
+            ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+          }
+          ctx.stroke();
         }
+        ctx.restore();
       }
       // 2. Scene-differentiated click ripples
       for(let i=ripples.length-1;i>=0;i--){
@@ -944,7 +986,31 @@ const TideUI=(()=>{
         const alpha=Math.sin(Math.min(1,p*3)*Math.PI/2)*(1-p)*pt.alpha;
         drawParticle({...pt,r:pt.r*(1-p*.32)},alpha);
       }
-      if(particles.length||ripples.length||ribbon.length)raf=requestAnimationFrame(loop);
+      // 4. Q-version XiaoYuWan spring cursor mascot
+      let chibiMoving=false;
+      if(chibiState.active && chibiAllowed()){
+        const goalX=Math.min(w-54,Math.max(4,chibiState.tx+18));
+        const goalY=Math.min(h-54,Math.max(4,chibiState.ty+20));
+        const k=210,damp=22;
+        const ax=(goalX-chibiState.x)*k - chibiState.vx*damp;
+        const ay=(goalY-chibiState.y)*k - chibiState.vy*damp;
+        chibiState.vx+=ax*dt;chibiState.vy+=ay*dt;
+        chibiState.x+=chibiState.vx*dt;chibiState.y+=chibiState.vy*dt;
+        chibiState.squish=Math.max(0,chibiState.squish-dt*4.5);
+        const bob=Math.sin(now*0.0042)*2.2;
+        const tilt=Math.max(-14,Math.min(14,chibiState.vx*0.022));
+        const sx=1+chibiState.squish*0.16,sy=1-chibiState.squish*0.13;
+        chibiEl.style.transform=`translate3d(${chibiState.x.toFixed(1)}px,${(chibiState.y+bob).toFixed(1)}px,0) rotate(${tilt.toFixed(1)}deg) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
+        const ae=document.activeElement;
+        const typing=ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.isContentEditable);
+        chibiEl.style.opacity=typing?'0.42':'0.96';
+        chibiState.visible=true;
+        chibiMoving=Math.abs(goalX-chibiState.x)>0.35||Math.abs(goalY-chibiState.y)>0.35||Math.abs(chibiState.vx)>1||Math.abs(chibiState.vy)>1||chibiState.squish>0.01;
+      }else if(chibiState.visible){
+        chibiState.visible=false;
+        chibiEl.style.opacity='0';
+      }
+      if(particles.length||ripples.length||ribbon.length||chibiMoving)raf=requestAnimationFrame(loop);
       else prevT=0;
     }
     function wake(){if(!raf&&!document.hidden)raf=requestAnimationFrame(loop);}
@@ -952,40 +1018,66 @@ const TideUI=(()=>{
     // Reading, image inspection and star picking need an unobstructed pointer.
     function quietSurface(target){
       return document.body.dataset.theme==='stars' ||
-        !!target.closest('#cbox,.chatbar,.lb,.tu-seaside-journal,.tu-daybook,.tu-seaside-album');
+        !!target?.closest?.('#cbox,.chatbar,.lb,.tu-seaside-journal,.tu-daybook,.tu-seaside-album');
     }
     function isTypingOrHouse(){
       const ae=document.activeElement;
       if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.isContentEditable))return true;
       return document.body.dataset.scene==='house';
     }
-    document.addEventListener('pointermove',e=>{
-      if(reduced.matches||document.documentElement.dataset.quality==='low'||trailMode==='off'||e.pointerType!=='mouse'||document.hidden||performance.now()<degradedUntil)return;
+    function handleMove(cx,cy,target){
       const now=performance.now();
-      if(quietSurface(e.target)||e.target.closest(control))return;
-      const dim=isTypingOrHouse()?.24:1;
-      const th=currentTheme();
-      ribbon.push({x:e.clientX,y:e.clientY,age:0,life:.22,rgb:th.ribbon,alpha:(trailMode==='normal'?.38:.24)*dim,w:trailMode==='normal'?2.4:1.7});
-      if(ribbon.length>18)ribbon.shift();
-      const gap=trailMode==='normal'?18:32;
-      if(now-lastMove>=gap){
-        lastMove=now;
-        const maxP=document.documentElement.dataset.quality==='high'?60:30;
-        if(particles.length<maxP){
-          particles.push({
-            x:e.clientX+(Math.random()-.5)*5,y:e.clientY+(Math.random()-.5)*5,
-            vx:(Math.random()-.5)*16,vy:6+Math.random()*14,
-            r:trailMode==='normal'?1.5+Math.random()*1.2:1.2+Math.random()*.9,
-            age:0,life:.5+Math.random()*.32,
-            alpha:(trailMode==='normal'?.8:.56)*dim,
-            rgb:th.palette[Math.floor(Math.random()*th.palette.length)],
-            shape:th.shape,rot:Math.random()*Math.PI,spin:th.spin?(Math.random()-.5)*3.2:0
-          });
+      if(chibiAllowed()){
+        if(!chibiState.active){
+          chibiState.x=Math.min(w-54,Math.max(4,cx+18));
+          chibiState.y=Math.min(h-54,Math.max(4,cy+20));
+          chibiState.vx=chibiState.vy=0;
+          chibiState.active=true;
+        }
+        chibiState.tx=cx;chibiState.ty=cy;
+      }
+      if(!reduced.matches&&document.documentElement.dataset.quality!=='low'&&trailMode!=='off'&&now>=degradedUntil){
+        const quiet=quietSurface(target)||!!target?.closest?.(control);
+        const dim=(isTypingOrHouse()?.24:1)*(quiet?.55:1);
+        const th=currentTheme();
+        const last=ribbon[ribbon.length-1];
+        const brk=!last||(now-last.ts>140)||((cx-last.x)**2+(cy-last.y)**2>22500);
+        ribbon.push({x:cx,y:cy,age:0,life:.30,ts:now,brk,rgb:th.ribbon,alpha:(trailMode==='normal'?.42:.28)*dim,w:trailMode==='normal'?2.6:1.9});
+        if(ribbon.length>28)ribbon.shift();
+        const gap=trailMode==='normal'?18:30;
+        if(!quiet&&now-lastMove>=gap){
+          lastMove=now;
+          const maxP=document.documentElement.dataset.quality==='high'?60:30;
+          if(particles.length<maxP){
+            particles.push({
+              x:cx+(Math.random()-.5)*5,y:cy+(Math.random()-.5)*5,
+              vx:(Math.random()-.5)*16,vy:6+Math.random()*14,
+              r:trailMode==='normal'?1.5+Math.random()*1.2:1.2+Math.random()*.9,
+              age:0,life:.5+Math.random()*.32,
+              alpha:(trailMode==='normal'?.8:.56)*dim,
+              rgb:th.palette[Math.floor(Math.random()*th.palette.length)],
+              shape:th.shape,rot:Math.random()*Math.PI,spin:th.spin?(Math.random()-.5)*3.2:0
+            });
+          }
         }
       }
       wake();
-    },{passive:true});
+    }
+    window.tideStagePointer=(cx,cy)=>{
+      if(document.hidden||!Number.isFinite(cx+cy))return;
+      handleMove(cx,cy,document.body);
+    };
+    document.addEventListener('pointermove',e=>{
+      if(e.pointerType!=='mouse'||document.hidden)return;
+      handleMove(e.clientX,e.clientY,e.target);
+    },{capture:true,passive:true});
+    const hideChibi=()=>{chibiState.active=false;chibiState.visible=false;chibiEl.style.opacity='0';};
+    document.addEventListener('mouseleave',hideChibi,{passive:true});
+    window.addEventListener('blur',hideChibi,{passive:true});
     document.addEventListener('pointerdown',e=>{
+      if(chibiState.active&&chibiAllowed()&&e.pointerType==='mouse'&&e.button===0){
+        chibiState.squish=1;wake();
+      }
       if(reduced.matches||!e.isTrusted||e.button!==0||document.hidden)return;
       if(quietSurface(e.target)||e.target.closest(control))return;
       const th=currentTheme();

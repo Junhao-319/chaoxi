@@ -137,11 +137,14 @@ body.home-mode #app .tu-home .tu-links{gap:12px;max-width:580px}
 body.home-mode #app .tu-home .tu-links button.tu-control{
  border-radius:6px;transition:transform .17s ease,background-color .18s,box-shadow .18s;letter-spacing:.03em
 }
-body.home-mode #app .tu-home .tu-links button:first-child{
- background:var(--ui-action)!important;color:#352819!important;
- box-shadow:none!important;
- padding:12px 24px
+body.home-mode #app .tu-home .tu-links button:first-child,
+body.home-mode #app .tu-home .begin-chat{
+ background:linear-gradient(135deg,rgba(24,52,86,.86),rgba(14,30,54,.94))!important;color:#f6ebdd!important;
+ border:1.5px solid rgba(232,195,122,.58)!important;border-radius:999px!important;
+ box-shadow:0 8px 24px rgba(4,12,28,.42),0 0 18px rgba(232,195,122,.14)!important;
+ padding:12px 28px!important
 }
+body.home-mode #app .tu-home .begin-chat svg{color:#e8c37a!important}
 body.home-mode #app .tu-home .tu-links button:first-child:active{
  transform:translateY(2px)!important;box-shadow:none!important
 }
@@ -182,6 +185,7 @@ body.chat-mode #app #main .chat-shore{position:relative}
 
 @media(hover:hover){
  body.home-mode #app .tu-home .tu-links button:first-child:hover,
+ body.home-mode #app .tu-home .begin-chat:hover{background:linear-gradient(135deg,rgba(34,68,108,.92),rgba(18,38,68,.96))!important;border-color:rgba(232,195,122,.88)!important}
  body.chat-mode #app #main .chatbar #csend:enabled:hover {background:color-mix(in srgb,var(--ui-action),white 12%)!important}
 }
 body.chat-mode #app #main .chatbar #csend:enabled:active {transform:translateY(1px);filter:brightness(.9)}

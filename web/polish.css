@@ -193,10 +193,14 @@
     & .tu-home button:hover {background:#ffffff20!important}
     & .tu-home button:active {transform:translateY(1px)!important}
     & .tu-home .begin-chat {
-      background:var(--ui-action)!important;color:#142339!important;padding:12px 24px!important;
+      background:linear-gradient(135deg,rgba(24,52,86,.86),rgba(14,30,54,.94))!important;
+      color:#f6ebdd!important;border:1.5px solid rgba(232,195,122,.58)!important;
+      border-radius:999px!important;padding:12px 28px!important;
       margin-top:24px!important;font-size:16px!important;font-weight:600!important;
+      box-shadow:0 8px 24px rgba(4,12,28,.42),0 0 18px rgba(232,195,122,.14)!important;
     }
-    & .begin-chat:hover {filter:brightness(1.08)}
+    & .tu-home .begin-chat svg {color:#e8c37a!important}
+    & .begin-chat:hover {background:linear-gradient(135deg,rgba(34,68,108,.92),rgba(18,38,68,.96))!important;border-color:rgba(232,195,122,.88)!important;transform:translateY(-1px)!important}
     & .tu-home .destinations {border-top:1px solid #fff5!important;padding-top:12px!important;gap:clamp(8px,2vw,32px)!important}
     @media(max-width:720px) {
       & .tu-home {background:#081e39d9!important;padding:16px!important;gap:12px!important}

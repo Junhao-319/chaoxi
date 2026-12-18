@@ -2819,6 +2819,7 @@ function stageMount() {
 // All sources enter in parent CSS pixels. The face, not the chat column, is the origin.
 function stagePointer(clientX,clientY,pointerType) {
   if (!stageReady || document.hidden || !Number.isFinite(clientX+clientY)) return;
+  if (pointerType === 'mouse' && window.tideStagePointer) window.tideStagePointer(clientX, clientY);
   // The host samples both sides of the color key. Don't race queued native samples.
   if(pointerType==='mouse' && document.documentElement.classList.contains('desktop-pet')) return;
   const r=stageFrame.getBoundingClientRect();
