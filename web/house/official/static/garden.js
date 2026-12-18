@@ -1,9 +1,10 @@
 // The garden shares the floor plan's metre grid. Static objects are batched by shape.
 window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,stoneTop:null,ripples:null}){
+  const pbr=finish.pbr||(name=>({map:({stone:finish.stoneTop,wood:finish.timber,bark:finish.grain,grass:groundMap})[name]||null}));
   const props=window.courtyardProps;
   const hearth=props.find(p=>p.key==='fire_pit');
   const bed=window.gardenBed,planter=props.find(p=>p.key==='planter_box');
-  const reserved=[...props,bed,{x:15.6,z:-4.8,w:2.2,d:2.2}];
+  const reserved=[...props.map(p=>({...p,w:p.w+.32,d:p.d+.32})),bed,{x:15.6,z:-4.8,w:2.2,d:2.2}];
   const paved=(x,z,m=0)=>reserved.some(p=>Math.abs(x-p.x)<p.w/2+.09+m&&Math.abs(z-p.z)<p.d/2+.09+m);
   const scene=new T.Group();scene.scale.set(scale,1,scale);root.add(scene);
   const compact=matchMedia("(pointer:coarse)").matches;
@@ -134,6 +135,7 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
       mesh.count=Math.ceil(total*(1-blend*thinning));
     }
   }
+  const neutral=new T.Color(0xffffff);
   function batch(k,items,material){
     const shape=shapes[k].clone();
     shape.computeBoundingSphere();
@@ -148,7 +150,9 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
     const mesh=new T.InstancedMesh(shape,material,items.length);
     const bounds=new T.Box3(),sphere=new T.Sphere(),origin=shape.boundingSphere.clone();
     items.forEach(([m,c],i)=>{
-      mesh.setMatrixAt(i,m);mesh.setColorAt(i,color.setHex(c).convertSRGBToLinear());
+      mesh.setMatrixAt(i,m);color.setHex(c).convertSRGBToLinear();
+      if(material.normalMap)color.lerp(neutral,.63);
+      mesh.setColorAt(i,color);
       sphere.copy(origin).applyMatrix4(m);bounds.expandByPoint(sphere.center);
       bounds.expandByPoint(tmp.position.copy(sphere.center).addScalar(sphere.radius));
       bounds.expandByPoint(tmp.position.copy(sphere.center).addScalar(-sphere.radius));
@@ -180,7 +184,7 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
     const bank=Math.min(1,Math.max(0,(Math.abs(x-laneX(z))-1.8)/2.6,(z+5)/3,(-z-18)/3));
     pos.setY(i,-.105+bank*Math.min(4,edge*.23)*(1+.43*Math.sin(.6*x+.2*z)+.28*Math.sin(z)));
     color.setHex(0x4e7c52).lerp(new T.Color(0x9fb664),.35+.18*Math.sin(z*1.3+x*.52)+rand()*.19);
-    color.convertSRGBToLinear().multiplyScalar(.74);
+    color.lerp(new T.Color(0xa9e59e),.78);
     colors.push(color.r,color.g,color.b);
   }
   // Interpolate the same diagonal as PlaneGeometry, including its sloped banks.
@@ -200,7 +204,7 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*5-2,y-2-rand()*7);ctx.lineTo(x+1.8,y);ctx.fill();
   }
   const groundMap=new T.CanvasTexture(turf);groundMap.wrapS=groundMap.wrapT=T.RepeatWrapping;groundMap.repeat.set(23,23);groundMap.anisotropy=4;
-  const grass=new T.Mesh(lawn,new T.MeshLambertMaterial({vertexColors:true,map:groundMap}));grass.receiveShadow=true;scene.add(grass);
+  const grass=new T.Mesh(lawn,new T.MeshStandardMaterial({vertexColors:true,...pbr('grass',35,35)}));grass.receiveShadow=true;scene.add(grass);
   function branch(a,b,r){
     const v=b.clone().sub(a),c=b.clone().lerp(a,.5);
     tmp.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.clone().normalize());
@@ -449,7 +453,7 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
   }
   box(wood,5.6,2.15,wMinZ,3.1,.14,.22);
   for(const side of [-1,1])box(0x44534e,5.6,2.27,wMinZ+side*.13,3.3,.05,.31,side*.28);
-  for(let j=0;j<8;j++)put('stone',0xc1b49c,5.6,-.057,-2.52-j*.51,.53,.115,.31,0,rand()*.22);
+  for(let j=0;j<8;j++)put('stone',0xc1b49c,5.6,-.057,-2.57-j*.51,.49,.115,.235,0,rand()*.065);
   for(let k=0;k<10;k++)spray(4.2+k*.31,2.24,wMinZ,.20,k%2===0,18);
   // Vine centreline follows the inner stucco face. Each folded leaf starts on a stem.
   for(const cx of [-3.2,1.5,12.9,18.3]){
@@ -466,11 +470,11 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
   }
   for(let i=0;i<22;i++){
     const x=i*.64-.5,pz=-1.9+Math.sin(x*.63)*.32;
-    put('stone',pick([0xc0a98d,0xd5c7ac,0xbca189]),x,-.063,pz,.29+rand()*.055,.123,.32+rand()*.19,0,rand()*3);
+    put('stone',pick([0xc0a98d,0xd5c7ac,0xbca189]),x,-.063,pz,.271+rand()*.025,.123,.224+rand()*.016,0,rand()*.15);
     // Warm pebble edging along the stepping-stone path
-    for(const s of [-1,1])if(i%2===0)put('stone',pick([0xb39f86,0xc9bba2]),x+.18*s,-.075,pz+s*(.42+rand()*.09),.11,.08,.09,0,rand()*3);
+    for(const s of [-1,1])if(i%2===0&&Math.abs(x-5.6)>.75)put('stone',pick([0xb39f86,0xc9bba2]),x+.18*s,-.075,pz+s*(.42+rand()*.09),.11,.08,.09,0,rand()*3);
   }
-  for(let i=0;i<3;i++)put('stone',0xffe0be,5.58+rand()*.16,-.06,-.38-i*.55,.51,.12,.28);
+  for(let i=0;i<3;i++)put('stone',0xffe0be,5.56+rand()*.08,-.06,-.32-i*.54,.49,.12,.24);
   // Entrance wooden floral pergola archway over the stepping-stone doorway
   for(const sx of [-1,1]){
     put('post',wood,5.6+sx*.88,1.18,-2.15,.10,2.45,.10);
@@ -826,10 +830,11 @@ window.makeGarden=function(root,T,scale,quip,finish={grain:null,timber:null,ston
   const farBeacon=part(scene,0xfff0b0,22,5.3,-33,.75,.75,.75);
   farBeacon.material.emissive=new T.Color(0xffd275);farBeacon.material.emissiveIntensity=1.6;
   bulbs.push(farBeacon);
-  const paving=new T.MeshStandardMaterial({map:finish.stoneTop,bumpMap:finish.grain,bumpScale:.017,roughnessMap:finish.grain,roughness:.86});
-  const boards=new T.MeshStandardMaterial({map:finish.timber,bumpMap:finish.timber,bumpScale:.012,roughness:.74});
-  const bark=new T.MeshStandardMaterial({map:finish.grain,bumpMap:finish.grain,bumpScale:.026,roughness:.93});
-  const surfaces={bark,timber:boards,soil:new T.MeshStandardMaterial({map:finish.grain,bumpMap:finish.grain,bumpScale:.045}),slab:paving,stone:paving,ashlar:paving,sprig:canopy,blade:turfMat};
+  const paving=new T.MeshStandardMaterial(pbr('stone'));
+  const boards=new T.MeshStandardMaterial(pbr('wood'));
+  const bark=new T.MeshStandardMaterial(pbr('bark',2,1));
+  const hipRoof=new T.MeshStandardMaterial(pbr('roof',6,2));
+  const surfaces={hipRoof,bark,timber:boards,soil:new T.MeshStandardMaterial({map:finish.grain,bumpMap:finish.grain,bumpScale:.045}),slab:paving,stone:paving,ashlar:paving,sprig:canopy,blade:turfMat};
   const material=new T.MeshLambertMaterial(),leaves=new T.MeshLambertMaterial({side:T.DoubleSide});
   shapes.flowers=shapes.floret;
   ripple(canopy,'position.z*position.z*.105');

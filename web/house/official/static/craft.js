@@ -405,7 +405,7 @@ function furnitureCraft(T,{mat,rbox,weave,grain}){
       for(let j=0;j<4;j++)for(let i=0;i<7;i++)
         block(ivory,-w*.474,1.115+j*.177,-d*.466+i*d/7+(j%2)*d/14,.006,.177,.005);
       for(let i=0;i<3;i++){
-        const x=-.138+i*.138,z=.506+(i%2)*.06;
+        const x=-.098+i*.138,z=.424+(i%2)*.06;
         bead(i===1?0xe28536:0xe5442d,x,1.029,z,.061,.062,.057);
         bead(0x50855a,x+.012,1.095,z,.031,.006,.017);
       }

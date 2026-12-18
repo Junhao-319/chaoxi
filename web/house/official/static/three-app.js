@@ -49,24 +49,48 @@
   scene.fog = new THREE.FogExp2(0xd8e8f5, 0.0092);
 
   // 环境反射：让金属、玻璃有东西可反射，不是纯色块
+  // Share image data across all rooms and instance batches. Floor and wall UVs are in metres.
+  const textures=new THREE.TextureLoader(), surfaces=new Map();
+  function pbr(name,u=1,v=1){
+    const key=[name,u,v].join('/');
+    if(!surfaces.has(key)){
+      const load=channel=>{
+        const t=textures.load('pbr/'+name+'_'+channel+'.jpg');
+        t.wrapS=t.wrapT=THREE.RepeatWrapping;
+        t.repeat.set(u,v);
+        t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+        if(channel==='diff'){
+          if(THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
+          else t.encoding=THREE.sRGBEncoding;
+        }
+        return t;
+      };
+      const strength=name==='plaster'?.34:name==='wood'?.55:.85;
+      surfaces.set(key,{map:load('diff'),normalMap:load('nor'),normalScale:new THREE.Vector2(strength,strength),
+        roughnessMap:load('rough'),roughness:.94,metalness:0,envMapIntensity:.42});
+    }
+    return surfaces.get(key);
+  }
+
   function makeEnvMap() {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 256;
     const g = c.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#03060b');
-    grad.addColorStop(0.45, '#0a1420');
-    grad.addColorStop(0.55, '#101a26');
-    grad.addColorStop(1, '#020408');
+    grad.addColorStop(0, '#819fc1');
+    grad.addColorStop(0.45, '#dfecfa');
+    grad.addColorStop(0.55, '#c6af92');
+    grad.addColorStop(1, '#554739');
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 256);
     const hg = g.createRadialGradient(256, 150, 10, 256, 150, 260);
-    hg.addColorStop(0, 'rgba(120,220,255,.16)');
+    hg.addColorStop(0, 'rgba(255,235,193,.65)');
     hg.addColorStop(1, 'rgba(120,220,255,0)');
     g.fillStyle = hg;
     g.fillRect(0, 0, 512, 256);
     const tex = new THREE.CanvasTexture(c);
+    tex.encoding=THREE.sRGBEncoding;
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pmrem = new THREE.PMREMGenerator(renderer);
     const env = pmrem.fromEquirectangular(tex).texture;
@@ -177,7 +201,7 @@
     if (!THREE.EffectComposer || !THREE.RenderPass) return;
     composer = new THREE.EffectComposer(renderer);
     renderer.outputEncoding = THREE.LinearEncoding;
-    renderer.toneMappingExposure = .96;
+    renderer.toneMappingExposure = 1.04;
     composer.addPass(new THREE.RenderPass(scene, camera));
     if (THREE.SSAOPass && qs.get('ssao') !== '0') {
       ssaoPass = new THREE.SSAOPass(scene, camera, window.innerWidth, window.innerHeight);
@@ -236,8 +260,8 @@
   sun.shadow.camera.bottom = -15;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 50;
-  sun.shadow.bias = -0.0008;
-  sun.shadow.normalBias = 0.038;
+  sun.shadow.bias = -0.00028;
+  sun.shadow.normalBias = 0.022;
   sun.shadow.radius = 3.2;
   sun.target.position.set(7.5*(plan?.expansion||1.26),0,5.1*(plan?.expansion||1.26));
   scene.add(sun.target);
@@ -1473,20 +1497,11 @@
           g.add(rbox(0.022, 0.16, 0.028, 0.007, mat(0xd8ba86, { metal: 0.82, rough: 0.22 }), sx - Math.sign(sx) * w * 0.16, 0.48, d / 2 + 0.032));
         }
       } else if (kind === 'counter') {
-        const cabMat=mat(0x527b84,{metal:.05,rough:.76}),doorMat=mat(0x648f98,{metal:.04,rough:.72}),toeMat=mat(0x283a44,{metal:.06,rough:.85}),brass=mat(0xd7b884,{metal:.82,rough:.24});
+        const cabMat=mat(0x527b84,{metal:.05,rough:.76}),toeMat=mat(0x283a44,{metal:.06,rough:.85});
         g.add(box(w-.06,.10,d-.08,toeMat,0,.05,-.02));
         g.add(rbox(w,.76,d,.02,cabMat,0,.48,0));
-        const bays=Math.max(2,Math.round(w/.65));
-        const bw=(w-.06)/bays;
-        for(let i=0;i<bays;i++){
-          const bx=-w/2+.03+bw*(i+.5);
-          g.add(rbox(bw-.03,.15,.022,.007,doorMat,bx,.76,d/2+.01));
-          g.add(rbox(Math.min(.14,bw*.32),.018,.026,.006,brass,bx,.76,d/2+.03));
-          g.add(rbox(bw-.03,.54,.022,.007,doorMat,bx,.39,d/2+.01));
-          g.add(rbox(.018,.14,.026,.006,brass,bx+(i%2?-bw*.32:bw*.32),.44,d/2+.03));
-        }
         g.add(rbox(w+.04,.05,d+.04,.018,Object.assign(mat(0xfff4e5,{rough:.42,metal:.02}),{map:stoneTop}),0,.9,0));
-        g.add(rbox(w+.04,.08,.028,.008,Object.assign(mat(0xf7ebda,{rough:.46,metal:.02}),{map:stoneTop}),0,.95,-d/2+.01));
+        g.add(rbox( .028,.08,d+.04,.008,Object.assign(mat(0xf7ebda,{rough:.46,metal:.02}),{map:stoneTop}),-w/2+.01,.95,0));
       } else if (kind === 'fridge') {
         const enamel=mat(0xb8d4d2,{rough:.26,metal:.12}),white=mat(0xfdf5e8,{rough:.28,metal:.08}),gasket=mat(0x3a4b54,{rough:.82,metal:.05}),vent=mat(0x29363d,{rough:.78,metal:.15});
         const chrome=mat(0xe6ecf2,{rough:.16,metal:.88});
@@ -1778,7 +1793,7 @@
           g.add(rbox(.026,.71,d*.24,.01,mat(0x648981,{rough:.67}),w/2,.443,z));
           const inset=mat(0x8ba89a,{rough:.66});
           g.add(rbox(.015,.551,d*.24-.076,.007,inset,w/2+.014,.415,z));
-          g.add(box(.061,.026,.18,mat(0xbd7542,{metal:.93}),w/2+.02,.707,z));
+          g.add(box(.061,.026,.18,mat(0xbd7542,{metal:.93}),w/2+.044,.733,z));
         }
       }
       scene.add(g);
@@ -1897,6 +1912,13 @@
             if(o.isMesh){o.userData.yard=footprint;yardTargets.push(o);}
           });
         }
+        if(key==='fire_pit')frame.traverse(o=>{
+          if(o.isMesh&&o.geometry.attributes.uv&&o.material.isMeshStandardMaterial){
+            o.material=o.material.clone();
+            Object.assign(o.material,pbr('stone'));
+            o.material.color.setHex(0xffffff);
+          }
+        });
         tuneModel(frame);registerFade(frame);scene.add(frame);renderer.shadowMap.needsUpdate=true;
         return;
       }
@@ -1912,9 +1934,8 @@
       const c = box.getCenter(new THREE.Vector3());
       root.position.set(x - c.x, baseY - box.min.y, z - c.z);
       tuneModel(root);
-      root.traverse(o => { if (o.isMesh) o.castShadow = window.courtyardProps.some(p=>p.key===key); });
       registerFade(root);
-      scene.add(root);
+      scene.add(root);renderer.shadowMap.needsUpdate=true;
     }).catch(err => {
       console.warn('prop load failed', key, err);
     });
@@ -1950,7 +1971,11 @@
           : (MODEL_ROT[key] || 0);
         if (f.t === 'chair') rot = chairRotation(f);
         if (f.t === 'coffee' && w > d) rot = Math.PI / 2;
-        root.rotation.y = rot;
+        // Scale the already rotated model along the floor plan axes.
+        const model=root;
+        model.rotation.y=rot;
+        root=new THREE.Group();
+        root.add(model);
         root.updateMatrixWorld(true);
         let box = new THREE.Box3().setFromObject(root);
         const size = box.getSize(new THREE.Vector3());
@@ -1971,7 +1996,7 @@
           root.scale.set(w / Math.max(0.01, size.x), 0.88 / Math.max(0.01, size.y), d / Math.max(0.01, size.z));
         } else if (f.t === 'chair') {
           const targetH = key === 'desk_chair' ? 0.94 : 0.92;
-          const s = Math.min((w * 1.28) / Math.max(0.01, size.x), (d * 1.28) / Math.max(0.01, size.z), targetH / Math.max(0.01, size.y));
+          const s = Math.min((w * .99) / Math.max(0.01, size.x), (d * .99) / Math.max(0.01, size.z), targetH / Math.max(0.01, size.y));
           root.scale.setScalar(s);
         } else {
           const s = Math.min(w / Math.max(0.01, size.x), d / Math.max(0.01, size.z));
@@ -2039,7 +2064,7 @@
     if (kitCounter) {
       const [x, z, w, d] = kitCounter.r;
       placePropModel(loader, 'kettle', x + w * 0.5, 0.925, z + .20, 0.24, Math.PI / 2, 0.28);
-      placePropModel(loader, 'microwave', x + w * 0.56, 0.925, z + d - .30, 0.30, Math.PI / 2, 0.52);
+      placePropModel(loader, 'microwave', x + w * 0.56, 0.925, z + d - .33, 0.30, Math.PI / 2, 0.52);
     }
     const bed = findF('bed');
     if (bed) {
@@ -2047,7 +2072,7 @@
       let nx = bx + bw + 0.25 * (plan.expansion || 1);
       if (nx > plan.slab[0] + plan.slab[2] - 0.2) nx = bx - 0.3;
       const nz = by + 0.35 * (plan.expansion || 1);
-      placePropModel(loader, 'alarm_clock', nx + 0.11, 0.44, nz + 0.08, 0.13, -0.25, 0.14);
+      placePropModel(loader, 'alarm_clock', nx + 0.136, 0.44, nz + 0.134, 0.13, -0.25, 0.14);
     }
     const tub = findF('tub');
     if (tub) {
@@ -2057,9 +2082,9 @@
     const balCoffee = findF('coffee', g => g.r[0] >= 9);
     if (balCoffee) {
       const [x, z, w, d] = balCoffee.r;
-      placePropModel(loader, 'ukulele', x - 0.28, 0, z + d * 0.5, 0.62, 0.6, 0.32);
+      placePropModel(loader, 'ukulele', x + .18, 0, z + d + .22, 0.62, 0.6, 0.32);
       placePropModel(loader, 'lantern', x + w * 0.52, 0.43, z + d * 0.5, 0.30, 0.25, 0.26);
-      placePropModel(loader, 'planter_small', 12.72*plan.expansion, 0, 1.03*plan.expansion, 0.58, 0.4, 0.44);
+
     }
     // 玄关门口藤编欢迎地垫（从花园步入室内的温暖过渡）
     const coir=mat(0xc8a477,{rough:.96});coir.map=weave;coir.bumpMap=weave;coir.bumpScale=.014;
@@ -2093,21 +2118,22 @@
       let nx = bx + bw + .25*plan.expansion;
       if (nx > plan.slab[0] + plan.slab[2] - 0.2) nx = bx - 0.3;
       const nz = by + .35*plan.expansion;
-      const ns = rbox(0.42, 0.42, 0.42, .035, mat(0xb68768, { metal: 0.4, rough: 0.5 }), nx, 0.21, nz);
+      const ns = rbox(0.42, 0.42, 0.42, .035, new THREE.MeshStandardMaterial(pbr('wood')), nx, 0.21, nz);
       scene.add(ns);
-      scene.add(rbox(.456,.032,.453,.015,mat(0xe8bc86),nx,.422,nz));
+      scene.add(rbox(.456,.032,.453,.015,new THREE.MeshStandardMaterial(pbr('wood')),nx,.422,nz));
       for(const y of [.122,.312]){
         scene.add(rbox(.369,.158,.031,.014,mat(0xe7c6a2),nx,y,nz+.216));
         scene.add(rbox(.081,.018,.042,.008,brassHardware,nx,y+.022,nz+.246));
       }
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8),
         new THREE.MeshBasicMaterial({ color: 0xffe0b0 }));
-      bulb.position.set(nx, 0.56, nz);
-      scene.add(cyl(0.025, 0.035, 0.16, mat(0x2a2622, { metal: 0.6, rough: 0.4 }), nx, 0.5, nz, 8));
+      const lampX=nx-.066,lampZ=nz-.065;
+      bulb.position.set(lampX, 0.56, lampZ);
+      scene.add(cyl(0.025, 0.035, 0.16, mat(0x2a2622, { metal: 0.6, rough: 0.4 }), lampX, 0.5, lampZ, 8));
       scene.add(bulb);
-      scene.add(cyl(.095,.164,.174,mat(0xffd49a,{emissive:0xffb77d,ei:.29}),nx,.627,nz,20));
+      scene.add(cyl(.095,.164,.174,mat(0xffd49a,{emissive:0xffb77d,ei:.29}),lampX,.627,lampZ,20));
       const pl = new THREE.PointLight(0xffd8a8, 0.5, 2.2, 1.5);
-      pl.position.set(nx, 0.6, nz);
+      pl.position.set(lampX, 0.6, lampZ);
       scene.add(pl);
       lamps.push(pl);
     }
@@ -2126,7 +2152,7 @@
         for(let j=0;j<4;j++){
           const at=y+d*(j+.5)/4;
           scene.add(rbox(.033,.60,d*.239,.015,enamel,x+.398,1.95,at));
-          scene.add(box(.053,.021,.208,trim,x+.43,1.738,at));
+          scene.add(box(.053,.021,.208,trim,x+.441,1.738,at));
         }
         const led=mat(0xffdea5,{emissive:0xffbe65,ei:.9});
         ceilingLights.push(led);
@@ -2287,8 +2313,8 @@
       const cx = x + w / 2;
       const cz = y + d / 2;
       if(f.t==='counter'){
-        scene.add(rbox(.45,.042,.32,.019,oak,cx,.946,cz+.53));
-        scene.add(cyl(.095,.08,.17,mat(0xc97553,{rough:.46}),cx,1.01,cz+.825,18));
+        scene.add(rbox(.45,.042,.32,.019,Object.assign(oak,{map:timber}),cx+.04,.946,cz+.45));
+        scene.add(cyl(.095,.08,.17,mat(0xc97553,{rough:.46}),cx+.16,1.01,cz+.775,18));
       }
       if (f.t === 'vanity') {
         const bx=x+w+.32, brass=mat(0xc88f4b,{metal:.58,rough:.32});
@@ -2726,6 +2752,7 @@
 
   function fpRoom(id) {
     if (!plan) return null;
+    id=({bedroom:'her_room',study:'dad_room'})[id]||id;
     return plan.rooms.find(r => r.id === id) || plan.rooms[0];
   }
 
@@ -2765,6 +2792,17 @@
         if(delta<best&&walker.at(i,j)){x=i;z=j;best=delta;}
       }
     }
+    const views={
+      kitchen:[17.38,10.15,14.85,10.82,-.25],
+      balcony:[18.19,2.45,15.8,.91,-.24],
+      her_room:[4.65,11.63,2.3,8.76,-.19],
+      dad_room:[10.9,10.86,9.5,7.29,-.18],
+      living:[7.65,5.08,10.45,2.45,-.18]
+    };
+    const view=!useHer&&views[room.id];
+    if(view&&walker.at(view[0],view[1])){
+      [x,z,look[0],look[1]]=view;
+    }
     const safe=walker.viewpoint(x,z);
     if(!safe)return;
     fp.actorX=fp.actorZ=undefined;
@@ -2773,7 +2811,7 @@
     fp.room = room.id;
     fp.her = !!useHer;
     fp.yaw = Math.atan2(-(look[0] - x), -(look[1] - z));
-    fp.pitch = 0;
+    fp.pitch = view?.[4]||0;
     const tag = document.querySelector('#fpbar .tag');
     if (tag) {
       tag.textContent = useHer
@@ -3101,22 +3139,22 @@
     const sunset=h>=17&&h<20;
     const night=1-THREE.MathUtils.smoothstep(h,5,7)+THREE.MathUtils.smoothstep(h,17,20);
     indoorNight.value=night;
-    hemi.intensity=.68-.24*night+(cloud?.17:0);
+    hemi.intensity=.78-.32*night+(cloud?.17:0);
     hemi.color.setHex(0xc4e1fc).lerp(fillTint.setHex(0x89abe6),night);
     hemi.groundColor.setHex(0x89715e).lerp(fillTint.setHex(0x404860),night);
     amb.intensity=.085;
     scene.fog.color.setHex(sunset?0xffdbbd:0xc8dce5).lerp(fillTint.setHex(0x202e49),night);
     if(wet)scene.fog.color.lerp(fillTint.setHex(air==='snow'?0xcadbe5:0x728699),.42-.24*night);
     scene.fog.density=(wet?.022:.0085)+(h>=5&&h<8?.004:0);
-    sun.intensity=sunI*.92;
+    sun.intensity=sunI*1.23;
     moonFill.intensity=.06+.12*night;
     roomSpot.intensity=lampI*.84;
     const day = h >= 7 && h < 18;
     if(hands.length){hands[0].rotation.z=-hourOf(t)*Math.PI/6;hands[1].rotation.z=-hourOf(t)*Math.PI*2;}
     for(const shade of ceilingLights)shade.emissiveIntensity=lampI*1.15;
-    for(const l of lamps)l.intensity=l.userData.off?0:lampI*1.4;
+    for(const l of lamps)l.intensity=l.userData.off?0:lampI*1.65;
     for (const l of roomLights) {
-      l.intensity=.02+lampI*(l.userData.zone==='laundry'?1.26:1.03);
+      l.intensity=.14+lampI*(l.userData.zone==='laundry'?1.26:1.03);
       l.color.setHex(day?0xffeac9:l.userData.zone==='kitchen'?0xffe1bd:0xffc48b).convertSRGBToLinear();
     }
     keySpot.intensity=.14+lampI*.71;
@@ -3765,12 +3803,14 @@
     await nextFrame();
     ensureInterior();
     await nextFrame();
-    garden=makeGarden(scene,THREE,plan.expansion,quip,{grain,timber,stoneTop,ripples});setupGarden();
+    garden=makeGarden(scene,THREE,plan.expansion,quip,{grain,timber,stoneTop,ripples,pbr});setupGarden();
     if(qs.has('garden'))visitGarden(true);
     await nextFrame();
     buildFurniture();
     buildBedsideLamps();
     loadFurnitureModels();
+    Promise.allSettled(Object.values(gltfPromiseCache))
+      .then(()=>mountTail).then(nextFrame).then(()=>performance.mark('house-models'));
     await nextFrame();
     buildDetails();
     await nextFrame();
@@ -3780,9 +3820,13 @@
       const decor=new THREE.Group();finishFurniture(decor,kind,0,0);scene.add(decor);
     }
     scene.traverse(({material:m,geometry:g})=>{
-      if(!m?.isMeshStandardMaterial||!g.attributes.uv||m.bumpMap||m.normalMap)return;
-      if(m.map===timber||m.map===stoneTop){
-        m.bumpMap=m.map;m.bumpScale=.012;m.roughnessMap=grain;
+      if(!m?.isMeshStandardMaterial||!g.attributes.uv||m.normalMap)return;
+      const surface=m.map===plaster?'plaster':
+        [timber,WOOD_TEX,WOOD_DARK_TEX].includes(m.map)?'wood':null;
+      if(surface){
+        Object.assign(m,pbr(surface),{bumpMap:null,needsUpdate:true});
+        m.color.lerp(new THREE.Color(0xffffff),.65);
+        if(surface==='plaster')m.color.setRGB(1.32,1.62,1.98);
       }else if(m.metalness>.38){
         m.roughnessMap=brushed;m.bumpMap=brushed;m.bumpScale=.002;m.envMapIntensity=.62;
       }
