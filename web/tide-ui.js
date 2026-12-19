@@ -1075,11 +1075,31 @@ const TideUI=(()=>{
       const grip=document.createElement('button');
       grip.textContent='移动';
       grip.onpointerdown=e=>{if(e.button===0)wv.postMessage('win:drag');};
+      const act=document.createElement('button');
+      act.textContent='动作';
+      act.onclick=()=>{
+        const f=document.getElementById('stageFrame');
+        const cues=['开心','害羞','调皮','心动'];
+        const cue=cues[Math.floor(Math.random()*cues.length)];
+        f?.contentWindow?.postMessage({type:'chaoxi',kind:'react',cue},location.origin);
+      };
+      const chatBtn=document.createElement('button');
+      chatBtn.textContent='对话';
+      chatBtn.onclick=()=>{location.hash='#/chat';wv.postMessage('win:restore');};
+      const pin=document.createElement('button');
+      pin.textContent='置顶';
+      pin.setAttribute('aria-pressed','true');
+      pin.onclick=()=>wv.postMessage('win:pin');
       const restore=document.createElement('button');
-      restore.textContent='返回潮汐';
+      restore.textContent='返回';
       restore.onclick=()=>wv.postMessage('win:restore');
-      dock.append(grip,restore);
+      dock.append(grip,act,chatBtn,pin,restore);
       document.body.append(dock);
+      wv.addEventListener('message',e=>{
+        if(e.data==='pet:pinned:1'||e.data==='pet:pinned:0'){
+          pin.setAttribute('aria-pressed',String(e.data==='pet:pinned:1'));
+        }
+      });
       const syncPetPointer=()=>wv.postMessage(!reducedUI.matches && !document.hidden &&
         document.documentElement.classList.contains('desktop-pet')?'pet:track':'pet:stop');
       reducedUI.addEventListener('change',syncPetPointer);

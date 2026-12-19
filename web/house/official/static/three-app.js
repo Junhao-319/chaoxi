@@ -3299,6 +3299,7 @@
     el.classList.toggle('notice',system);
     el.textContent=system?(!state?.her.inHouse?'小鱼丸外出了':state.her.asleep?'小鱼丸在休息':'这里没有落脚的地方'):text;
     el.style.display = 'block';
+    if (!system && text && text !== '…') parent.tideSpeakLine?.(text);
     if (houseSayTimer) clearTimeout(houseSayTimer);
     houseSayTimer = setTimeout(() => { el.style.display = 'none'; }, ms || 3200);
   }

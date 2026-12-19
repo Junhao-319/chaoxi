@@ -42,6 +42,9 @@ export function mountShore(scene,{on,disturb,reduced,send,react,renderWater}) {
     line.scrollTop=0;
     if (!reduced.matches) line.animate([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:190,easing:'ease-out'});
     if (face) react(face);
+    if (text && text !== '…' && !/没接通|上一条还在发送|这台设备没能保存/.test(text)) {
+      window.tideSpeakLine?.(text, face ? {cue: face} : undefined);
+    }
   }
   function refresh() {
     const writing=mode==='note', locked=mode==='throw';

@@ -74,6 +74,9 @@ namespace Cabinet
             Native.ExtractLoader();
             try { LocalOk = LocalServer.Start(PORT); }
             catch (Exception) { LocalOk = false; }
+#if !CHAOXI_SMOKE
+            System.Threading.Tasks.Task.Run((Action)LocalServer.EnsureBreezeStarted);
+#endif
             try
             {
                 Application.EnableVisualStyles();
@@ -235,6 +238,68 @@ namespace Cabinet
             }
         }
 
+        private static bool PortOpen(int port)
+        {
+            try
+            {
+                using (var c = new System.Net.Sockets.TcpClient())
+                {
+                    var ar = c.BeginConnect("127.0.0.1", port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(220)) return false;
+                    c.EndConnect(ar);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+
+        public static void EnsureBreezeStarted()
+        {
+            try
+            {
+                string root = @"E:\qianxia_voice\breeze_tts";
+                string binDir = Path.Combine(root, @"bin\breeze-tts-2-v0.1.7-windows-x64-vulkan");
+                string serverExe = Path.Combine(binDir, "breeze-server.exe");
+                string model = Path.Combine(root, @"models\breeze-tts-2-q8_0.gguf");
+                string hubPy = Path.Combine(root, "breeze_astrbot_hub.py");
+                if (!PortOpen(8137) && File.Exists(serverExe) && File.Exists(model))
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = serverExe,
+                        Arguments = "\"" + model + "\" --host 127.0.0.1 --port 8137 --webui",
+                        WorkingDirectory = binDir,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+                    };
+                    System.Diagnostics.Process.Start(psi);
+                }
+                if (!PortOpen(18765) && !PortOpen(18769) && File.Exists(hubPy))
+                {
+                    string py = File.Exists(@"D:\python\python.exe") ? @"D:\python\python.exe" : "python.exe";
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = py,
+                        Arguments = "\"" + hubPy + "\"",
+                        WorkingDirectory = root,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+                    };
+                    System.Diagnostics.Process.Start(psi);
+                }
+            }
+            catch { }
+        }
+
+        private static string EscapeJson(string s)
+        {
+            var sb = new StringBuilder();
+            foreach (char c in s) sb.Append("\\u").Append(((int)c).ToString("x4"));
+            return sb.ToString();
+        }
+
         private static void LocalBreeze(HttpListenerContext ctx)
         {
             string line = ctx.Request.QueryString["t"];
@@ -244,24 +309,68 @@ namespace Cabinet
                 ctx.Response.Close();
                 return;
             }
+            string mood = ctx.Request.QueryString["mood"];
+            if (mood != "shy" && mood != "playful" && mood != "bright" && mood != "soft") mood = "natural";
+            string keyPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "breeze-link.key");
+            if (File.Exists(keyPath) && PortOpen(18769))
+            {
+                try
+                {
+                    string key = File.ReadAllText(keyPath).Trim();
+                    var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:18769/speak");
+                    req.Method = "POST";
+                    req.Timeout = req.ReadWriteTimeout = 47000;
+                    req.Proxy = null;
+                    req.ServicePoint.Expect100Continue = false;
+                    if (ctx.Request.QueryString["stream"] == "pcm16") req.Headers["X-Tide-Stream"] = "pcm16";
+                    req.ContentType = "application/json";
+                    req.Headers["Authorization"] = "Bearer " + key;
+                    byte[] data = Encoding.UTF8.GetBytes("{\"text\":\"" + EscapeJson(line) + "\",\"mood\":\"" + mood + "\"}");
+                    req.ContentLength = data.Length;
+                    using (var stream = req.GetRequestStream()) stream.Write(data, 0, data.Length);
+                    using (var upstream = req.GetResponse())
+                    using (var audio = upstream.GetResponseStream())
+                    using (var buffer = new MemoryStream())
+                    {
+                        ctx.Response.Headers["Cache-Control"] = "no-store";
+                        int hz;
+                        if (Int32.TryParse(upstream.Headers["X-Tide-PCM"], out hz) && hz >= 8000 && hz <= 96000)
+                        {
+                            ctx.Response.ContentType = "application/octet-stream";
+                            ctx.Response.Headers["X-Tide-PCM"] = hz.ToString();
+                            ctx.Response.SendChunked = true;
+                            byte[] chunk = new byte[4096];
+                            try
+                            {
+                                int count;
+                                while ((count = audio.Read(chunk, 0, chunk.Length)) > 0)
+                                {
+                                    ctx.Response.OutputStream.Write(chunk, 0, count);
+                                    ctx.Response.OutputStream.Flush();
+                                }
+                                ctx.Response.Close();
+                            }
+                            catch { ctx.Response.Abort(); }
+                            return;
+                        }
+                        audio.CopyTo(buffer);
+                        Write(ctx, 200, "audio/wav", buffer.ToArray(), "live");
+                        return;
+                    }
+                }
+                catch { }
+            }
+            // Seamless direct fallback to local Breeze TTS 2 hub (127.0.0.1:18765)
             try
             {
-                string key = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "breeze-link.key")).Trim();
-                var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:18769/speak");
+                string style = mood == "natural" ? "auto" : mood;
+                var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:18765/speak");
                 req.Method = "POST";
-                req.Timeout = req.ReadWriteTimeout = 47000;
+                req.Timeout = req.ReadWriteTimeout = 60000;
                 req.Proxy = null;
                 req.ServicePoint.Expect100Continue = false;
-                if (ctx.Request.QueryString["stream"] == "pcm16") req.Headers["X-Tide-Stream"]="pcm16";
                 req.ContentType = "application/json";
-                req.Headers["Authorization"] = "Bearer " + key;
-                var payload = new StringBuilder("{\"text\":\"");
-                foreach (char c in line)
-                    payload.Append("\\u").Append(((int)c).ToString("x4"));
-                string mood = ctx.Request.QueryString["mood"];
-                if (mood != "shy" && mood != "playful" && mood != "bright" && mood != "soft") mood = "natural";
-                payload.Append("\",\"mood\":\"").Append(mood).Append("\"}");
-                byte[] data = Encoding.UTF8.GetBytes(payload.ToString());
+                byte[] data = Encoding.UTF8.GetBytes("{\"text\":\"" + EscapeJson(line) + "\",\"style\":\"" + style + "\"}");
                 req.ContentLength = data.Length;
                 using (var stream = req.GetRequestStream()) stream.Write(data, 0, data.Length);
                 using (var upstream = req.GetResponse())
@@ -269,23 +378,6 @@ namespace Cabinet
                 using (var buffer = new MemoryStream())
                 {
                     ctx.Response.Headers["Cache-Control"] = "no-store";
-                    int hz;
-                    if (Int32.TryParse(upstream.Headers["X-Tide-PCM"],out hz) && hz>=8000 && hz<=96000)
-                    {
-                        ctx.Response.ContentType="application/octet-stream";
-                        ctx.Response.Headers["X-Tide-PCM"]=hz.ToString();
-                        ctx.Response.SendChunked=true;
-                        byte[] chunk=new byte[4096];
-                        try {
-                            int count;
-                            while ((count=audio.Read(chunk,0,chunk.Length))>0) {
-                                ctx.Response.OutputStream.Write(chunk,0,count);
-                                ctx.Response.OutputStream.Flush();
-                            }
-                            ctx.Response.Close();
-                        } catch { ctx.Response.Abort(); }
-                        return;
-                    }
                     audio.CopyTo(buffer);
                     Write(ctx, 200, "audio/wav", buffer.ToArray(), "live");
                 }
@@ -700,6 +792,7 @@ namespace Cabinet
                 web.DefaultBackgroundColor = Color.Transparent;
                 TransparencyKey = PetKey;
                 TopMost = true;
+                try { int noRound = 1, noBorder = unchecked((int)0xFFFFFFFE); DwmSetWindowAttribute(Handle, 33, ref noRound, 4); DwmSetWindowAttribute(Handle, 34, ref noBorder, 4); } catch { }
             }
             else
             {
@@ -708,6 +801,7 @@ namespace Cabinet
                 BackColor = Color.FromArgb(16, 19, 35);
                 web.DefaultBackgroundColor = BackColor;
                 MinimumSize = new Size(460, 620);
+                try { int round = 2, border = ColorTranslator.ToWin32(Color.FromArgb(62, 66, 82)); DwmSetWindowAttribute(Handle, 33, ref round, 4); DwmSetWindowAttribute(Handle, 34, ref border, 4); } catch { }
                 if (!mainBounds.IsEmpty) Bounds = FitWindow(mainBounds, Screen.FromRectangle(mainBounds).WorkingArea);
                 if (mainMaximized) WindowState = FormWindowState.Maximized;
             }
@@ -759,6 +853,7 @@ namespace Cabinet
                 else if (msg == "pet:stop") { petPointer.Stop(); lastPetPoint = null; }
                 else if (msg == "win:pet") SetPetMode(true);
                 else if (msg == "win:restore") SetPetMode(false);
+                else if (msg == "win:pin" && petMode) { TopMost = !TopMost; web.CoreWebView2.PostWebMessageAsString(TopMost ? "pet:pinned:1" : "pet:pinned:0"); }
                 else if (msg.StartsWith("voyage:",StringComparison.Ordinal)) LaunchVoyage(msg.Substring(7));
                 else if (msg == "win:min") WindowState = FormWindowState.Minimized;
                 else if (msg == "win:max") WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;

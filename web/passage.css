@@ -17,14 +17,16 @@ html.desktop-pet body #app #side,html.desktop-pet body #app #stagePane,html.desk
 }
 html.desktop-pet #stagePoster{display:block!important;position:absolute;z-index:2;width:70%;pointer-events:none}
 html.desktop-pet .pet-dock {
- position:fixed!important;bottom:8px;left:50%;transform:translateX(-50%)!important;display:flex!important;
- z-index:2147483647!important;background:#141f40;border:1px solid #8294ad;border-radius:6px;white-space:nowrap;
- pointer-events:auto!important;opacity:1!important;visibility:visible!important;animation:none!important
+ position:fixed!important;bottom:8px;left:50%;transform:translateX(-50%)!important;display:flex!important;align-items:center;gap:2px;padding:3px 6px;
+ z-index:2147483647!important;background:rgba(16,28,48,.88);border:1px solid rgba(232,195,122,.34);border-radius:999px;white-space:nowrap;
+ pointer-events:auto!important;opacity:1!important;visibility:visible!important;animation:none!important;
+ box-shadow:0 4px 14px rgba(0,0,0,.32)
 }
-html.desktop-pet .pet-dock button{background:transparent;color:#fff3e4;padding:4px 8px;min-height:32px;font-size:13px;cursor:pointer}
+html.desktop-pet .pet-dock button{background:transparent;color:#f6ebdd;padding:4px 7px;min-height:28px;border:0;border-radius:999px;font-size:12px;cursor:pointer}
 html.desktop-pet .pet-dock button:first-child{cursor:move}
-html.desktop-pet .pet-dock button:hover{background:#293b60}
-html.desktop-pet .pet-dock button:active{background:#384d77}
+html.desktop-pet .pet-dock button[aria-pressed=true]{color:#e8c37a;background:rgba(232,195,122,.16)}
+html.desktop-pet .pet-dock button:hover{background:rgba(255,255,255,.12)}
+html.desktop-pet .pet-dock button:active{background:rgba(255,255,255,.2)}
 html.desktop-pet .pet-dock button:focus-visible{outline:2px solid #ffcdac;outline-offset:-2px}
 }
 #stageActionFeedback[data-aside]{background:#141f40;color:#fff3e4;border:1px solid var(--tu-line);text-align:center;text-wrap:balance}

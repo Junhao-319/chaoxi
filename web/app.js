@@ -2378,7 +2378,17 @@ var chatSeq = 0;
 var chatItems = [];
 var chatRows = new WeakMap();
 var chatAuto = false;
-try { chatAuto = localStorage.getItem('fb:tts') === '1'; } catch (e) {}
+try {
+  var _ttsPref = localStorage.getItem('fb:tts');
+  chatAuto = _ttsPref === '1' || (_ttsPref === null && navigator.userAgent.includes('ChaoxiWindows'));
+} catch (e) {}
+window.tideSpeakLine = function (txt, face) {
+  try {
+    var s = String(txt || '').replace(/[…\.。]+$/g, '').trim();
+    if (!s || s === '…' || !chatAuto || !window.Tide?.voice?.read || Tide.voice.silent()) return;
+    Tide.voice.read(String(txt).trim(), null, face);
+  } catch (e) {}
+};
 var chatAudio = null;
 function chatSpeakStop() {
   Tide.voice.stop();
@@ -2439,9 +2449,10 @@ function cfgSyncTts() {
       var lab2 = document.getElementById('cvoicelab');
       if (lab2) lab2.textContent = '音色 ' + chatVoiceName();
       var srv = !!d.cfg.tts_auto;
-      var local = false;
-      try { local = localStorage.getItem('fb:tts') === '1'; } catch (e) {}
-      if (srv !== local) {
+      var local = null;
+      try { local = localStorage.getItem('fb:tts'); } catch (e) {}
+      if (navigator.userAgent.includes('ChaoxiWindows') && local === null) return;
+      if (srv !== (local === '1')) {
         chatAuto = srv;
         try { localStorage.setItem('fb:tts', srv ? '1' : '0'); } catch (e) {}
         renderChatActions();
@@ -4088,7 +4099,7 @@ function syncVoice(id) {
   chatVoice = CHAT_VOICES.some(function (entry) { return entry[0] === id; }) ? id : 'zh-CN-XiaoyiNeural';
 }
 try {
-  if (navigator.userAgent.includes('ChaoxiWindows') && localStorage.getItem('tide:breeze') === '1') chatVoice='breeze-r03-v2';
+  if (navigator.userAgent.includes('ChaoxiWindows') && localStorage.getItem('tide:breeze') !== '0') chatVoice='breeze-r03-v2';
 } catch {}
 
 function chatVoiceName(v) {
