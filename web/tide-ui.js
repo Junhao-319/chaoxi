@@ -1072,11 +1072,8 @@ const TideUI=(()=>{
       const pet=mk('<svg viewBox="0 0 16 16"><path d="M2 8Q7 1 12 7L15 4V12L12 9Q7 15 2 8Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6" cy="7.5" r="1" fill="currentColor"/></svg>','桌宠模式','win:pet','pet-launch');
       const dock=document.createElement('div');
       dock.className='pet-dock';
-      const grip=document.createElement('button');
-      grip.textContent='移动';
-      grip.onpointerdown=e=>{if(e.button===0)wv.postMessage('win:drag');};
       const act=document.createElement('button');
-      act.textContent='动作';
+      act.textContent='动作';act.title='互动动作';
       act.onclick=()=>{
         const f=document.getElementById('stageFrame');
         const cues=['开心','害羞','调皮','心动'];
@@ -1084,17 +1081,30 @@ const TideUI=(()=>{
         f?.contentWindow?.postMessage({type:'chaoxi',kind:'react',cue},location.origin);
       };
       const chatBtn=document.createElement('button');
-      chatBtn.textContent='对话';
+      chatBtn.textContent='对话';chatBtn.title='打开聊天';
       chatBtn.onclick=()=>{location.hash='#/chat';wv.postMessage('win:restore');};
       const pin=document.createElement('button');
-      pin.textContent='置顶';
+      pin.textContent='置顶';pin.title='切换置顶';
       pin.setAttribute('aria-pressed','true');
       pin.onclick=()=>wv.postMessage('win:pin');
       const restore=document.createElement('button');
-      restore.textContent='返回';
+      restore.textContent='返回';restore.title='返回潮汐';
       restore.onclick=()=>wv.postMessage('win:restore');
-      dock.append(grip,act,chatBtn,pin,restore);
+      dock.append(act,chatBtn,pin,restore);
       document.body.append(dock);
+      let wheelTimer=0, overWheel=false, overPet=false;
+      const syncWheel=()=>{
+        clearTimeout(wheelTimer);
+        if(overWheel||overPet){dock.classList.add('open');}
+        else{wheelTimer=setTimeout(()=>dock.classList.remove('open'),420);}
+      };
+      dock.addEventListener('pointerenter',()=>{overWheel=true;syncWheel();});
+      dock.addEventListener('pointerleave',()=>{overWheel=false;syncWheel();});
+      window.addEventListener('message',e=>{
+        if(e.origin===location.origin&&e.data?.type==='pet-wheel-hover'){
+          overPet=!!e.data.on;syncWheel();
+        }
+      });
       wv.addEventListener('message',e=>{
         if(e.data==='pet:pinned:1'||e.data==='pet:pinned:0'){
           pin.setAttribute('aria-pressed',String(e.data==='pet:pinned:1'));

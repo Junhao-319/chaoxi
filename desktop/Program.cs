@@ -789,7 +789,7 @@ namespace Cabinet
                 MinimumSize = new Size(Math.Min(area.Width, PetPixels(184)), Math.Min(area.Height, PetPixels(300)));
                 Bounds = FitWindow(new Rectangle(area.Right - gap - w, area.Bottom - gap - h, w, h), area);
                 BackColor = PetKey;
-                web.DefaultBackgroundColor = Color.Transparent;
+                web.DefaultBackgroundColor = PetKey;
                 TransparencyKey = PetKey;
                 TopMost = true;
                 try { int noRound = 1, noBorder = unchecked((int)0xFFFFFFFE); DwmSetWindowAttribute(Handle, 33, ref noRound, 4); DwmSetWindowAttribute(Handle, 34, ref noBorder, 4); } catch { }

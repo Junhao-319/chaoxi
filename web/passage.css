@@ -10,24 +10,38 @@ html.desktop-pet body,html.desktop-pet body #app,html.desktop-pet #side,html.des
   animation:none!important;transition:none!important;filter:none!important;translate:none!important;
 }
 html.desktop-pet body #app #side,html.desktop-pet body #app #stagePane,html.desktop-pet body #app #stageFrame {
-  position:fixed!important;display:block!important;inset:0 auto auto 0!important;width:100vw!important;height:calc(100vh - 48px)!important;
-  opacity:1!important;visibility:visible!important;background:transparent!important;transform:none!important;
+  position:fixed!important;display:block!important;inset:0 auto auto 0!important;width:100vw!important;height:100vh!important;
+  opacity:1!important;visibility:visible!important;background:#101c25!important;transform:none!important;
   margin:0!important;padding:0!important;pointer-events:auto!important;clip-path:none!important;
   border:0!important;border-radius:0!important;box-shadow:none!important;mask:none!important;
 }
 html.desktop-pet #stagePoster{display:block!important;position:absolute;z-index:2;width:70%;pointer-events:none}
 html.desktop-pet .pet-dock {
- position:fixed!important;bottom:8px;left:50%;transform:translateX(-50%)!important;display:flex!important;align-items:center;gap:2px;padding:3px 6px;
- z-index:2147483647!important;background:rgba(16,28,48,.88);border:1px solid rgba(232,195,122,.34);border-radius:999px;white-space:nowrap;
- pointer-events:auto!important;opacity:1!important;visibility:visible!important;animation:none!important;
- box-shadow:0 4px 14px rgba(0,0,0,.32)
+ position:fixed!important;right:12px;top:44%;transform:translateY(-50%) scale(.88)!important;
+ width:74px;height:164px;display:block!important;
+ z-index:2147483647!important;background:transparent!important;border:0!important;padding:0!important;
+ pointer-events:none!important;opacity:0!important;visibility:visible!important;
+ transition:opacity .2s ease,transform .22s cubic-bezier(.22,1,.36,1)!important;animation:none!important
 }
-html.desktop-pet .pet-dock button{background:transparent;color:#f6ebdd;padding:4px 7px;min-height:28px;border:0;border-radius:999px;font-size:12px;cursor:pointer}
-html.desktop-pet .pet-dock button:first-child{cursor:move}
-html.desktop-pet .pet-dock button[aria-pressed=true]{color:#e8c37a;background:rgba(232,195,122,.16)}
-html.desktop-pet .pet-dock button:hover{background:rgba(255,255,255,.12)}
-html.desktop-pet .pet-dock button:active{background:rgba(255,255,255,.2)}
-html.desktop-pet .pet-dock button:focus-visible{outline:2px solid #ffcdac;outline-offset:-2px}
+html.desktop-pet .pet-dock.open {
+ opacity:1!important;transform:translateY(-50%) scale(1)!important;pointer-events:auto!important
+}
+html.desktop-pet .pet-dock button{
+ position:absolute!important;width:44px!important;height:44px!important;min-height:44px!important;padding:0!important;
+ display:grid!important;place-items:center!important;border-radius:50%!important;
+ background:#16243d!important;color:#f6ebdd!important;border:1px solid #e8c37a99!important;
+ font-size:12px!important;font-weight:600!important;cursor:pointer!important;
+ box-shadow:0 3px 10px rgba(0,0,0,.35)!important;
+ transition:transform .16s ease,background-color .16s ease,border-color .16s ease!important
+}
+html.desktop-pet .pet-dock button:nth-child(1){right:18px;top:0}
+html.desktop-pet .pet-dock button:nth-child(2){right:2px;top:40px}
+html.desktop-pet .pet-dock button:nth-child(3){right:2px;top:82px}
+html.desktop-pet .pet-dock button:nth-child(4){right:18px;top:120px}
+html.desktop-pet .pet-dock button[aria-pressed=true]{color:#e8c37a!important;border-color:#e8c37a!important}
+html.desktop-pet .pet-dock button:hover{background:#23395c!important;transform:scale(1.08)!important}
+html.desktop-pet .pet-dock button:active{transform:scale(.95)!important}
+html.desktop-pet .pet-dock button:focus-visible{outline:2px solid #ffcdac;outline-offset:2px}
 }
 #stageActionFeedback[data-aside]{background:#141f40;color:#fff3e4;border:1px solid var(--tu-line);text-align:center;text-wrap:balance}
 html:is([data-light=day],[data-light=dawn]) #stageActionFeedback[data-aside]{background:#fff3e4;color:#141f40}
