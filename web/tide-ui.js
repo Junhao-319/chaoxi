@@ -1072,31 +1072,41 @@ const TideUI=(()=>{
       const pet=mk('<svg viewBox="0 0 16 16"><path d="M2 8Q7 1 12 7L15 4V12L12 9Q7 15 2 8Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="6" cy="7.5" r="1" fill="currentColor"/></svg>','桌宠模式','win:pet','pet-launch');
       const dock=document.createElement('div');
       dock.className='pet-dock';
-      const act=document.createElement('button');
-      act.textContent='动作';act.title='互动动作';
-      act.onclick=()=>{
-        const f=document.getElementById('stageFrame');
-        const cues=['开心','害羞','调皮','心动'];
-        const cue=cues[Math.floor(Math.random()*cues.length)];
-        f?.contentWindow?.postMessage({type:'chaoxi',kind:'react',cue},location.origin);
+      const mkW=(svg,title,onClick)=>{
+        const b=document.createElement('button');
+        b.type='button';b.innerHTML=svg;b.title=title;b.setAttribute('aria-label',title);
+        b.addEventListener('pointerdown',e=>e.stopPropagation());
+        b.addEventListener('click',e=>{e.stopPropagation();onClick(b);});
+        return b;
       };
-      const chatBtn=document.createElement('button');
-      chatBtn.textContent='对话';chatBtn.title='打开聊天';
-      chatBtn.onclick=()=>{location.hash='#/chat';wv.postMessage('win:restore');};
-      const pin=document.createElement('button');
-      pin.textContent='置顶';pin.title='切换置顶';
+      let actIdx=0;
+      const act=mkW('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>','互动动作',()=>{
+        const f=document.getElementById('stageFrame');
+        const cues=['开心','害羞','调皮','心动','温柔','惊讶'];
+        const cue=cues[actIdx++%cues.length];
+        f?.contentWindow?.postMessage({type:'chaoxi',kind:'reaction',cue,turn:Date.now()},location.origin);
+      });
+      const chatBtn=mkW('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>','打开对话',()=>{
+        dock.classList.remove('open');
+        location.hash='#/chat';
+        wv.postMessage('win:restore');
+      });
+      const pin=mkW('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 1 1 0 0 0 0-2H8a1 1 0 0 0 0 2 1 1 0 0 1 1 1z"/></svg>','切换置顶',()=>{
+        wv.postMessage('win:pin');
+      });
       pin.setAttribute('aria-pressed','true');
-      pin.onclick=()=>wv.postMessage('win:pin');
-      const restore=document.createElement('button');
-      restore.textContent='返回';restore.title='返回潮汐';
-      restore.onclick=()=>wv.postMessage('win:restore');
+      pin.title='已置顶（点击取消）';
+      const restore=mkW('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>','返回潮汐',()=>{
+        dock.classList.remove('open');
+        wv.postMessage('win:restore');
+      });
       dock.append(act,chatBtn,pin,restore);
       document.body.append(dock);
       let wheelTimer=0, overWheel=false, overPet=false;
       const syncWheel=()=>{
         clearTimeout(wheelTimer);
         if(overWheel||overPet){dock.classList.add('open');}
-        else{wheelTimer=setTimeout(()=>dock.classList.remove('open'),420);}
+        else{wheelTimer=setTimeout(()=>dock.classList.remove('open'),520);}
       };
       dock.addEventListener('pointerenter',()=>{overWheel=true;syncWheel();});
       dock.addEventListener('pointerleave',()=>{overWheel=false;syncWheel();});
@@ -1107,7 +1117,9 @@ const TideUI=(()=>{
       });
       wv.addEventListener('message',e=>{
         if(e.data==='pet:pinned:1'||e.data==='pet:pinned:0'){
-          pin.setAttribute('aria-pressed',String(e.data==='pet:pinned:1'));
+          const on=e.data==='pet:pinned:1';
+          pin.setAttribute('aria-pressed',String(on));
+          pin.title=on?'已置顶（点击取消）':'未置顶（点击置顶）';
         }
       });
       const syncPetPointer=()=>wv.postMessage(!reducedUI.matches && !document.hidden &&

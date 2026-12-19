@@ -609,6 +609,10 @@ namespace Cabinet
     {
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MARGINS { public int Left, Right, Top, Bottom; }
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmExtendFrameIntoClientArea(IntPtr window, ref MARGINS margins);
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
         [DllImport("user32.dll")]
@@ -788,11 +792,19 @@ namespace Cabinet
                 int w = PetPixels(304), h = PetPixels(508), gap = PetPixels(24);
                 MinimumSize = new Size(Math.Min(area.Width, PetPixels(184)), Math.Min(area.Height, PetPixels(300)));
                 Bounds = FitWindow(new Rectangle(area.Right - gap - w, area.Bottom - gap - h, w, h), area);
-                BackColor = PetKey;
-                web.DefaultBackgroundColor = PetKey;
-                TransparencyKey = PetKey;
+                TransparencyKey = Color.Empty;
+                BackColor = Color.Black;
+                web.DefaultBackgroundColor = Color.Transparent;
                 TopMost = true;
-                try { int noRound = 1, noBorder = unchecked((int)0xFFFFFFFE); DwmSetWindowAttribute(Handle, 33, ref noRound, 4); DwmSetWindowAttribute(Handle, 34, ref noBorder, 4); } catch { }
+                try
+                {
+                    int noRound = 1, noBorder = unchecked((int)0xFFFFFFFE);
+                    DwmSetWindowAttribute(Handle, 33, ref noRound, 4);
+                    DwmSetWindowAttribute(Handle, 34, ref noBorder, 4);
+                    var glass = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+                    DwmExtendFrameIntoClientArea(Handle, ref glass);
+                }
+                catch { }
             }
             else
             {
@@ -801,7 +813,15 @@ namespace Cabinet
                 BackColor = Color.FromArgb(16, 19, 35);
                 web.DefaultBackgroundColor = BackColor;
                 MinimumSize = new Size(460, 620);
-                try { int round = 2, border = ColorTranslator.ToWin32(Color.FromArgb(62, 66, 82)); DwmSetWindowAttribute(Handle, 33, ref round, 4); DwmSetWindowAttribute(Handle, 34, ref border, 4); } catch { }
+                try
+                {
+                    var noGlass = new MARGINS { Left = 0, Right = 0, Top = 0, Bottom = 0 };
+                    DwmExtendFrameIntoClientArea(Handle, ref noGlass);
+                    int round = 2, border = ColorTranslator.ToWin32(Color.FromArgb(62, 66, 82));
+                    DwmSetWindowAttribute(Handle, 33, ref round, 4);
+                    DwmSetWindowAttribute(Handle, 34, ref border, 4);
+                }
+                catch { }
                 if (!mainBounds.IsEmpty) Bounds = FitWindow(mainBounds, Screen.FromRectangle(mainBounds).WorkingArea);
                 if (mainMaximized) WindowState = FormWindowState.Maximized;
             }
