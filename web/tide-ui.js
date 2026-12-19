@@ -1082,9 +1082,11 @@ const TideUI=(()=>{
       let actIdx=0;
       const act=mkW('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>','互动动作',()=>{
         const f=document.getElementById('stageFrame');
-        const cues=['开心','害羞','调皮','心动','温柔','惊讶'];
-        const cue=cues[actIdx++%cues.length];
-        f?.contentWindow?.postMessage({type:'chaoxi',kind:'reaction',cue,turn:Date.now()},location.origin);
+        const exps=['脸红','爱心眼','＞＜','兔牙','屑屑眼','圈圈眼'];
+        const name=exps[actIdx%exps.length];
+        const idx=actIdx%12;
+        actIdx++;
+        f?.contentWindow?.postMessage({type:'chaoxi',kind:'reaction',name,group:'Emotion',index:idx,cue:name,turn:Date.now()},location.origin);
       });
       const chatBtn=mkW('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>','打开对话',()=>{
         dock.classList.remove('open');

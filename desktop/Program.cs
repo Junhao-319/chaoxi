@@ -779,6 +779,7 @@ namespace Cabinet
             catch (EntryPointNotFoundException) { return logical; }
         }
         private bool mainMaximized;
+        private FormBorderStyle mainBorder = FormBorderStyle.Sizable;
 
         private void SetPetMode(bool enabled)
         {
@@ -787,8 +788,10 @@ namespace Cabinet
             {
                 mainMaximized = WindowState == FormWindowState.Maximized;
                 mainBounds = mainMaximized ? RestoreBounds : Bounds;
+                mainBorder = FormBorderStyle;
                 Rectangle area = Screen.FromControl(this).WorkingArea;
                 WindowState = FormWindowState.Normal;
+                FormBorderStyle = FormBorderStyle.None;
                 int w = PetPixels(304), h = PetPixels(508), gap = PetPixels(24);
                 MinimumSize = new Size(Math.Min(area.Width, PetPixels(184)), Math.Min(area.Height, PetPixels(300)));
                 Bounds = FitWindow(new Rectangle(area.Right - gap - w, area.Bottom - gap - h, w, h), area);
@@ -812,6 +815,7 @@ namespace Cabinet
                 TransparencyKey = Color.Empty;
                 BackColor = Color.FromArgb(16, 19, 35);
                 web.DefaultBackgroundColor = BackColor;
+                FormBorderStyle = mainBorder;
                 MinimumSize = new Size(460, 620);
                 try
                 {
@@ -824,6 +828,7 @@ namespace Cabinet
                 catch { }
                 if (!mainBounds.IsEmpty) Bounds = FitWindow(mainBounds, Screen.FromRectangle(mainBounds).WorkingArea);
                 if (mainMaximized) WindowState = FormWindowState.Maximized;
+                Activate();
             }
             petPointer.Stop();
             lastPetPoint = null;
