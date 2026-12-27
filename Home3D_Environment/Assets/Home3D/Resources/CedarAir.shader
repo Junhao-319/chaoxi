@@ -7,6 +7,7 @@ Shader "Home/CedarAir" {
  #pragma vertex vert
  #pragma fragment frag
  #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+ #pragma multi_compile_fragment _ _LIGHT_COOKIES
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -28,12 +29,21 @@ Shader "Home/CedarAir" {
    float phase=.42+.53*facing*facing+1.76*forward+1.65*pow(facing,54);
    float gold=_GardenSky.y,cloud=_GardenSky.z;
    float visibilitySum=0, opticalDepth=0;
+   // Coarse along-ray interpolation of the actual directional cloud-cookie
+   // transmittance. The physical scene shadow is still sampled at each step.
+   const float3 luminance=float3(.2126,.7152,.0722);
+   float c0=dot(SampleMainLightCookie(eye),luminance);
+   float c1=dot(SampleMainLightCookie(eye+ray*reach*.3333),luminance);
+   float c2=dot(SampleMainLightCookie(eye+ray*reach*.6667),luminance);
+   float c3=dot(SampleMainLightCookie(eye+ray*reach),luminance);
+   float cloudContrast=max(max(c0,c1),max(c2,c3))-min(min(c0,c1),min(c2,c3));
    float veil=0,litVeil=0;
    float dawn=1-smoothstep(7.15,9.25,_GardenSky.w);
    float moisture=max(gold*(.38+.62*dawn)*(1-.64*cloud),.30*_OrchardAir.z+.22*_OrchardAir.w);
    float2 drift=float2(.00163,.00074)*_Time.y;
    int n=(int)_AirLight.w;
    float stepSize=reach/n;
+   float extinctionPerM=.0054+.0108*cloud+.0069*gold;
    [loop]for(int k=0;k<n;k++){
      float t=(k+.5+.66*(jitter-.5))*stepSize;
      float3 pos=eye+ray*t;
@@ -44,8 +54,12 @@ Shader "Home/CedarAir" {
      float height=exp2(-.255*max(0,pos.y-2.2));
      float atWindow=1-smoothstep(.3,5.2,min(room.x,room.z));
      float rho=height*(1+interior*(1.05+3.2*atWindow))*(1-.42*t/_AirLight.z);
-     float lit=saturate((visibility-.125)*1.143);
-     visibilitySum+=lit*rho;
+     float fraction=saturate(t/max(.001,reach))*3;
+     float c=fraction<1?lerp(c0,c1,fraction):fraction<2?lerp(c1,c2,fraction-1):lerp(c2,c3,fraction-2);
+     float lit=saturate((visibility-.105)*1.117)*(.12+.88*saturate(c));
+     // Beer-Lambert attenuation from the observer to this world-space sample.
+     float transmitted=exp(-opticalDepth*stepSize*extinctionPerM);
+     visibilitySum+=lit*rho*transmitted;
      // Pool mist in open, low ground only. Stop at visible geometry.
      if(moisture>.018 && pos.y<5.7 && interior<.99){
          float2 bank=(pos.xz-float2(5,-4))*float2(.116,.178);
@@ -70,13 +84,13 @@ Shader "Home/CedarAir" {
      opticalDepth+=rho*(1-.78*interior);
    }
    float3 key=lerp(float3(1,.87,.67),float3(1,.61,.29),gold);key=lerp(key,float3(.81,.874,.96),.73*_OrchardAir.z+.38*_OrchardAir.w);
-   float density=_AirLight.x*stepSize;
+   float density=_AirLight.x*stepSize*(1+.47*gold*(1-cloud));
    float scatter=1-exp2(-visibilitySum*density);
-   float extinction=1-exp2(-opticalDepth*stepSize*(.0067+.014*cloud+.009*gold));
+   float extinction=1-exp(-opticalDepth*stepSize*extinctionPerM);
    float3 fill=lerp(float3(.397,.482,.58),float3(.437,.398,.406),gold);fill=lerp(fill,float3(.54,.60,.65),.40*_OrchardAir.w);
-   float shaft=smoothstep(.08,.72,visibilitySum/max(.001,opticalDepth))*(1-cloud);
-   float3 light=key*phase*scatter*(1-.86*cloud)*(.13+.87*_GardenSky.x);
-   light*=1+shaft*gold*.135*(1-_AirLight.y);
+   float shaft=smoothstep(.08,.70,visibilitySum/max(.001,opticalDepth))*(.18+.82*(1-cloud)+.38*cloudContrast);
+   float3 light=key*phase*scatter*(1-.71*cloud)*(.10+.90*_GardenSky.x);
+   light*=1+shaft*(.29*gold+.45*cloudContrast)*(1-.50*_AirLight.y);
    fill=lerp(fill,float3(.259,.376,.514),.29*(1-gold)*smoothstep(9,27,reach));
    light+=fill*extinction*(.68+.14*cloud);
    float mist=1-exp2(-veil*stepSize*.067*moisture);

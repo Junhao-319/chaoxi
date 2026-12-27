@@ -112,9 +112,10 @@ public class Home3DInteractionManager : MonoBehaviour
         player.SyncView();
     }
     readonly Vector4[] nearbyLanterns=new Vector4[6];
+    readonly Vector4[] nearbyLanternColors40=new Vector4[6];
     readonly float[] lampCost=new float[6];
     void PlantLighting(){
-        for(int j=0;j<6;j++){nearbyLanterns[j]=Vector4.zero;lampCost[j]=260;}
+        for(int j=0;j<6;j++){nearbyLanterns[j]=Vector4.zero;nearbyLanternColors40[j]=Vector4.zero;lampCost[j]=260;}
         if(lit)foreach(var l in garden){
             if(!l||!l.isActiveAndEnabled)continue;
             var p=l.transform.position;
@@ -122,12 +123,14 @@ public class Home3DInteractionManager : MonoBehaviour
             if(d>=lampCost[5])continue;
             int k=5;
             while(k>0&&lampCost[k-1]>d){
-                nearbyLanterns[k]=nearbyLanterns[k-1];lampCost[k]=lampCost[k-1];k--;
+                nearbyLanterns[k]=nearbyLanterns[k-1];nearbyLanternColors40[k]=nearbyLanternColors40[k-1];lampCost[k]=lampCost[k-1];k--;
             }
             lampCost[k]=d;
             nearbyLanterns[k]=new Vector4(p.x,p.y,p.z,Mathf.Min(l.intensity,5)*.25f);
+            Color c=QualitySettings.activeColorSpace==ColorSpace.Linear?l.color.linear:l.color;nearbyLanternColors40[k]=new Vector4(c.r,c.g,c.b,1);
         }
         Shader.SetGlobalVectorArray("_BorderLamps",nearbyLanterns);
+        Shader.SetGlobalVectorArray("_BorderLampColors40",nearbyLanternColors40);
     }
     public bool PreferencesSafe38=>player&&!player.menu&&!player.seated&&!flying&&!(photo&&photo.Active)&&!(domestic&&domestic.DeskActive)&&!(hammock&&hammock.Resting)&&!(naturalist&&(naturalist.Reading||naturalist.Held>=0))&&!(winter&&winter.Riding)&&!(tent&&tent.Resting)&&!(skiff&&skiff.Active)&&!(living&&living.field&&living.field.angling&&living.field.angling.Active)&&!(living&&living.sessions&&living.sessions.Active)&&!(pavilion&&pavilion.Tea&&pavilion.Tea.Active)&&!(tea&&tea.Active)&&!(kitchen&&kitchen.Cutting);
     void LateUpdate(){

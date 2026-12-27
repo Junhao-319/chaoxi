@@ -1,0 +1,18 @@
+#pragma kernel CloudTau42
+#pragma target 5.0
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+TEXTURE3D(_VaporField);SAMPLER(sampler_VaporField);
+float4 _GardenSky,_OrchardAir,_SkyTravel31;
+#include "Assets/Home3D/CloudField40.hlsl"
+RWTexture3D<float> _CloudTauOut42;
+float4 _CacheExtent42; // center x/z in metres, horizontal span, unused
+float4 _CacheSize42; // width,height,depth, next z
+float3 _CloudCacheDirection42;
+[numthreads(8,8,2)]
+void CloudTau42(uint3 tid:SV_DispatchThreadID){
+ uint3 at=tid+uint3(0,0,uint(_CacheSize42.w));
+ if(at.x>=uint(_CacheSize42.x)||at.y>=uint(_CacheSize42.y)||at.z>=uint(_CacheSize42.z))return;
+ float3 uv=(float3(at)+.5)/_CacheSize42.xyz;
+ float3 p=float3(_CacheExtent42.x+(uv.x-.5)*_CacheExtent42.z,_CloudVolume40.x+uv.z*_CloudVolume40.y,_CacheExtent42.y+(uv.y-.5)*_CacheExtent42.z);
+ _CloudTauOut42[at]=HomeCloudColumn40(p+_CloudCacheDirection42*3.5,_CloudCacheDirection42,4);
+}

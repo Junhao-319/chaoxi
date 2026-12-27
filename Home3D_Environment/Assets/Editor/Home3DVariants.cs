@@ -5,11 +5,11 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // Only applies to the fixed Windows showcase. It has three terrain layers,
-// no terrain holes, baked lighting, projector cookies or LOD crossfades.
+// no terrain holes, baked lighting or LOD crossfades. Directional cloud cookies and native material detail must retain their actual variants.
 public sealed class Home3DVariants:IPreprocessShaders {
     public int callbackOrder=>10000;
     static readonly HashSet<string> unused=new(){
-        "LIGHTMAP_ON","DYNAMICLIGHTMAP_ON","_LIGHT_COOKIES","LOD_FADE_CROSSFADE",
+        "LIGHTMAP_ON","DYNAMICLIGHTMAP_ON","LOD_FADE_CROSSFADE",
         "DEBUG_DISPLAY","_SHADOWS_SOFT_LOW","_SHADOWS_SOFT_MEDIUM",
         "_DBUFFER_MRT1","_DBUFFER_MRT2","_DBUFFER_MRT3","_SCREEN_SPACE_REFLECTION"
     };

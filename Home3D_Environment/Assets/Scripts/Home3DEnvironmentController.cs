@@ -177,6 +177,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
     Transform hours,minutes;
     Material village;
     ReflectionProbe hearth;
+    HomeRoomReflection41 roomReflect41;
     ParticleSystem.Particle[] drops=new ParticleSystem.Particle[6000];
     public string Status=>Seasons[season]+" "+(mode==0?"自动":phase==2?"白天":phase==3?"晚霞":"夜间")+" "+WeatherNames[sky]+" · "+profiles[quality];
     public void BuildClimate(){mode=3;season=1;hour=17.5f;phase=3;Apply();}
@@ -198,13 +199,24 @@ public class Home3DEnvironmentController:MonoBehaviour {
         Terrain.activeTerrain.detailObjectDistance=new[]{9,16,20,24}[quality];
         Terrain.activeTerrain.detailObjectDensity=new[]{.64f,.94f,1f,1f}[quality];
         GetComponent<HomePondReflection>().interval=new[]{12,7,5,3}[quality];
-        Shader.SetGlobalFloat("_CloudSteps",quality==0?7:quality==1?18:quality==2?23:30);
+        Shader.SetGlobalFloat("_CloudSteps",quality==0?10:quality==1?22:quality==2?29:38);
         Debug.Log("QUALITY "+profiles[quality]);
     }
     readonly System.Collections.Generic.List<Light> bounce=new();
     readonly System.Collections.Generic.List<MeshRenderer> shades=new();
     readonly System.Collections.Generic.List<ParticleSystem> fireflies=new();
     Texture3D vapor;
+    Texture2D cloudMacro43,cloudRegion43;
+    readonly bool requestField43=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--cloud-prune43-off")<0;
+    bool field43;
+    HomeCloudTransport42 transport42;
+    static Texture2D CloudSlice43(byte[] vox,float y,string label){
+        const int n=96;float texel=y*n-.5f;int lower=Mathf.FloorToInt(texel);float w=texel-lower;int upper=(lower+1)%n;lower=(lower+n)%n;
+        var data=new float[n*n];
+        for(int z=0;z<n;z++)for(int x=0;x<n;x++)data[x+z*n]=Mathf.LerpUnclamped(vox[x+lower*n+z*n*n]/255f,vox[x+upper*n+z*n*n]/255f,w);
+        var t=new Texture2D(n,n,TextureFormat.RFloat,false,true){name=label,wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Bilinear};t.SetPixelData(data,0);t.Apply(false,true);return t;
+    }
+
     MeshRenderer airScreen;
     Material airMat;
     void LightingRig(){
@@ -216,9 +228,13 @@ public class Home3DEnvironmentController:MonoBehaviour {
         airScreen=plane.AddComponent<MeshRenderer>();airScreen.sharedMaterial=airMat;
         airScreen.shadowCastingMode=ShadowCastingMode.Off;airScreen.allowOcclusionWhenDynamic=false;
         vapor=new Texture3D(96,96,96,TextureFormat.R8,true){wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear};
-        vapor.SetPixelData(Resources.Load<TextAsset>("ValleyVapor").bytes,0);
+        var rawVapor=Resources.Load<TextAsset>("ValleyVapor").bytes;
+        vapor.SetPixelData(rawVapor,0);
         vapor.Apply(true,true);
         Shader.SetGlobalTexture("_VaporField",vapor);
+        field43=requestField43&&SystemInfo.SupportsTextureFormat(TextureFormat.RFloat);
+        if(field43){cloudMacro43=CloudSlice43(rawVapor,.423f,"Actual fixed-Y macro sample of vapor");cloudRegion43=CloudSlice43(rawVapor,.619f,"Actual fixed-Y regional sample of vapor");Shader.SetGlobalTexture("_CloudMacroSlice43",cloudMacro43);Shader.SetGlobalTexture("_CloudRegionSlice43",cloudRegion43);}
+        Shader.SetGlobalFloat("_CloudBoundPrune43",field43?1:0);transport42=new HomeCloudTransport42(vapor,cloudMacro43,cloudRegion43,field43);Debug.Log("CLOUD43 exact field slices and analytical early exit="+field43);
         sun.shadows=LightShadows.Soft;sun.shadowStrength=.884f;
         sun.shadowBias=.034f;sun.shadowNormalBias=.145f;
         lamp=new Material(lamp);
@@ -304,32 +320,56 @@ public class Home3DEnvironmentController:MonoBehaviour {
         }
     }
 
-    Texture2D cloudShadow;
+    RenderTexture cloudShadow;
+    Material cloudCookie40;
+    float nextCloud40=-1;Vector3 previousCloudSun40;Vector4 previousCloudState40;
+    readonly bool cookieAdvect43=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--cookie-advection43-off")<0;
+    Vector2 cookieTravel43,cookieBase43;int cookieActualRenders43,cookieAdvectedFrames43;
     UniversalAdditionalLightData sunlight;
     void BuildCloudShadow(){
         if(!sun||sun.cookie)return;
-        const int n=192;
-        var pixels=new Color32[n*n];
-        // Sample a closed surface in noise space to keep the repeating shadow seamless.
-        for(int i=0;i<n*n;i++){
-            float u=i%n/(float)n,v=i/n/(float)n;
-            float Layer(float scale,float seed){
-                float Sample(float x,float y)=>Mathf.PerlinNoise(seed+x*scale,37+y*scale);
-                float x=Mathf.SmoothStep(0,1,u),y=Mathf.SmoothStep(0,1,v);
-                return Mathf.Lerp(Mathf.Lerp(Sample(u,v),Sample(u-1,v),x),
-                    Mathf.Lerp(Sample(u,v-1),Sample(u-1,v-1),x),y);
-            }
-            float density=.58f*Layer(4,10.27f)+.27f*Layer(9,19.43f)+.11f*Layer(20,29.8f)+.04f*Layer(48,55.71f);
-            byte transmission=(byte)Mathf.RoundToInt(255*Mathf.SmoothStep(1,.64f,(density-.35f)/.32f));
-            pixels[i]=new Color32(transmission,transmission,transmission,255);
-        }
-        cloudShadow=new Texture2D(n,n,TextureFormat.RGBA32,true,true){wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear};
-        cloudShadow.SetPixels32(pixels);cloudShadow.Apply(true,true);
-        sunlight=sun.GetUniversalAdditionalLightData();
-        sunlight.lightCookieSize=new Vector2(92,84);
+        var shader=Resources.Load<Shader>("CloudCookie40");
+        if(!shader){Debug.LogError("CLOUD40 no actual cookie shader");return;}
+        cloudCookie40=new Material(shader){name="World cloud light transmittance"};
+        cloudShadow=new RenderTexture(256,256,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear){name="Actual world cloud light column",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+        cloudShadow.Create();var prior=RenderTexture.active;try{Graphics.Blit(Texture2D.whiteTexture,cloudShadow);}finally{RenderTexture.active=prior;}
+        sunlight=sun.GetUniversalAdditionalLightData();sunlight.lightCookieSize=new Vector2(520,360);
         sun.cookie=cloudShadow;
+        Debug.Log("CLOUD40 actual directional shadow RT 256x256 world 520x360m");
     }
-    void OnDestroy(){if(impactField)Destroy(impactField);foreach(var ps in new[]{weather,flakes,beads})if(ps){Destroy(ps.GetComponent<ParticleSystemRenderer>().sharedMaterial);Destroy(ps.gameObject);}foreach(var ink in signMaterials)if(ink)Destroy(ink);if(cloudShadow){if(sun&&sun.cookie==cloudShadow)sun.cookie=null;Destroy(cloudShadow);}if(airMat)Destroy(airMat);if(vapor){Destroy(vapor);if(lamp)Destroy(lamp);}if(wing)Destroy(wing);if(wingDye)Destroy(wingDye);foreach(var i in insects)if(i)Destroy(i.gameObject);if(cricket){Destroy(cricket.clip);Destroy(cricket.gameObject);}if(drip){Destroy(drip.clip);Destroy(drip.gameObject);}if(eaves){Destroy(eaves.GetComponent<Renderer>().sharedMaterial);Destroy(eaves.gameObject);}}
+    void UpdateCloudCookie40(){
+        if(!cloudShadow||!cloudCookie40||!sunlight||!vapor)return;
+        var dir=-sun.transform.forward;
+        var state=new Vector4(cloud,rain,snow,daylight);
+        var travel=skyTravel31+new Vector2(.09f*rain,.075f*snow);
+        if(cookieAdvect43&&cookieActualRenders43>0){
+            // The actual density is translated exactly in horizontal world space.
+            // A world point samples the prior cloud column at world+shift, so
+            // subtract its projected local-light X/Y offset. No lower-resolution
+            // or skipped dynamic weather: refresh whenever the field changes.
+            Vector2 delta=(travel-cookieTravel43)/.00034f;
+            Vector3 worldShift=new Vector3(delta.x,0,delta.y);
+            Vector2 projected=new Vector2(Vector3.Dot(worldShift,sun.transform.right),Vector3.Dot(worldShift,sun.transform.up));
+            if(projected.sqrMagnitude<1764f&&Vector3.Angle(dir,previousCloudSun40)<.16f&&Mathf.Abs(state.x-previousCloudState40.x)<.0025f&&Mathf.Abs(state.z-previousCloudState40.z)<.005f){
+                sunlight.lightCookieOffset=cookieBase43-projected;cookieAdvectedFrames43++;return;
+            }
+        }
+        if(Time.unscaledTime<nextCloud40&&Vector3.Angle(dir,previousCloudSun40)<.56f&&(state-previousCloudState40).sqrMagnitude<.00065f)return;
+        nextCloud40=Time.unscaledTime+.38f;previousCloudSun40=dir;previousCloudState40=state;
+        // URP projects onto the directional light's local X/Y plane. The
+        // cookie is generated on the inverse of that real projection, so a
+        // world point and its sun ray cross the identical moving cloud field.
+        Vector3 local=sun.transform.InverseTransformPoint(new Vector3(-5,7,10));
+        sunlight.lightCookieOffset=new Vector2(local.x,local.y);cookieBase43=sunlight.lightCookieOffset;cookieTravel43=travel;cookieActualRenders43++;
+        Vector3 center=sun.transform.TransformPoint(new Vector3(local.x,local.y,0));
+        cloudCookie40.SetVector("_CloudCookieCenter40",center);
+        cloudCookie40.SetVector("_CloudCookieX40",sun.transform.TransformVector(Vector3.right*sunlight.lightCookieSize.x));
+        cloudCookie40.SetVector("_CloudCookieY40",sun.transform.TransformVector(Vector3.up*sunlight.lightCookieSize.y));
+        cloudCookie40.SetVector("_CloudCookieDir40",dir);
+        var prior=RenderTexture.active;try{Graphics.Blit(Texture2D.whiteTexture,cloudShadow,cloudCookie40,0);}finally{RenderTexture.active=prior;}
+    }
+
+    void OnDestroy(){Debug.Log($"COOKIE43_RESULT actualMapRenders={cookieActualRenders43} advectedFrames={cookieAdvectedFrames43} advectionEnabled={cookieAdvect43}");if(transport42!=null)transport42.Dispose();if(cloudMacro43)Destroy(cloudMacro43);if(cloudRegion43)Destroy(cloudRegion43);if(roomReflect41!=null)roomReflect41.Dispose();if(impactField)Destroy(impactField);foreach(var ps in new[]{weather,flakes,beads})if(ps){Destroy(ps.GetComponent<ParticleSystemRenderer>().sharedMaterial);Destroy(ps.gameObject);}foreach(var ink in signMaterials)if(ink)Destroy(ink);if(cloudShadow){if(sun&&sun.cookie==cloudShadow)sun.cookie=null;cloudShadow.Release();Destroy(cloudShadow);}if(cloudCookie40)Destroy(cloudCookie40);if(airMat)Destroy(airMat);if(vapor){Destroy(vapor);if(lamp)Destroy(lamp);}if(wing)Destroy(wing);if(wingDye)Destroy(wingDye);foreach(var i in insects)if(i)Destroy(i.gameObject);if(cricket){Destroy(cricket.clip);Destroy(cricket.gameObject);}if(drip){Destroy(drip.clip);Destroy(drip.gameObject);}if(eaves){Destroy(eaves.GetComponent<Renderer>().sharedMaterial);Destroy(eaves.gameObject);}}
     readonly System.Collections.Generic.List<Material> signMaterials=new();
     void PlaceSigns(){
         var shader=Resources.Load<Shader>("HomeLettering");
@@ -410,7 +450,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         LightingRig();
         quality=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--balanced")>=0?1:2;SetDetail(quality<=1);
         hours=GameObject.Find("Hour hand")?.transform;minutes=GameObject.Find("Minute hand")?.transform;
-        hearth=FindFirstObjectByType<ReflectionProbe>();
+        hearth=FindFirstObjectByType<ReflectionProbe>();roomReflect41=new HomeRoomReflection41(hearth,GetComponent<Camera>(),airScreen);
         season=System.DateTime.Now.Month%12/3;season=(season+3)%4;
         hour=(float)System.DateTime.Now.TimeOfDay.TotalHours;
         pondAudio=Ambience("Pond spring",new Vector3(4,2,1),0);pondFilter=pondAudio.gameObject.AddComponent<AudioLowPassFilter>();
@@ -635,8 +675,9 @@ public class Home3DEnvironmentController:MonoBehaviour {
         if(minutes)minutes.localRotation=Quaternion.Euler(0,0,-hour*360);
         Apply();
         Atmosphere();
-        if(hearth&&Time.time>=probeDue&&(!balanced||inside>.32f||(transform.position-hearth.transform.position).sqrMagnitude<144)){hearth.RenderProbe();probeDue=Time.time+24;}
+        if(roomReflect41!=null){bool forceProbe=probeDue<=0;roomReflect41.Tick(transform.position,new Vector4(daylight,cloud,warmth,.6f*rain+.4f*snow),forceProbe);if(forceProbe)probeDue=Time.time+24;}
     }
+    public bool ReflectionReady41()=>roomReflect41==null||roomReflect41.ReadyFor(transform.position,new Vector4(daylight,cloud,warmth,.6f*rain+.4f*snow));
     public void Room(bool on){
         room=on;
         panes.SetColor("_Glow",on?new Color(1.28f,.59f,.21f):new Color(.09f,.14f,.2f));
@@ -668,9 +709,9 @@ public class Home3DEnvironmentController:MonoBehaviour {
         daylight=Mathf.SmoothStep(0,1,(altitude+.18f)/.48f);
         float gold=Mathf.Exp(-Mathf.Pow(altitude*2.14f,2));
         if(airScreen){
-            float air=daylight*Mathf.Clamp01(altitude*10)*(1-cloud*.73f)*(1+.32f*inside*altitude)+(.17f*rain+.12f*snow)*daylight;
+            float air=daylight*Mathf.Clamp01(altitude*10)*(1-cloud*.64f)*(1+.38f*inside*altitude)+(.18f*rain+.12f*snow)*daylight;
             airScreen.enabled=quality>0&&air>.012f&&transform.position.y<22;
-            Shader.SetGlobalVector("_AirLight",new Vector4(air*Mathf.Lerp(.017f,.027f,gold),inside,quality==1?29:38,quality==1?22:quality==2?30:42));
+            Shader.SetGlobalVector("_AirLight",new Vector4(air*Mathf.Lerp(.018f,.032f,gold),inside,quality==1?35:48,quality==1?24:quality==2?32:44));
         }
         float wind=.38f+cloud*.59f+.13f*Mathf.Sin(Time.time*.49f)+.14f*Mathf.PerlinNoise(Time.time*.2f,9.8f);
         windSpeed=wind;
@@ -688,6 +729,8 @@ public class Home3DEnvironmentController:MonoBehaviour {
         Shader.SetGlobalVector("_GardenClimate",new Vector4(season,wind,wet,cover));
         Shader.SetGlobalVector("_SurfaceReservoirs",new Vector4(wet,shadeWet,cover,0));
         Shader.SetGlobalVector("_GardenSky",new Vector4(daylight,gold,cloud,hour));
+        float stormVolume=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.42f,.96f,cloud));
+        Shader.SetGlobalVector("_CloudVolume40",new Vector4(Mathf.Lerp(940f,610f,stormVolume)*(1-.085f*snow),Mathf.Lerp(520f,680f,stormVolume),.00034f,Mathf.Lerp(.0107f,.0159f,stormVolume)));
         float noon=Mathf.SmoothStep(0,1,(altitude-.52f)/.48f);
         float elevation=(altitude+.105f*Mathf.Sin(altitude*Mathf.PI))*(39f+12f*annual)-noon*(8.2f+5.3f*annual);
         // A continuous arc keeps the light, shadows and sky disc aligned across midnight.
@@ -704,15 +747,15 @@ public class Home3DEnvironmentController:MonoBehaviour {
         // weather changes the wood/water response; snow gets its own light balance.
         float showerKey=daylight*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.39f,.9f,cloud))*Mathf.Sqrt(rain)*(1-.74f*snow);
         float snowKey=daylight*Mathf.Clamp01(snow*1.28f)*(1-.67f*rain);
-        var softDir=(-sun.transform.forward+new Vector3(-.43f,.31f,.37f)).normalized;
+        var softDir=(-sun.transform.forward+Vector3.up*.31f).normalized;
         Shader.SetGlobalVector("_CloudWindow",new Vector4(softDir.x,softDir.y,softDir.z,showerKey));
         sun.color=Color.Lerp(new Color(.69f,.76f,.91f),Color.Lerp(new Color(1,.938f,.845f),new Color(1,.704f,.448f),gold),daylight);
         sun.shadowStrength=Mathf.Lerp(.949f,.424f,cloud*cloud)*(1-.19f*showerKey-.095f*snowKey);
-        if(cloudShadow){
-            var drift31=new Vector3(skyTravel31.x,0,skyTravel31.y)*96f;sunlight.lightCookieOffset=new Vector2(Vector3.Dot(drift31,sun.transform.right),Vector3.Dot(drift31,sun.transform.up));
-        }
+        UpdateCloudCookie40();
+        if(transport42!=null){var actual=-sun.transform.forward;var signed=actual*(hour<6||hour>18?-1:1);float darkness=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.235f,-.033f,signed.y));var source=darkness>.5f?-signed:signed;
+            transport42.Tick(transform.position,new Vector4(daylight,gold,cloud,hour),new Vector4(Mathf.Cos(windBearing),Mathf.Sin(windBearing),rain,snow),new Vector4(skyTravel31.x,skyTravel31.y,0,0),Shader.GetGlobalVector("_CloudVolume40"),source);}
         sun.color=Color.Lerp(sun.color,new Color(.897f,.93f,.973f),cloud*cloud*.79f);
-        sun.intensity=Mathf.Lerp(.365f,5.68f+1.62f*gold+.47f*noon,daylight)*(1-.882f*cloud*cloud)*(1-.21f*cloud)*(1-.24f*cloud*Mathf.PerlinNoise(Time.time*.038f,7.3f))*(1-Mathf.Exp(-altitude*altitude*340));
+        sun.intensity=Mathf.Lerp(.58f,5.68f+1.62f*gold+.47f*noon,daylight)*(1-.805f*cloud*cloud)*(1-.18f*cloud)*(1-Mathf.Exp(-altitude*altitude*340));
         sun.color=Color.Lerp(sun.color,new Color(.973f,.965f,.948f),.68f*showerKey+.35f*snowKey);
         sun.intensity*=1+.26f*showerKey+.19f*snowKey;
         if(village)village.SetColor("_EmissionColor",new Color(3.2f,1.42f,.52f)*(1-daylight));
@@ -724,7 +767,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         RenderSettings.fogDensity=(.0058f+.0085f*cloud+.0042f*rain+atmosphere+.005f*gold)*(1-.68f*inside)*(1-.25f*showerKey-.12f*snowKey);
         // Share the cloud base radiance with the ridge, forest and URP fog.
         float shower=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.36f,.935f,cloud))*Mathf.Sqrt(Mathf.Clamp01(rain))*(1-.87f*snow);
-        var rainAir=Color.Lerp(new Color(.009f,.016f,.029f),new Color(.126f,.151f,.176f),daylight);
+        var rainAir=Color.Lerp(new Color(.012f,.021f,.038f),new Color(.142f,.163f,.187f),daylight);
         rainAir=Color.Lerp(rainAir,new Color(.148f,.124f,.141f),gold*daylight*.61f);
         rainAir=Color.Lerp(rainAir,new Color(.159f,.171f,.177f),.62f*showerKey);
         Shader.SetGlobalVector("_RainAir",new Vector4(rainAir.r,rainAir.g,rainAir.b,shower));
@@ -735,7 +778,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         var snowAir=Color.Lerp(new Color(.109f,.15f,.229f),Color.Lerp(new Color(.71f,.767f,.829f),new Color(.817f,.702f,.652f),gold*.59f),daylight);
         RenderSettings.fogColor=Color.Lerp(Color.Lerp(fairFog,rainAir.gamma,shower),snowAir,veil);
         RenderSettings.ambientMode=AmbientMode.Trilight;
-        var ambient=Color.Lerp(new Color(.176f,.243f,.369f),Color.Lerp(new Color(.465f,.567f,.705f),new Color(.552f,.604f,.662f),cloud),daylight);
+        var ambient=Color.Lerp(new Color(.224f,.291f,.425f),Color.Lerp(new Color(.451f,.552f,.695f),new Color(.548f,.605f,.674f),cloud),daylight);
         warmth=Mathf.MoveTowards(warmth,room?1:0,Time.deltaTime*.86f);
         float nearbyLamp=0,nearbyWeight=0;
         foreach(var f in fixtures){

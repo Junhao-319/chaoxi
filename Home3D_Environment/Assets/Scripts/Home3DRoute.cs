@@ -245,6 +245,7 @@ public sealed class Home3DRoute:MonoBehaviour {
                 else {transform.position=v.at;transform.LookAt(v.look);cam.fieldOfView=v.lens;}
                 env.ReviewReference(v.season,v.weather,v.time);env.SettleRoom(v.time>17);env.SettlePrecipitation();
                 if(v.weather==7)GetComponent<Home3DSnowpack>().Step(.3f,1,0,-3,1,1);
+                if(args.Contains("--probe-room-settled")){float until=Time.unscaledTime+3.5f;while(!env.ReflectionReady41()&&Time.unscaledTime<until)yield return end;Debug.Log("PHOTO41_SETTLED "+v.label+" actualRoomReady="+env.ReflectionReady41());}
                 for(int j=0;j<18;j++){if(j>14)cam.Render();yield return end;}
                 RenderTexture.active=rt;tex.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0,false);RenderTexture.active=null;
                 File.WriteAllBytes(Path.Combine(dir,v.label+".jpg"),tex.EncodeToJPG(96));

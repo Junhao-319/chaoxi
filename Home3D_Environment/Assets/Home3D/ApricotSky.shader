@@ -25,6 +25,33 @@ SubShader {
  float rnd(float2 p){float3 a=frac(p.xyx*float3(.1031,.103,.0973));a+=dot(a,a.yzx+33.33);return frac((a.x+a.y)*a.z);}
  float vapor(float3 p){return SAMPLE_TEXTURE3D_LOD(_VaporField,sampler_VaporField,p,0).r;}
  float4 _OrchardAir,_RainAir,_SkyTravel31; float _ValleyFog;
+ #include "Assets/Home3D/CloudField40.hlsl"
+ TEXTURE3D(_CloudTauNear42);SAMPLER(sampler_CloudTauNear42);
+ TEXTURE3D(_CloudTauFar42);SAMPLER(sampler_CloudTauFar42);
+ float _CloudCacheValid42,_CloudCacheUse42;
+ float4 _CloudCacheExtent42,_CloudCacheAdvect42;
+ float HomeLightTau42(float3 world,float3 source){
+    float tau=0;bool sampled=false;
+    [branch]if(_CloudCacheValid42>.5&&_CloudCacheUse42>.5){
+      float2 horizontal=world.xz+_CloudCacheAdvect42.xy-_CloudCacheExtent42.xy;
+      float height=saturate((world.y-_CloudVolume40.x)/_CloudVolume40.y);
+      float2 f=horizontal/_CloudCacheExtent42.w+.5;
+      if(min(min(f.x,f.y),min(1-f.x,1-f.y))>.004){
+       float2 near=horizontal/_CloudCacheExtent42.z+.5;
+       float edge=min(min(near.x,near.y),min(1-near.x,1-near.y));
+       float nearWeight=smoothstep(.012,.068,edge);
+       if(nearWeight>.999){tau=SAMPLE_TEXTURE3D_LOD(_CloudTauNear42,sampler_CloudTauNear42,float3(near,height),0).r;}
+       else{
+        tau=SAMPLE_TEXTURE3D_LOD(_CloudTauFar42,sampler_CloudTauFar42,float3(f,height),0).r;
+        if(nearWeight>.001){float detail=SAMPLE_TEXTURE3D_LOD(_CloudTauNear42,sampler_CloudTauNear42,float3(near,height),0).r;tau=lerp(tau,detail,nearWeight);}
+       }
+       sampled=true;
+      }
+    }
+    [branch]if(!sampled)tau=HomeCloudColumn40(world+source*3.5,source,4);
+    return tau;
+ }
+
  float3 lights(float3 ray,float freq,float chance,float seed,float pixel){
     // Sparse point sources on a stereographic sky. Integrate tiny discs over the pixel footprint.
     float2 p=ray.xz/max(.12,1+ray.y)*freq+seed;
@@ -58,23 +85,6 @@ SubShader {
         +lights(starDir,412,.52,11,pixel)*(.18+2.44*dust) +lights(starDir,736,.73,71,pixel)*(.116+2.81*dust);
  }
 
- // Stratified cloud volume: a broad horizontally coherent water-content field
- // provides coverage, a vertical envelope sets cloud base and billowing tops,
- // and 3-D noise erodes the edge. There is no painted sky plate.
- float density(float3 p,float z,float cover,float regional){
-    float macro=vapor(float3(p.x*.63+.131,.423,p.z*.63+.721));
-    float moisture=.78*macro+.22*regional;
-    float cell=vapor(p*1.46+float3(.12,.09,.43));
-    float edge=vapor(p*5.31+cell*.118);
-    float storm=smoothstep(.42,.96,cover);
-    float tower=lerp(.58,.975,smoothstep(.37,.66,moisture));
-    float cap=lerp(tower,.82+.12*regional,storm);
-    float profile=smoothstep(.006,.155,z)*(1-smoothstep(cap*.69,cap,z));
-    float shape=moisture+.34*(cell-.46)+.127*(edge-.46);
-    float threshold=lerp(.567,.365,cover);
-    float bulk=saturate((shape-threshold-.087*(1-profile))*6.14)*profile;
-    return max(bulk,storm*.15*profile*smoothstep(.30,.56,regional));
- }
 
  half4 frag(V i):SV_Target{
     float3 d=unity_OrthoParams.w>.5?normalize(-UNITY_MATRIX_V[2].xyz):normalize(i.dir);
@@ -128,41 +138,43 @@ SubShader {
     float cirrus=smoothstep(.52,.77,ca+.12*(cb-.5));
     float3 scatter=lerp(float3(.010,.015,.031),gold*(.71+.25*mu),energy);
     sky=lerp(sky,scatter,cirrus*(.061+.12*cover)*smoothstep(.018,.23,y)*(1-.84*darkness));
-    if(y>.002){
+    // The actual world-space ray intersects the same slab used by the
+    // directional cookie. Light attenuation integrates along a second ray
+    // towards the solar/moon source through the stratified 3-D density.
+    float cloudFirst,cloudLast;
+    if(y>.006&&HomeCloudSlab40(_WorldSpaceCameraPos,d,cloudFirst,cloudLast)){
         int steps=(int)max(8.,_CloudSteps);
+        float stepM=(cloudLast-cloudFirst)/steps;
         float3 source=darkness>.5?-sun:sun;
-        float view=rcp(max(.15,y+.087));
-        float3 base=float3(d.x*view*.31,.245,d.z*view*.31)+wind+origin+float3(.13,.0,.47);
-        base.xz+=float2(.09*rain,.075*snow);
-        float3 delta=float3(d.x*view*(.151+.076*storm),.27+.072*storm,d.z*view*(.151+.076*storm));
-        float regional=vapor(float3(base.x*.29+.407,.619,base.z*.29+.183));
-        float3 ambient=lerp(float3(.005,.009,.020),lerp(float3(.337,.414,.534),float3(.205,.172,.23),dusk),energy);
-        ambient*=1-.38*storm+.31*snow-.22*rain;
-        float3 beam=lerp(float3(.022,.038,.072),gold*(1.13-.60*storm),energy);
-        float forward=pow(saturate(dot(d,source)),12);
+        float cosAngle=dot(d,source);
+        float phase=clamp(.38+.31*HomeHG40(cosAngle,.57)+.105*HomeHG40(cosAngle,.84),.39,3.1);
+        float forward=pow(saturate(cosAngle),15);
+        float3 ambient=lerp(float3(.008,.016,.033),lerp(float3(.285,.370,.515),float3(.195,.159,.253),dusk),energy);
+        ambient*=lerp(1,.65,storm)*(1+.23*snow-.14*rain);
+        float3 beam=lerp(float3(.034,.064,.117),gold*(1.12-.54*storm),energy);
         float trans=1;float3 sum=0;
-        // Screen-stable stratified jitter without high-frequency blue-noise stripes.
+        float lightTau=0;int lastLight=-100;
         float jitter=frac(52.982*frac(dot(i.pos.xy,float2(.06711056,.00583715))));
         [loop] for(int j=0;j<steps;j++){
-            float z=(j+.44+.12*jitter)/steps;
-            float3 p=base+delta*z;
-            float mass=density(p,z,cover,regional);
-            if(mass<.0015)continue;
-            float3 ahead=p+source*.076;
-            float canopy=vapor(float3(ahead.x*.63+.131,.423,ahead.z*.63+.721));
-            float litEdge=vapor(ahead*1.46+float3(.12,.09,.43));
-            float shade=saturate((.71*canopy+.29*litEdge-.529+.28*cover)*5.12);
-            float deepShade=saturate((vapor((p+source*.142)*1.46+float3(.12,.09,.43))-.45+.18*cover)*4);
-            float penetration=exp(-(shade*2.05+.79*deepShade)*(1-z)-mass*.97);
-            float silver=exp2(-mass*4.7)*saturate(1-shade)*(.12+1.14*forward);
-            float3 lit=ambient*(.54+.67*z+.26*(1-mass))+beam*penetration*(.69+.68*z+.96*forward);
-            lit+=beam*silver*(.4+.73*dusk);
-            lit+=float3(.066,.028,.068)*dusk*energy*(1-storm)*(1-penetration);
-            float absorb=1-exp(-mass*(7.4+8.2*cover)*min(3.45,view)/steps);
-            sum+=trans*absorb*lit;trans*=1-absorb;
-            if(trans<.013)break;
+            float travel=cloudFirst+(j+.46+.18*(jitter-.5))*stepM;
+            float3 p=_WorldSpaceCameraPos+d*travel;
+            float z=saturate((p.y-_CloudVolume40.x)/_CloudVolume40.y);
+            float density=HomeCloudDensity40(p,1);
+            if(density<.0015)continue;
+            // A shadow sample is shared with its adjacent view step; the
+            // light ray still crosses actual cloud density at four positions.
+            if(j-lastLight>1){float next=HomeLightTau42(p,source);lightTau=lastLight<0?next:lerp(lightTau,next,.79);lastLight=j;}
+            float direct=exp(-lightTau);
+            float indirect=exp(-lightTau*.235)*(.25+.13*storm);
+            float silver=exp(-density*4.5)*exp(-lightTau*.53)*(.10+.78*forward);
+            float3 light=ambient*(.57+.63*z+.15*(1-density));
+            light+=beam*(direct*(.49+.74*phase)+indirect*(.49+.24*z)+silver*(.47+.62*dusk));
+            light+=dusk*energy*float3(.051,.024,.063)*(1-storm)*(1-direct)*.55;
+            float absorption=1-exp(-density*_CloudVolume40.w*stepM);
+            sum+=trans*absorption*light;trans*=1-absorption;
+            if(trans<.009)break;
         }
-        sky=lerp(sky,sum+sky*trans,smoothstep(.008,.105,y));
+        sky=lerp(sky,sum+sky*trans,smoothstep(.012,.083,y));
     }
 
     float3 air=lerp(float3(.023,.035,.059),lerp(horizon,float3(.428,.494,.558),storm),energy);
