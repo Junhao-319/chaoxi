@@ -1,4 +1,4 @@
-# Home3D 环境源码 · R27d
+# Home3D 环境源码 · R28b
 
 Unity 6000.7.0f1。此目录保存家园环境的运行时代码、编辑器工具、着色器、对应的 Unity 元数据和包清单。
 
@@ -10,7 +10,11 @@ Unity 6000.7.0f1。此目录保存家园环境的运行时代码、编辑器工�
 
 - R27d 在 HomeRoomCraft27 中处理客厅和餐厅的织物、家具五金、窗边座位和灯具。与 HomeRoomFinish26 一起在构建副本中执行。HomeLifeIndoorLight 读取实际玄关壁灯的亮度，单独控制灯罩的发光材质。
 
+- R28b 使用 HomeBreakfast28 将旧餐厅的三组陈设整理为四席、两套杯碟和一个果盘，并在构建副本上检查桌面占位。厨房柜门拉手按原固定位置替换。Home3DVisibility 保留现有距离判定，仅在目标状态变化时写入网格、阴影、可见性与细节层级。
+
 ## 对照与检查
+
+R28b 与 R27d 选用 dining-detail、life-dining、life-dining-night、kitchen 和 kitchen-night 五个同机位视图。桌面的水果和杯子属于陈设，交互茶具仍在客厅和湖亭。
 
 使用 R26b 和 R27d 的独立运行包，在同一均衡画质下采集 1440 × 810 固定机位。日间为 12:30，夜间为 22:00。客厅使用 life-living-wide 和 life-living-evening，餐厅使用 life-dining 和 life-dining-night，玄关使用 j-entry-standing 和 j-entry-night。
 

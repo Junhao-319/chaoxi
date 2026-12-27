@@ -53,18 +53,30 @@ public sealed class Home3DVisibility:MonoBehaviour {
         last=transform.position;
         foreach(var c in cells){
             float d=c.high.bounds.SqrDistance(last);
-            c.filter.sharedMesh=d<42?c.high:c.low;
-            c.renderer.shadowCastingMode=d<64?ShadowCastingMode.On:ShadowCastingMode.Off;
-            c.renderer.forceRenderingOff=d>2500;
+            var mesh=d<42?c.high:c.low;
+            if(c.filter.sharedMesh!=mesh)c.filter.sharedMesh=mesh;
+            var shadow=d<64?ShadowCastingMode.On:ShadowCastingMode.Off;
+            if(c.renderer.shadowCastingMode!=shadow)c.renderer.shadowCastingMode=shadow;
+            if(c.renderer.forceRenderingOff!=(d>2500))c.renderer.forceRenderingOff=d>2500;
         }
         foreach(var item in items){
             var r=item.renderer;
             float d=Vector3.Distance(last,item.center);if(last.y>24&&item.furnitureRange>0)d=MinOverviewDistance(last,item.center);
             int lod=item.canopy?(d<11?0:d<18?2:d<28?4:d<48?5:6):(d<1.6f?0:d<4?3:d<8?5:d<16?7:8);
-            if(item.furnitureRange>0){r.forceRenderingOff=d>item.furnitureRange;if(r.forceRenderingOff)continue;lod=d<3.4f?0:d<5.4f?2:d<9?4:6;}
-            if(item.levels>1)r.forceMeshLod=(short)Mathf.Min(item.levels-1,lod);
-            r.shadowCastingMode=d>(item.canopy?19:9)?ShadowCastingMode.Off:item.original;
-            r.forceRenderingOff=(item.small&&d>30)||(item.stone&&d>48);
+
+            // Compute the final state once. Keep the original distance thresholds and
+            // consult the renderer so that overview and weather changes remain visible.
+            bool hidden=item.furnitureRange>0&&d>item.furnitureRange;
+            bool off=hidden||(item.small&&d>30)||(item.stone&&d>48);
+            if(r.forceRenderingOff!=off)r.forceRenderingOff=off;
+            if(hidden)continue;
+            if(item.furnitureRange>0)lod=d<3.4f?0:d<5.4f?2:d<9?4:6;
+            if(item.levels>1){
+                short level=(short)Mathf.Min(item.levels-1,lod);
+                if(r.forceMeshLod!=level)r.forceMeshLod=level;
+            }
+            var shadow=d>(item.canopy?19:9)?ShadowCastingMode.Off:item.original;
+            if(r.shadowCastingMode!=shadow)r.shadowCastingMode=shadow;
         }
     }
 }
