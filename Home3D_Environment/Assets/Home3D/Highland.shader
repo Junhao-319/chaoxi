@@ -34,7 +34,27 @@ Shader "Home/Highland" {
     float mottled=fb(p*.34);
     float patch=fb(p*.055);
     float distanceToEye=distance(_WorldSpaceCameraPos,i.w);
-    if(_Kind>3.5){
+    if(_Kind>4.5){
+        bool leaf=i.dye.g>i.dye.r*1.12;
+        float grain=fb(float2(p.x*5.4+i.w.y*.76,p.y*5.9-i.w.y*.34));
+        float twig=fb(float2(i.w.y*4.6+p.x*.65,p.y*2.8));
+        if(_Kind>5.5){
+            if(leaf){
+                float winter=saturate(1-abs(_Phenology-3));
+                // The new birches retain their silver actual branches while
+                // their separately modeled leaf blades disappear through winter.
+                clip(.68+.24*grain+.07*fine-1.04*winter);
+                pigment=i.dye*(.65+.24*grain+.13*fine);
+                pigment=lerp(pigment,pigment.g*float3(1.55,.74,.15),autumn*(.38+.58*patch));
+            }else{
+                float scars=step(.78,twig)*smoothstep(.20,.65,grain);
+                pigment=i.dye*lerp(.74+.23*fine,.32,scars*.75);
+            }
+        }else{
+            pigment=i.dye*(.58+.30*grain+.14*fine)*(leaf?lerp(.79,1.13,patch):1);
+            if(leaf)n=normalize(n+float3(.28*(grain-.5),.17*(fine-.4),.26*(twig-.5)));
+        }
+    }else if(_Kind>3.5){
         float2 local=(i.st-float2(.285,.5))*float2(3.53,2.03);
         float crinkle=fb(i.st*float2(18,27)+i.w.xz*.88);
         float micro=fb(i.st*float2(37,48)+i.w.zx);

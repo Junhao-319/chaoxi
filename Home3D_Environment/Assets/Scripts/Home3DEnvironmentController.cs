@@ -145,7 +145,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
     }
     void Atmosphere(){
         if(film)film.enabled=cover>.008f;
-        if(rainSurface)rainSurface.enabled=wet>.005f;
+        if(rainSurface)rainSurface.enabled=Mathf.Max(wet,shadeWet)>.005f;
 
         pondAudio.mute=roofAudio.mute=bird.mute=audioLoop.mute;
         pondAudio.volume=.37f-.24f*inside;roofAudio.volume=.57f*rain+.045f*wet;
@@ -181,6 +181,10 @@ public class Home3DEnvironmentController:MonoBehaviour {
     public string Status=>Seasons[season]+" "+(mode==0?"自动":phase==2?"白天":phase==3?"晚霞":"夜间")+" "+WeatherNames[sky]+" · "+profiles[quality];
     public void BuildClimate(){mode=3;season=1;hour=17.5f;phase=3;Apply();}
     bool balanced;int quality;static readonly string[] profiles={"流畅","均衡","电影","摄影"};
+    public int UserQuality38=>quality;
+    public bool UserAmbientMute38=>audioLoop&&audioLoop.mute;
+    public void SetUserQuality38(int choice){quality=Mathf.Clamp(choice,0,3);SetDetail(quality<=1);}
+    public void SetUserAmbientMute38(bool value){if(audioLoop)audioLoop.mute=value;}
     void SetDetail(bool value){
         balanced=value;
         QualitySettings.anisotropicFiltering=AnisotropicFiltering.ForceEnable;
@@ -421,17 +425,20 @@ public class Home3DEnvironmentController:MonoBehaviour {
         lamp.SetTexture("_BaseMap",fabric);
         foreach(var r in shades)if(r)r.sharedMaterial=lamp;
         Debug.Log("LINEN count="+shades.Count+" shader="+lamp.shader.name);
-        SetTime();Sound();
+        SetTime();if(climateArchive31!=null&&climateArchive31.Data.present)SetPrecipitation(true);Sound();
     }
+    Home3DRoute route33;bool profile33Requested=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--profile33")>=0;
+    long Begin33(){if(!profile33Requested)return 0;if(!route33)route33=GetComponent<Home3DRoute>();return route33&&route33.ProfileEnabled33?System.Diagnostics.Stopwatch.GetTimestamp():0;}
+    void End33(long begin,bool late){if(begin!=0)route33.MarkEnvironment33(System.Diagnostics.Stopwatch.GetTimestamp()-begin,late);}
     void Update(){
-        var k=Keyboard.current;
-        if(k!=null){
+        long begin33=Begin33();var k=Keyboard.current;
+        if(k!=null&&!HomePreferences38.MenuOpen){
             for(int i=0;i<4;i++)if(k[(Key)((int)Key.Digit1+i)].wasPressedThisFrame)mode=i==0?0:i+1;
             if(k.tKey.wasPressedThisFrame)Cycle();
             if(k.nKey.wasPressedThisFrame){automatic=!automatic;nextWeather=Time.time;}
-            if(k.f9Key.wasPressedThisFrame){quality=(quality+1)%4;SetDetail(quality<=1);}
+            if(k.f9Key.wasPressedThisFrame){SetUserQuality38((quality+1)%4);HomePreferences38.Instance?.PersistHotkeys();}
             if(k.yKey.wasPressedThisFrame)season=(season+1)%4;
-            if(k.mKey.wasPressedThisFrame)audioLoop.mute=!audioLoop.mute;
+            if(k.mKey.wasPressedThisFrame){audioLoop.mute=!audioLoop.mute;HomePreferences38.Instance?.PersistHotkeys();}
             if(k.fKey.wasPressedThisFrame)Launch();
             if(k.gKey.wasPressedThisFrame)StartCoroutine(Fireworks());
         }
@@ -444,6 +451,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         SetPrecipitation(false);
         pack.Step(Time.deltaTime*rate,snow,rain,temperature,daylight,cover);
         if(climateArchive31!=null&&Time.unscaledTime>=climateSaveAt31){climateSaveAt31=Time.unscaledTime+45;SaveClimate31();}
+        End33(begin33,false);
     }
     public static bool Sheltered(Vector3 p){
         if(HomeCampCanvas.Covered(p)||HomeRabbitGarden.Covers(p)||HomeSeedhouse.Covers(p)||HomeOrchardLoft.Covers(p))return true;
@@ -548,10 +556,11 @@ public class Home3DEnvironmentController:MonoBehaviour {
         weather.Emit(ep,1);return true;
     }
     void LateUpdate(){
-        burstBudget=14;Cull(weather);Cull(flakes);
-        if(!impactField)return;
+        long begin33=Begin33();burstBudget=14;Cull(weather);Cull(flakes);
+        if(!impactField){End33(begin33,true);return;}
         if(imprintsChanged||Time.time-lastWave<.66f)Shader.SetGlobalFloat("_DropClock",Time.time);
         if(imprintsChanged){impactField.SetPixelData(imprints,0);impactField.Apply(false,false);imprintsChanged=false;}
+        End33(begin33,true);
     }
     void Cull(ParticleSystem weather){
         if(!weather||weather.particleCount==0)return;
@@ -587,9 +596,17 @@ public class Home3DEnvironmentController:MonoBehaviour {
     }
     static readonly float[] SkyCover={.08f,.68f,.633f,.416f,.86f,.81f,.918f,.789f,.83f,.785f,.985f};
     bool IsSnow=>sky==2||sky==7;
+
+    bool auditClock36;float auditHour36;
+    public void AuditSeasonClock36(int requestedSeason,float requestedHour){
+        var a=System.Environment.GetCommandLineArgs();
+        if(System.Array.IndexOf(a,"--season-cycle-film")<0&&System.Array.IndexOf(a,"--endurance33")<0)throw new System.InvalidOperationException("Audit-only season/time control");
+        season=Mathf.Clamp(requestedSeason,0,3);auditClock36=true;auditHour36=Mathf.Repeat(requestedHour,24);
+    }
+
     void SetTime(){
         var now=System.DateTime.Now;
-        float target=mode==0?(float)now.TimeOfDay.TotalHours:mode==2?12.5f:mode==3?17.5f:22;
+        float target=auditClock36?auditHour36:mode==0?(float)now.TimeOfDay.TotalHours:mode==2?12.5f:mode==3?17.5f:22;
         float dt=Time.deltaTime*rate;
         hour=filmClock31?filmHour31:Mathf.Repeat(Mathf.MoveTowardsAngle(hour*15,target*15,dt*48)/15,24);
         int value=hour>=7&&hour<17?2:hour>=5.4f&&hour<19.2f?3:4;

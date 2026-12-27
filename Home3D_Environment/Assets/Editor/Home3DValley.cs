@@ -23,9 +23,10 @@ public static partial class Home3DShowcaseBuilder {
         UnityEditor.AssetDatabase.CreateAsset(surface,MatDir+"/Weather film.mat");
         var v=new System.Collections.Generic.List<Vector3>();
         var t=new System.Collections.Generic.List<int>();
+        var weatherKind=new System.Collections.Generic.List<Vector2>();
         for(int z=0;z<=400;z++)for(int x=0;x<=400;x++){
             var p=Ground(x*.4f-80,z*.4f-80);
-            int k=v.Count;v.Add(p);
+            int k=v.Count;v.Add(p);weatherKind.Add(Vector2.zero);
             if(x*z==0||Pond(p.x,p.z)<1.03f||Home3DEnvironmentController.Sheltered(p+U*2))continue;
             t.AddRange(new[]{k-402,k-1,k,k-402,k,k-401});
         }
@@ -45,10 +46,11 @@ public static partial class Home3DShowcaseBuilder {
                 if(mat!=tile&&Home3DEnvironmentController.Sheltered(p+U*2))continue;
                 if(g=="Pond pavilion"&&mat!=tile)continue;
                 int k=v.Count;v.Add(b);v.Add(c);v.Add(d);
+                float slope=Vector3.Cross(c-b,d-b).normalized.y;var kind=new Vector2(mat==tile?2:1,slope);weatherKind.Add(kind);weatherKind.Add(kind);weatherKind.Add(kind);
                 t.Add(k);t.Add(k+1);t.Add(k+2);
             }
         }
-        var mesh=new Mesh{indexFormat=IndexFormat.UInt32};mesh.SetVertices(v);mesh.SetTriangles(t,0);
+        var mesh=new Mesh{indexFormat=IndexFormat.UInt32};mesh.SetVertices(v);mesh.SetUVs(1,weatherKind);mesh.SetTriangles(t,0);
         SaveMesh(mesh,surface);
         var wet=new Material(Shader.Find("Home/RainFilm"));UnityEditor.AssetDatabase.CreateAsset(wet,MatDir+"/Rain sheen.mat");var rainObject=new GameObject("Rain sheen");rainObject.transform.SetParent(group.transform,false);rainObject.AddComponent<MeshFilter>().sharedMesh=mesh;rainObject.AddComponent<MeshRenderer>().sharedMaterial=wet;rainObject.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
         group.GetComponentInChildren<Renderer>().shadowCastingMode=ShadowCastingMode.Off;

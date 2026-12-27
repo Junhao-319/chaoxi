@@ -24,12 +24,19 @@ float4 _GardenClimate,_GardenSky,_Tracks[64],_BorderLamps[6];int _SnowTrackCount
 struct V{float4 p:SV_POSITION;float3 w:TEXCOORD0;float d:TEXCOORD1;half lamp:TEXCOORD2;};
 float hash(float2 p){float3 q=frac(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return frac((q.x+q.y)*q.z);}
 float noise(float2 p){float2 i=floor(p),f=frac(p);f=f*f*(3-2*f);return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),lerp(hash(i+float2(0,1)),hash(i+1),f.x),f.y);}
-V vert(float3 p:POSITION){
- V o;o.w=TransformObjectToWorld(p);
+struct A{float3 p:POSITION;float2 kind:TEXCOORD1;};
+V vert(A a){
+ V o;o.w=TransformObjectToWorld(a.p);
  o.d=SAMPLE_TEXTURE2D_LOD(_DriftMap,sampler_DriftMap,o.w.xz/160+.5,0).r;
- float ledge=o.w.y>5?.53:1;
  float wind=SAMPLE_TEXTURE2D_LOD(_Crust,sampler_Crust,o.w.xz*.135,2).r;
- o.w.y+=.008+o.d*ledge*(.076+.086*wind+.072*noise(o.w.xz*1.4)+.041*noise(o.w.xz*.62));
+ // Ground matches the physically colliding .19 m local reservoir. Exposed
+ // roof tiles instead retain delayed global cover even above sheltered soil.
+ float roof=step(1.5,a.kind.x);
+ float catchment=smoothstep(.66,.95,a.kind.y);
+ float roofDepth=saturate(_GardenClimate.w*(.52+.43*catchment+.35*noise(o.w.xz*.49)));
+ o.d=lerp(o.d,roofDepth,roof);
+ float thickness=lerp(.177+.010*wind+.012*noise(o.w.xz*1.4)+.006*noise(o.w.xz*.62),.091+.035*catchment+.022*wind,saturate(a.kind.x*.5));
+ o.w.y+=.007+o.d*thickness;
  o.lamp=0;
  // Real lamps already selected by the interaction manager. Interpolate the
  // small pools of light from the displaced snow vertices, not screen space.
@@ -66,29 +73,29 @@ half4 frag(V i):SV_Target{
  float3 fine=UnpackNormal(SAMPLE_TEXTURE2D(_Crystal,sampler_Crystal,uv*3.51));
  float3 tint=SAMPLE_TEXTURE2D(_Powder,sampler_Powder,uv).rgb;
  float gloss=1-SAMPLE_TEXTURE2D(_Rough,sampler_Rough,uv).r;
- N=normalize(N+float3(relief.x,0,relief.y)*1.4+float3(fine.x,0,fine.y)*.29);
+ N=normalize(N+float3(relief.x,0,relief.y)*1.15+float3(fine.x,0,fine.y)*.25);
  Light l=GetMainLight(TransformWorldToShadowCoord(i.w));
  l.color*=SampleMainLightCookie(i.w);
  float3 sh=max(SampleSH(N),0);
- float3 ambient=lerp(dot(sh,float3(.2126,.7152,.0722)).xxx,sh,.71)*float3(.862,.945,1.093);
- ambient+=lerp(.009,.072,_GardenSky.x)*saturate(N.y);
+ float3 ambient=lerp(dot(sh,float3(.2126,.7152,.0722)).xxx,sh,.56)*float3(.950,.995,1.065);
+ ambient+=lerp(.012,.096,_GardenSky.x)*saturate(N.y)+float3(.10,.119,.135)*_GardenSky.x*_GardenSky.z*saturate(.42+.58*N.y);
  float rim=saturate((i.d-patch)*12);
- ambient*=.63+.37*rim;
- ambient*=lerp(float3(.57,.69,.908),float3(1,1,1),l.shadowAttenuation);
+ ambient*=.72+.28*rim;
+ ambient*=lerp(float3(.72,.83,.986),float3(1,1,1),l.shadowAttenuation);
  ambient*=1-.13*saturate(1-i.d);
  float driftLight=.65*noise(q*float2(1.75,5.3))+.35*noise(q*float2(3.8,9.5)+.2);
  float slopeLight=saturate(dot(N,l.direction));
- ambient*=lerp(float3(.82,.923,1.065),float3(1.084,1.036,1.01),saturate(.27+.53*driftLight+.24*slopeLight));
+ ambient*=lerp(float3(.89,.957,1.054),float3(1.08,1.042,.992),saturate(.27+.53*driftLight+.24*slopeLight));
  // Separate wind-packed crust, airy deposits and melt rims with the existing
  // texture samples. Keep the solar face pale and the lee face blue-grey.
  float compact=saturate(.73*press+.47*crust*(1-.71*powder)+.23*(1-rim));
  float powderFace=smoothstep(.12,.89,dot(N,l.direction)*.61+.39)*l.shadowAttenuation;
- float3 snowHue=lerp(float3(.832,.907,1.029),float3(1.085,1.052,.981),powderFace);
+ float3 snowHue=lerp(float3(.91,.968,1.052),float3(1.095,1.058,.989),powderFace);
  ambient*=snowHue*(1-.109*compact);
- float3 direct=l.color*l.shadowAttenuation*saturate(dot(N,l.direction)*.91+.09)*(.59+.10*rim);
+ float3 direct=l.color*l.shadowAttenuation*saturate(dot(N,l.direction)*.91+.09)*(.65+.10*rim);
  float specDot=saturate(dot(N,normalize(l.direction+GetWorldSpaceNormalizeViewDir(i.w))));
  float shine=pow(specDot,lerp(22,60,compact))*(.073*gloss+.092*compact+.18*step(.983,grains)*nearby*(1-_GardenSky.z));
- return half4((ambient+direct+i.lamp*float3(.97,.49,.192)*(.44+.31*rim)+shine*l.color*l.shadowAttenuation)*(.68+.39*dot(tint,float3(.28,.6,.12)))*(.746+.163*crust+.027*grains+.059*driftLight-.37*press),1);
+ return half4((ambient+direct+i.lamp*float3(.97,.49,.192)*(.44+.31*rim)+shine*l.color*l.shadowAttenuation)*(.85+.18*dot(tint,float3(.28,.6,.12)))*(.81+.123*crust+.023*grains+.065*driftLight-.31*press),1);
 }
 ENDHLSL
 }

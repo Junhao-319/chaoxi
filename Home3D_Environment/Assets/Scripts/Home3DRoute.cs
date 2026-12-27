@@ -8,6 +8,9 @@ public sealed class Home3DRoute:MonoBehaviour {
     static void Check(){
         if(System.Environment.GetCommandLineArgs().Contains("--walk-audit")&&Camera.main) Camera.main.gameObject.AddComponent<Home3DRoute>();
     }
+    HomePerfProbe33 probe33;public bool ProfileEnabled33=>probe33!=null;
+    public void MarkVisibility33(long ticks)=>probe33?.MarkVisibility(ticks);
+    public void MarkEnvironment33(long ticks,bool late)=>probe33?.MarkEnvironment(ticks,late);
     IEnumerator Start(){
         Application.runInBackground=true;
         var args=System.Environment.GetCommandLineArgs();
@@ -311,6 +314,7 @@ public sealed class Home3DRoute:MonoBehaviour {
             if(fruit)Debug.Log("TEST_FRUIT bowl="+life.Count("bowl"));
             Application.Quit();yield break;
         }
+        if(args.Contains("--profile33")&&!film)probe33=new HomePerfProbe33(cam);
         for(int j=0;j<eyes.Length;j++){
             if(j==9)env.ReviewReference(0,6,12.5f);
             if(j==12)env.ReviewReference(2,3,17.5f);
@@ -320,16 +324,18 @@ public sealed class Home3DRoute:MonoBehaviour {
                 float f=Mathf.SmoothStep(0,1,t);int next=j<4||j==9||j==10?j+1:j;
                 transform.position=Vector3.Lerp(eyes[j],eyes[next],f)+(next==j?Vector3.right*.32f*f:Vector3.zero);
                 transform.LookAt(Vector3.Lerp(aim[j],aim[next],f));
-                cam.Render();yield return end;
+                probe33?.Capture();long begin33=probe33!=null?System.Diagnostics.Stopwatch.GetTimestamp():0;
+                cam.Render();if(begin33!=0)probe33.MarkCamera(System.Diagnostics.Stopwatch.GetTimestamp()-begin33);yield return end;
                 if(film){
                     RenderTexture.active=rt;tex.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0,false);
                     RenderTexture.active=null;File.WriteAllBytes(Path.Combine(dir,(n++).ToString("D5")+".jpg"),tex.EncodeToJPG(89));
-                }else {frames.Add(Time.unscaledDeltaTime*1000);sections.Add(j);reflections.Add(pond&&pond.lastDraw==Time.frameCount-1);}
+                }else {frames.Add(Time.unscaledDeltaTime*1000);sections.Add(j);reflections.Add(pond&&pond.lastDraw==Time.frameCount-1);probe33?.Sample(j,Time.unscaledDeltaTime*1000);}
                 peak=System.Math.Max(peak,Profiler.GetTotalAllocatedMemoryLong());
                 t+=film?1f/30:Time.unscaledDeltaTime/2.5f;
             }while(t<1);
         }
         if(!film){
+            probe33?.Write(dir);probe33?.Dispose();probe33=null;
             using(var writer=new StreamWriter(Path.Combine(dir,"route.csv"))){
                 writer.WriteLine("frame,section,ms,pondPrior");
                 for(int i=0;i<frames.Count;i++)writer.WriteLine(System.FormattableString.Invariant($"{i},{sections[i]},{frames[i]:F4},{reflections[i]}"));

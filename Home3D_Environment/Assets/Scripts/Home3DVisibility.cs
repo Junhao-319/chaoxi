@@ -16,8 +16,9 @@ public sealed class Home3DVisibility:MonoBehaviour {
         public ShadowCastingMode original;
     }
     readonly List<Item> items=new();
-    Vector3 last;
+    Vector3 last;Home3DRoute route33;readonly bool profile33Requested=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--profile33")>=0;
     void Start(){
+        route33=GetComponent<Home3DRoute>();
         // Only affect visual children of known interior sets. No navigation or collision layers change.
         foreach(var label in new[]{"Coffee table","Nightstand","living room","Floor lamp","bedroom","laundry",
             "Dining set","counters","study","bedroom wardrobe","writing nook","bathroom","media","Writing desk",
@@ -50,6 +51,8 @@ public sealed class Home3DVisibility:MonoBehaviour {
     }
     static float MinOverviewDistance(Vector3 p,Vector3 q)=>Mathf.Min(9,Vector2.Distance(new Vector2(p.x,p.z),new Vector2(q.x,q.z))*.54f+4);
     void Refresh(){
+        if(profile33Requested&&!route33)route33=GetComponent<Home3DRoute>();
+        long begin33=route33&&route33.ProfileEnabled33?System.Diagnostics.Stopwatch.GetTimestamp():0;
         last=transform.position;
         foreach(var c in cells){
             float d=c.high.bounds.SqrDistance(last);
@@ -78,6 +81,7 @@ public sealed class Home3DVisibility:MonoBehaviour {
             var shadow=d>(item.canopy?19:9)?ShadowCastingMode.Off:item.original;
             if(r.shadowCastingMode!=shadow)r.shadowCastingMode=shadow;
         }
+        if(begin33!=0)route33.MarkVisibility33(System.Diagnostics.Stopwatch.GetTimestamp()-begin33);
     }
 }
 

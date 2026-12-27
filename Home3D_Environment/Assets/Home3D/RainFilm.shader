@@ -4,6 +4,7 @@ Pass { Blend SrcAlpha OneMinusSrcAlpha ZWrite Off Offset -1,-1
 HLSLPROGRAM
 #pragma vertex vert
 #pragma fragment frag
+#pragma multi_compile_fragment _ _LIGHT_COOKIES
 #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -25,19 +26,29 @@ V vert(float3 p:POSITION){
 }
 half4 frag(V i):SV_Target{
  float shelter=.5+.25*sin(i.w.x*.93+i.w.z*.37)+.25*cos(i.w.z*1.27-i.w.x*.49);
- float wet=lerp(_SurfaceReservoirs.x,_SurfaceReservoirs.y,.45*shelter),snow=0;
- clip(max(wet,snow)-.01);
+ float wet=lerp(_SurfaceReservoirs.x,_SurfaceReservoirs.y,.45*shelter);
+ clip(wet-.01);
  float2 q=i.w.xz;
  float noise=.46+.19*sin(q.x*3+sin(q.y*5))+.19*cos(q.y*4-q.x)+.09*sin(q.y*17+q.x*31);
- float patch=0;
- float pool=smoothstep(.566,.873,noise)*wet*smoothstep(.18,.69,wet)*saturate(abs(normalize(cross(ddy(i.w),ddx(i.w))).y)*12-11);
-
+ float3 N=normalize(cross(ddy(i.w),ddx(i.w)));if(N.y<0)N=-N;
+ float pool=smoothstep(.566,.873,noise)*wet*smoothstep(.18,.69,wet)*saturate(N.y*12-11);
  float ring=_Rain*(ripple(q*2.16,1.51)+ripple(q*3.113+.65,1.91));
- float f=pow(1-saturate(GetWorldSpaceNormalizeViewDir(i.w).y),3);
- Light l=GetMainLight(TransformWorldToShadowCoord(i.w));
- float3 lit=SampleSH(float3(0,1,0))+.57*l.color*l.shadowAttenuation;
- wet*=1-.36*l.shadowAttenuation*_GardenSky.x*(1-_Rain)*(1-wet); float3 water=lerp(float3(.018,.029,.031),lit*(.37+.53*ring)+float3(.059,.083,.117)*_GardenSky.x,pool*(.28+.72*f));
- return half4(lerp(water,lit*float3(.82,.89,.94),patch),max(patch,wet*.22+pool*.52));
+ float3 eye=GetWorldSpaceNormalizeViewDir(i.w);
+ float f=pow(1-saturate(dot(N,eye)),3);
+ Light l=GetMainLight(TransformWorldToShadowCoord(i.w));l.color*=SampleMainLightCookie(i.w);
+ float3 sky=max(SampleSH(N),0);
+ float3 lit=sky+.57*l.color*l.shadowAttenuation;
+ wet*=1-.36*l.shadowAttenuation*_GardenSky.x*(1-_Rain)*(1-wet);
+ // Separate dark saturated porous wood/soil from smooth water in the low
+ // patches. Daylight and actual shadowed sun make a view-dependent highlight
+ // without falsely claiming screen-space reflections for every puddle.
+ float3 damp=lerp(float3(.028,.026,.023),float3(.037,.044,.046),shelter*.68);
+ float3 water=lerp(damp,lit*(.29+.37*ring)+float3(.070,.082,.096)*_GardenSky.x,pool*(.32+.68*f));
+ float3 bend=normalize(N+float3(ring*.048,0,-ring*.029));
+ float halfDot=saturate(dot(bend,normalize(l.direction+eye)));
+ float sheen=pow(halfDot,lerp(21,82,pool))*(.10+.23*pool)*wet*l.shadowAttenuation*(1-.36*_Rain);
+ water+=sheen*l.color+sky*pool*f*.10;
+ return half4(max(water,0),saturate(wet*.20+pool*.54));
 }
 ENDHLSL
 } } }

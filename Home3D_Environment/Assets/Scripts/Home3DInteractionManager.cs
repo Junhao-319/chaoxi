@@ -129,8 +129,9 @@ public class Home3DInteractionManager : MonoBehaviour
         }
         Shader.SetGlobalVectorArray("_BorderLamps",nearbyLanterns);
     }
+    public bool PreferencesSafe38=>player&&!player.menu&&!player.seated&&!flying&&!(photo&&photo.Active)&&!(domestic&&domestic.DeskActive)&&!(hammock&&hammock.Resting)&&!(naturalist&&(naturalist.Reading||naturalist.Held>=0))&&!(winter&&winter.Riding)&&!(tent&&tent.Resting)&&!(skiff&&skiff.Active)&&!(living&&living.field&&living.field.angling&&living.field.angling.Active)&&!(living&&living.sessions&&living.sessions.Active)&&!(pavilion&&pavilion.Tea&&pavilion.Tea.Active)&&!(tea&&tea.Active)&&!(kitchen&&kitchen.Cutting);
     void LateUpdate(){
-        PlantLighting();
+        PlantLighting();if(HomePreferences38.MenuOpen)return;
         target=null;if(hammock&&hammock.Resting){hammock.Frame();return;}if(naturalist&&(naturalist.Reading||naturalist.Held>=0)){naturalist.Frame();return;}if(winter&&winter.Riding){winter.Frame();return;}if(tent&&tent.Resting){tent.Frame();return;}if(skiff&&skiff.Active){skiff.Frame();return;}
         if(living&&living.field&&living.field.angling&&living.field.angling.Active){living.field.angling.Frame();return;}
         if(living&&living.sessions&&living.sessions.Active){living.sessions.Frame(Mathf.Min(Time.deltaTime,.05f));return;}
@@ -310,7 +311,7 @@ public class Home3DInteractionManager : MonoBehaviour
         Destroy(g);
     }
     void OnGUI(){
-        if(!player)return;
+        if(!player||HomePreferences38.MenuOpen)return;
         if(hammock&&hammock.Resting){hammock.Panel(font);return;}if(living&&living.field&&living.field.angling&&living.field.angling.Active){living.field.angling.Panel(font);return;}
         if(living&&living.sessions&&living.sessions.Active){living.sessions.Panel(font);return;}
         if(pavilion&&pavilion.Tea&&pavilion.Tea.Active){pavilion.Tea.Panel(font);return;}if(tea&&tea.Active){tea.Panel(font);return;}
