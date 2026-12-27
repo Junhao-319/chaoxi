@@ -2,6 +2,10 @@ using UnityEngine;
 // Local secondary diffuse return from the actual window apertures. No global exposure or weather change.
 public sealed class HomeLifeIndoorLight:MonoBehaviour {
     public Light[] returns;
+    public Light entryLight;
+    public MeshRenderer shadeRenderer;
+    MaterialPropertyBlock shadeBlock;
+    float lastGlow=-1;
     float[] original, blend;
     bool initialized;
     Vector3 priorEye;
@@ -11,6 +15,16 @@ public sealed class HomeLifeIndoorLight:MonoBehaviour {
         for(int i=0;i<returns.Length;i++){if(returns[i]){original[i]=returns[i].intensity;returns[i].enabled=false;}}
     }
     void LateUpdate(){
+        if(entryLight && shadeRenderer){
+            float glow=entryLight.enabled?Mathf.Clamp01(entryLight.intensity/2.07f):0;
+            if(Mathf.Abs(lastGlow-glow)>.002f || (glow==0 && lastGlow!=0)){
+                shadeBlock??=new MaterialPropertyBlock();
+                shadeRenderer.GetPropertyBlock(shadeBlock,1);
+                shadeBlock.SetColor("_EmissionColor",new Color(1.42f,.84f,.34f)*glow);
+                shadeRenderer.SetPropertyBlock(shadeBlock,1);
+                lastGlow=glow;
+            }
+        }
         if(returns==null||original==null)return;
         if(!eye&&Camera.main)eye=Camera.main.transform;
         if(!eye)return;

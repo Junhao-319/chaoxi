@@ -163,7 +163,28 @@ public sealed partial class HomeRoomFinish26 {
   }
   trim.Save();
  }
+ static void EntryShade(){
+  // The curtain and the sconce shared cotton. Split the shade triangles before applying local emission.
+  var r=GameObject.Find("J entry craft and storage").transform.Find("Ivory cotton").GetComponent<MeshRenderer>();
+  var f=r.GetComponent<MeshFilter>();var m=Object.Instantiate(f.sharedMesh);
+  var v=m.vertices.Select(f.transform.TransformPoint).ToArray();var t=m.triangles;
+  var shade=new List<int>();var rest=new List<int>();
+  for(int i=0;i<t.Length;i+=3){
+   var c=(v[t[i]]+v[t[i+1]]+v[t[i+2]])/3;
+   var group=Abs(c.x+7.43f)<.11f&&Abs(c.z-6.505f)<.11f&&c.y>4.60f?shade:rest;
+   group.Add(t[i]);group.Add(t[i+1]);group.Add(t[i+2]);
+  }
+  if(shade.Count==0||rest.Count==0)throw new BuildFailedException("Sconce geometry unavailable");
+  var glow=Finish("Porcelain sconce",Tone(0xffebc8),.22f);
+  glow.EnableKeyword("_EMISSION");glow.globalIlluminationFlags=MaterialGlobalIlluminationFlags.None;
+  m.subMeshCount=2;m.SetTriangles(rest,0);m.SetTriangles(shade,1);f.sharedMesh=m;
+  r.sharedMaterials=new[]{r.sharedMaterial,glow};
+  var rig=Object.FindFirstObjectByType<HomeLifeIndoorLight>();
+  rig.shadeRenderer=r;rig.entryLight=Object.FindObjectsByType<Light>().Single(l=>Vector3.Distance(l.transform.position,V(-7.43f,4.63f,6.52f))<.04f);
+  Debug.Log("ROOM27 sconce triangles "+shade.Count/3+" separate from cloth "+rest.Count/3);
+ }
  static void Rooms27(){
+  EntryShade();
   Lights();
   var weave=Textile(false,false);var teal=Cloth("Eucalyptus linen",0x8ea99a,weave);
   var linen=Cloth("Oat piping",0xe9d5ad,weave);var rose=Cloth("Clay linen",0xcb795c,weave);
@@ -200,14 +221,17 @@ public sealed partial class HomeRoomFinish26 {
     mesh.vertices=v;mesh.RecalculateBounds();mesh.RecalculateNormals();mesh.RecalculateTangents();f.sharedMesh=mesh;
     y=SeatTop(f,V(6.39f,0,27.58f));
     if(Abs(y-3.045f)>.008f)throw new BuildFailedException("Window seat support drift");
+    bool matched=false;
     foreach(var box in t.GetComponentsInChildren<BoxCollider>()){
-     if(box.isTrigger||box.name!="Footprint • painted_wooden_bench")continue;
+     if(box.isTrigger||box.name!="Body • painted_wooden_bench")continue;
      var low=box.bounds.min.y;
      float height=f.GetComponent<Renderer>().bounds.max.y-low;
      var size=box.size;size.y=height/Abs(box.transform.lossyScale.y);box.size=size;
      var center=box.bounds.center;center.y=low+height*.5f;box.center=box.transform.InverseTransformPoint(center);
-     Debug.Log("ROOM27 aligned seat collision "+box.bounds);
+     Physics.SyncTransforms();matched=Abs(box.bounds.max.y-f.GetComponent<Renderer>().bounds.max.y)<.004f;
+     Debug.Log("ROOM27 aligned seat collision "+box.bounds.ToString("F4")+" top="+box.bounds.max.y);
     }
+    if(!matched)throw new BuildFailedException("Window seat body mismatch");
     Pad(t,V(6.39f,y+.027f,27.58f),1.39f,.45f,.054f,teal,linen);
     Debug.Log("ROOM27 bench seat y="+y);
    }
@@ -235,3 +259,4 @@ public sealed partial class HomeRoomFinish26 {
   Debug.Log("ROOM27 fabric, trim and local lighting applied");
  }
 }
+
