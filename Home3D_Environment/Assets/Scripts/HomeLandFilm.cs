@@ -23,7 +23,7 @@ public sealed class HomeLandFilm:MonoBehaviour{
     env.ReviewReference(3,0,6.45f);env.rate=5.5f;cam.fieldOfView=66;
     int first=grid.Nearest(new Vector3(-.45f,3.65f,-11),1.8f,out _);
     if(first<0)throw new InvalidOperationException("R31 valid camera origin unavailable");
-    transform.position=grid.At(first);transform.LookAt(new Vector3(-4,6.5f,6.2f));env.SettleRoom(true);
+    transform.position=grid.At(first)+Vector3.up*1.63f;transform.LookAt(new Vector3(-4,6.5f,6.2f));if(!HomeEstateGrid.Ground(transform.position,out float floor31)||Mathf.Abs(transform.position.y-floor31-1.63f)>.035f)throw new InvalidOperationException("Invalid standing camera");env.SettleRoom(true);
     film=new HomePlayTake(cam,"sky-walk-sequence");chapters.Add("0.0s continuous camera, 5.5x surface climate, accelerated local clock");
     IEnumerator Look31(Vector3 aim,int frames){
       Quaternion from=transform.rotation,to=Quaternion.LookRotation(aim-transform.position);

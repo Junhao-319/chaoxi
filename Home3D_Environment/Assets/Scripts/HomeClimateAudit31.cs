@@ -19,7 +19,7 @@ public sealed class HomeClimateAudit31:MonoBehaviour {
    var point=new Vector3(-2.45f,0,-6.55f);point.y=Terrain.activeTerrain.SampleHeight(point)+1.63f;
    var grid=new HomeEstateGrid(transform.position);int node=grid.Nearest(point,2f,out _);
    T("walkable reference outside",node>=0);
-   if(node<0){Application.Quit(1);yield break;}transform.position=grid.At(node);transform.LookAt(new Vector3(-7,4.8f,7));
+   if(node<0){Application.Quit(1);yield break;}transform.position=grid.At(node)+Vector3.up*1.63f;transform.LookAt(new Vector3(-7,4.8f,7));var eye=transform.position;var viewing=transform.rotation;T("actual standing camera above snow surface",HomeEstateGrid.Ground(eye,out float floor)&&Mathf.Abs(eye.y-floor-1.63f)<.035f&&eye.y-pack.GroundY(eye)>1.40f);
    if(args.Contains("--climate-protect31")){
      var before=File.ReadAllBytes(path);
      T("future/invalid schema is read-only",env.ClimateArchiveLocked31&&!env.AuditSaveClimate31());
@@ -62,7 +62,7 @@ public sealed class HomeClimateAudit31:MonoBehaviour {
      T("footprint created by movement",state.trackCount>0);
      T("valid finite state and atomic write",HomeClimateArchive31.State.Valid(state)&&env.AuditSaveClimate31()&&File.Exists(path));
      Debug.Log($"CLIMATE31_SAVED wet={state.wet:F5} shade={state.shadeWet:F5} snow={env.SnowDepth:F5} tracks={state.trackCount} driftChars={state.drifts.Length}");
-     yield return Photo(cam,dir,"00-before-real-restart");
+     transform.SetPositionAndRotation(eye,viewing);yield return Photo(cam,dir,"00-before-real-restart");
    }
    Debug.Log($"CLIMATE31_RESULT pass={ok} checks={checks}");
    Application.Quit(ok?0:1);
