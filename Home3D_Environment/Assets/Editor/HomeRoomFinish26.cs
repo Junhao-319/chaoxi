@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 using static UnityEngine.Mathf;
 
 // Operate on Unity's transient player scene only. Original scene and imported meshes stay intact.
-public sealed class HomeRoomFinish26 : IProcessSceneWithReport {
+public sealed partial class HomeRoomFinish26 : IProcessSceneWithReport {
  public int callbackOrder=>80;
  static Vector3 V(float x,float y,float z)=>new Vector3(x,y,z);
  static Material Finish(string name, Color tint,float gloss,float metal=0){
@@ -128,7 +128,7 @@ public sealed class HomeRoomFinish26 : IProcessSceneWithReport {
     Debug.Log("R26 reading chair "+chair.position+" colliders="+chair.GetComponentsInChildren<Collider>().Length);
    }
   }
-  var sofa=GameObject.Find("H2 quiet sofa").transform;
+  Rooms27();var sofa=GameObject.Find("H2 quiet sofa").transform;
   foreach(Transform pillow in sofa){
    if(pillow.name=="Rose linen"||pillow.name=="Sage cloth"){
     var r=pillow.GetComponent<Renderer>();var c=r.bounds.center;
@@ -138,3 +138,4 @@ public sealed class HomeRoomFinish26 : IProcessSceneWithReport {
   }
  }
 }
+
