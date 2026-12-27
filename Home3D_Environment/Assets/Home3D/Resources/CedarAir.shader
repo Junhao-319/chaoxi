@@ -10,7 +10,7 @@ Shader "Home/CedarAir" {
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
- float4 _GardenSky,_AirLight; TEXTURE2D(_GlenHeight); SAMPLER(sampler_GlenHeight); float _GlenBase;
+ float4 _GardenSky,_AirLight,_OrchardAir; TEXTURE2D(_GlenHeight); SAMPLER(sampler_GlenHeight); float _GlenBase;
  float3 _GardenSun; TEXTURE3D(_VaporField); SAMPLER(sampler_VaporField);
  float4 vert(float3 p:POSITION):SV_POSITION{return float4(p.xy*2,0,1);}
  half4 frag(float4 p:SV_POSITION):SV_Target{
@@ -25,12 +25,12 @@ Shader "Home/CedarAir" {
    // Integrate direct radiance and transmittance up to the first visible surface.
    float facing=saturate(dot(ray,_GardenSun));
    float forward=pow(facing,8);
-   float phase=.39+.58*facing*facing+2.06*forward+2.8*pow(facing,70);
+   float phase=.42+.53*facing*facing+1.76*forward+1.65*pow(facing,54);
    float gold=_GardenSky.y,cloud=_GardenSky.z;
    float visibilitySum=0, opticalDepth=0;
    float veil=0,litVeil=0;
    float dawn=1-smoothstep(7.15,9.25,_GardenSky.w);
-   float moisture=gold*(.41+.59*dawn)*(1-.74*cloud);
+   float moisture=max(gold*(.38+.62*dawn)*(1-.64*cloud),.30*_OrchardAir.z+.22*_OrchardAir.w);
    float2 drift=float2(.00163,.00074)*_Time.y;
    int n=(int)_AirLight.w;
    float stepSize=reach/n;
@@ -43,7 +43,7 @@ Shader "Home/CedarAir" {
      float interior=saturate(min(room.x,min(room.y,room.z))*2);
      float height=exp2(-.255*max(0,pos.y-2.2));
      float atWindow=1-smoothstep(.3,5.2,min(room.x,room.z));
-     float rho=height*(1+interior*(2.8+5.4*atWindow))*(1-.42*t/_AirLight.z);
+     float rho=height*(1+interior*(1.05+3.2*atWindow))*(1-.42*t/_AirLight.z);
      float lit=saturate((visibility-.125)*1.143);
      visibilitySum+=lit*rho;
      // Pool mist in open, low ground only. Stop at visible geometry.
@@ -69,17 +69,17 @@ Shader "Home/CedarAir" {
      }
      opticalDepth+=rho*(1-.78*interior);
    }
-   float3 key=lerp(float3(1,.818,.51),float3(1,.438,.154),gold);
+   float3 key=lerp(float3(1,.87,.67),float3(1,.61,.29),gold);key=lerp(key,float3(.81,.874,.96),.73*_OrchardAir.z+.38*_OrchardAir.w);
    float density=_AirLight.x*stepSize;
    float scatter=1-exp2(-visibilitySum*density);
-   float extinction=1-exp2(-opticalDepth*stepSize*(.009+.019*cloud+.014*gold));
-   float3 fill=lerp(float3(.325,.46,.68),float3(.395,.364,.438),gold);
+   float extinction=1-exp2(-opticalDepth*stepSize*(.0067+.014*cloud+.009*gold));
+   float3 fill=lerp(float3(.397,.482,.58),float3(.437,.398,.406),gold);fill=lerp(fill,float3(.54,.60,.65),.40*_OrchardAir.w);
    float shaft=smoothstep(.08,.72,visibilitySum/max(.001,opticalDepth))*(1-cloud);
-   float3 light=key*phase*scatter*(1-.88*cloud);
+   float3 light=key*phase*scatter*(1-.86*cloud)*(.13+.87*_GardenSky.x);
    light*=1+shaft*gold*.135*(1-_AirLight.y);
    fill=lerp(fill,float3(.259,.376,.514),.29*(1-gold)*smoothstep(9,27,reach));
    light+=fill*extinction*(.68+.14*cloud);
-   float mist=1-exp2(-veil*stepSize*.081*moisture);
+   float mist=1-exp2(-veil*stepSize*.067*moisture);
    float illumination=litVeil/max(.001,veil);
    float3 pearl=lerp(float3(.278,.32,.381),float3(.835,.617,.429),illumination*(.52+.46*facing));
    pearl+=key*illumination*forward*.26; light=lerp(light,pearl,mist);

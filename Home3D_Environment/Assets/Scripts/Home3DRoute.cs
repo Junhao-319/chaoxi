@@ -201,6 +201,38 @@ public sealed class Home3DRoute:MonoBehaviour {
                 ("m-entry-centered",new(-7.48f,4.12f,8.35f),new(-7.43f,3.98f,6.29f),45,1,0,12.5f),
                 ("m-entry-centered-night",new(-7.48f,4.12f,8.35f),new(-7.43f,3.98f,6.29f),45,1,0,22f)
             }).ToArray();
+
+              if(args.Contains("--sky-matrix31")){
+                  var rooms=new (string label,Vector3 at,Vector3 look,float lens)[]{
+                    ("living",new(-10.70f,4.16f,9.17f),new(-8.15f,3.32f,11.886f),68),
+                    ("entry",new(-5.82f,4.19f,8.10f),new(-8.10f,3.62f,6.53f),65),
+                    ("bed",new(-15.70f,4.27f,24.25f),new(-18.10f,3.31f,27.06f),66),
+                    ("study",new(-3.50f,4.14f,20.17f),new(-5.10f,3.40f,22.88f),64),
+                    ("dining",new(4.80f,4.13f,21.65f),new(6.583f,3.43f,23.658f),64),
+                    ("laundry",new(6.18f,4.16f,13.51f),new(11.10f,3.38f,14.31f),67),
+                    ("bath",new(-16.3f,4.17f,12.94f),new(-14.44f,3.7f,10.55f),68),
+                    ("terrace",new(5.53f,4.12f,10.05f),new(8.74f,3.51f,7.3f),66)
+                  };
+                  var views=new (string label,Vector3 at,Vector3 look,float lens)[]{
+                    ("sky",new(7,3.74f,-17),new(-9,18,3),75),
+                    ("shore",new(5.62f,3.13f,-7.59f),new(6.66f,1.67f,-2.396f),54),
+                    ("valley",new(-8.61f,12.53f,37.33f),new(-22.61f,16.13f,101),54),
+                    ("canopy",new(-13.85f,3.68f,-11.72f),new(-21.67f,6.74f,-7.73f),64),
+                    ("flower",new(-2.102f,2.983f,-7.46f),new(-3.17f,2.776f,-6.687f),49)
+                  };
+                  var houseStates=new (string label,int season,int weather,float time)[]{
+                    ("day",1,0,12.5f),("night",1,0,22),("rain",1,6,14.5f),("snow",3,7,14.5f)
+                  };
+                  var skyStates=new (string label,int season,int weather,float time)[]{
+                    ("sunrise",0,0,6.45f),("morning",0,3,8.4f),("day",1,0,12.5f),("sunset",2,0,17.54f),
+                    ("bluehour",2,0,18.6f),("moon",1,0,22),("overcast",2,4,13.5f),("storm",1,6,14.5f),("fog",0,5,7.8f),("snow",3,7,14.5f)
+                  };
+                  var list=new System.Collections.Generic.List<(string label,Vector3 at,Vector3 look,float lens,int season,int weather,float time)>();
+                  foreach(var r in rooms)foreach(var k in houseStates)list.Add(("r31-"+r.label+"-"+k.label,r.at,r.look,r.lens,k.season,k.weather,k.time));
+                  foreach(var r in views)foreach(var k in skyStates)list.Add(("r31-"+r.label+"-"+k.label,r.at,r.look,r.lens,k.season,k.weather,k.time));
+                  poses=list.ToArray();
+              }
+
             foreach(var v in poses){
                 if(args.Contains("--wetrooms")&&v.label is not ("bath" or "balcony" or "laundry" or "kitchen" or "kitchen-night" or "island" or "pond" or "entry"))continue;
                 if(v.label=="front-door-closed"){door.open=false;door.pivot.localRotation=Quaternion.identity;} else if(v.label=="front-door-open"){door.open=true;door.pivot.localRotation=Quaternion.Euler(0,-97f,0);}

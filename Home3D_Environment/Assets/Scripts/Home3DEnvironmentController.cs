@@ -172,6 +172,8 @@ public class Home3DEnvironmentController:MonoBehaviour {
     int season;
     float humidity,temperature,windSpeed,atmosphere;
     float hour,cloud,rain,snow,wet,cover,daylight,inside,probeDue;
+    Vector2 skyTravel31; int skyTravelFrame31=-1; bool filmClock31; float filmHour31;
+    public void SetFilmClock31(float clock){if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--sky-cycle-film")<0)throw new System.InvalidOperationException("Audit-only clock");filmClock31=true;filmHour31=Mathf.Repeat(clock,24);}
     Transform hours,minutes;
     Material village;
     ReflectionProbe hearth;
@@ -288,10 +290,10 @@ public class Home3DEnvironmentController:MonoBehaviour {
             l.transform.rotation=Quaternion.LookRotation(inward-Vector3.up*Mathf.Lerp(.36f,.66f,cloud));
             float distance=(l.transform.position-eye).sqrMagnitude;
             float fade=transform.position.y>24?1:1-Mathf.SmoothStep(0,1,(distance-100)/135);
-            float skyFill=(16.7f+54.3f*facing*facing*(1-cloud))*(1-.33f*cloud+.32f*cover-.123f*rain);
-            float moon=(.74f+.59f*cover)*(1-.73f*cloud);
+            float skyFill=(12.4f+31.6f*facing*facing*(1-cloud))*(1-.18f*cloud+.20f*cover-.08f*rain);
+            float moon=(.69f+.45f*cover)*(1-.57f*cloud);
             l.intensity=Mathf.Lerp(moon,skyFill,daylight)*fade;
-            l.color=Color.Lerp(new Color(.645f,.802f,1),sun.color,(.12f+.76f*facing)*(1-.68f*cloud));
+            l.color=Color.Lerp(new Color(.75f,.851f,.98f),sun.color,(.12f+.70f*facing)*(1-.61f*cloud));
             l.enabled=l.intensity>.015f;
             bool shadowed=distance<100&&(!balanced||l==first&&distance<83);
             l.shadows=shadowed?LightShadows.Soft:LightShadows.None;
@@ -314,13 +316,13 @@ public class Home3DEnvironmentController:MonoBehaviour {
                     Mathf.Lerp(Sample(u,v-1),Sample(u-1,v-1),x),y);
             }
             float density=.58f*Layer(4,10.27f)+.27f*Layer(9,19.43f)+.11f*Layer(20,29.8f)+.04f*Layer(48,55.71f);
-            byte transmission=(byte)Mathf.RoundToInt(255*Mathf.SmoothStep(1,.43f,(density-.35f)/.32f));
+            byte transmission=(byte)Mathf.RoundToInt(255*Mathf.SmoothStep(1,.64f,(density-.35f)/.32f));
             pixels[i]=new Color32(transmission,transmission,transmission,255);
         }
         cloudShadow=new Texture2D(n,n,TextureFormat.RGBA32,true,true){wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear};
         cloudShadow.SetPixels32(pixels);cloudShadow.Apply(true,true);
         sunlight=sun.GetUniversalAdditionalLightData();
-        sunlight.lightCookieSize=new Vector2(42,38);
+        sunlight.lightCookieSize=new Vector2(92,84);
         sun.cookie=cloudShadow;
     }
     void OnDestroy(){if(impactField)Destroy(impactField);foreach(var ps in new[]{weather,flakes,beads})if(ps){Destroy(ps.GetComponent<ParticleSystemRenderer>().sharedMaterial);Destroy(ps.gameObject);}foreach(var ink in signMaterials)if(ink)Destroy(ink);if(cloudShadow){if(sun&&sun.cookie==cloudShadow)sun.cookie=null;Destroy(cloudShadow);}if(airMat)Destroy(airMat);if(vapor){Destroy(vapor);if(lamp)Destroy(lamp);}if(wing)Destroy(wing);if(wingDye)Destroy(wingDye);foreach(var i in insects)if(i)Destroy(i.gameObject);if(cricket){Destroy(cricket.clip);Destroy(cricket.gameObject);}if(drip){Destroy(drip.clip);Destroy(drip.gameObject);}if(eaves){Destroy(eaves.GetComponent<Renderer>().sharedMaterial);Destroy(eaves.gameObject);}}
@@ -545,7 +547,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         var now=System.DateTime.Now;
         float target=mode==0?(float)now.TimeOfDay.TotalHours:mode==2?12.5f:mode==3?17.5f:22;
         float dt=Time.deltaTime*rate;
-        hour=Mathf.Repeat(Mathf.MoveTowardsAngle(hour*15,target*15,dt*48)/15,24);
+        hour=filmClock31?filmHour31:Mathf.Repeat(Mathf.MoveTowardsAngle(hour*15,target*15,dt*48)/15,24);
         int value=hour>=7&&hour<17?2:hour>=5.4f&&hour<19.2f?3:4;
         if(value!=phase){phase=value;manager.Lights(phase!=2);Room(phase!=2);}bool activeBugs=phase!=2&&season==1&&rain<.28f;if(activeBugs!=bugs){bugs=activeBugs;foreach(var ps in fireflies)if(ps){if(!activeBugs)ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);else ps.Play();}}
         float r=sky==1?.27f:sky==9?.59f:sky==8?.37f:sky==6||sky==10?1:0;
@@ -605,14 +607,16 @@ public class Home3DEnvironmentController:MonoBehaviour {
         daylight=Mathf.SmoothStep(0,1,(altitude+.18f)/.48f);
         float gold=Mathf.Exp(-Mathf.Pow(altitude*2.14f,2));
         if(airScreen){
-            float air=daylight*Mathf.Clamp01(altitude*10)*(1-cloud*.86f)*(1+.55f*inside*altitude);
+            float air=daylight*Mathf.Clamp01(altitude*10)*(1-cloud*.73f)*(1+.32f*inside*altitude)+(.17f*rain+.12f*snow)*daylight;
             airScreen.enabled=quality>0&&air>.012f&&transform.position.y<22;
-            Shader.SetGlobalVector("_AirLight",new Vector4(air*Mathf.Lerp(.019f,.035f,gold),inside,quality==1?29:38,quality==1?22:quality==2?30:42));
+            Shader.SetGlobalVector("_AirLight",new Vector4(air*Mathf.Lerp(.017f,.027f,gold),inside,quality==1?29:38,quality==1?22:quality==2?30:42));
         }
         float wind=.38f+cloud*.59f+.13f*Mathf.Sin(Time.time*.49f)+.14f*Mathf.PerlinNoise(Time.time*.2f,9.8f);
         windSpeed=wind;
         windBearing=.38f+.44f*Mathf.Sin(Time.time*.037f)+.24f*Mathf.Sin(Time.time*.079f);
         Shader.SetGlobalVector("_OrchardAir",new Vector4(Mathf.Cos(windBearing),Mathf.Sin(windBearing),rain,snow));
+        if(Application.isPlaying&&skyTravelFrame31!=Time.frameCount){skyTravelFrame31=Time.frameCount;skyTravel31+=new Vector2(Mathf.Cos(windBearing),Mathf.Sin(windBearing))*Time.deltaTime*Mathf.Lerp(.00072f,.00186f,cloud); }
+        Shader.SetGlobalVector("_SkyTravel31",new Vector4(skyTravel31.x,skyTravel31.y,0,0));
         float annual=Mathf.Sin(seasonBlend*Mathf.PI*.5f);
         temperature=13+13*annual+daylight*5-3*cloud;
         climateTemperature=Mathf.MoveTowards(climateTemperature,Mathf.Lerp(temperature,-3,Mathf.Clamp01(snow*4)),Time.deltaTime*rate*1.8f);temperature=climateTemperature;
@@ -641,14 +645,14 @@ public class Home3DEnvironmentController:MonoBehaviour {
         float snowKey=daylight*Mathf.Clamp01(snow*1.28f)*(1-.67f*rain);
         var softDir=(-sun.transform.forward+new Vector3(-.43f,.31f,.37f)).normalized;
         Shader.SetGlobalVector("_CloudWindow",new Vector4(softDir.x,softDir.y,softDir.z,showerKey));
-        sun.color=Color.Lerp(new Color(.69f,.76f,.91f),Color.Lerp(new Color(1,.892f,.716f),new Color(1,.634f,.356f),gold),daylight);
+        sun.color=Color.Lerp(new Color(.69f,.76f,.91f),Color.Lerp(new Color(1,.938f,.845f),new Color(1,.704f,.448f),gold),daylight);
         sun.shadowStrength=Mathf.Lerp(.949f,.424f,cloud*cloud)*(1-.19f*showerKey-.095f*snowKey);
         if(cloudShadow){
-            sunlight.lightCookieOffset=new Vector2(.23f,.084f)*(Time.time*(.49f+.81f*cloud));
+            var drift31=new Vector3(skyTravel31.x,0,skyTravel31.y)*96f;sunlight.lightCookieOffset=new Vector2(Vector3.Dot(drift31,sun.transform.right),Vector3.Dot(drift31,sun.transform.up));
         }
-        sun.color=Color.Lerp(sun.color,new Color(.824f,.9f,1),cloud*cloud*.81f);
-        sun.intensity=Mathf.Lerp(.365f,6.72f+2.48f*gold+.68f*noon,daylight)*(1-.924f*cloud*cloud)*(1-.21f*cloud)*(1-.24f*cloud*Mathf.PerlinNoise(Time.time*.038f,7.3f))*(1-Mathf.Exp(-altitude*altitude*340));
-        sun.color=Color.Lerp(sun.color,new Color(.956f,.949f,.913f),.68f*showerKey+.35f*snowKey);
+        sun.color=Color.Lerp(sun.color,new Color(.897f,.93f,.973f),cloud*cloud*.79f);
+        sun.intensity=Mathf.Lerp(.365f,5.68f+1.62f*gold+.47f*noon,daylight)*(1-.882f*cloud*cloud)*(1-.21f*cloud)*(1-.24f*cloud*Mathf.PerlinNoise(Time.time*.038f,7.3f))*(1-Mathf.Exp(-altitude*altitude*340));
+        sun.color=Color.Lerp(sun.color,new Color(.973f,.965f,.948f),.68f*showerKey+.35f*snowKey);
         sun.intensity*=1+.26f*showerKey+.19f*snowKey;
         if(village)village.SetColor("_EmissionColor",new Color(3.2f,1.42f,.52f)*(1-daylight));
         RenderSettings.skybox.SetFloat("_Exposure",Mathf.Lerp(.12f,.85f,daylight));
@@ -656,12 +660,12 @@ public class Home3DEnvironmentController:MonoBehaviour {
         float targetFog=sky==5?.026f:dawn+.011f*snow+.0028f*rain;
         atmosphere=rate==0?targetFog:Mathf.MoveTowards(atmosphere,targetFog,Time.deltaTime*.004f);
         Shader.SetGlobalFloat("_ValleyFog",Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.012f,.026f,atmosphere)));
-        RenderSettings.fogDensity=(.0069f+.009f*cloud+.005f*rain+atmosphere+.007f*gold)*(1-.68f*inside)*(1-.25f*showerKey-.12f*snowKey);
+        RenderSettings.fogDensity=(.0058f+.0085f*cloud+.0042f*rain+atmosphere+.005f*gold)*(1-.68f*inside)*(1-.25f*showerKey-.12f*snowKey);
         // Share the cloud base radiance with the ridge, forest and URP fog.
         float shower=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.36f,.935f,cloud))*Mathf.Sqrt(Mathf.Clamp01(rain))*(1-.87f*snow);
-        var rainAir=Color.Lerp(new Color(.009f,.016f,.029f),new Color(.087f,.113f,.151f),daylight);
+        var rainAir=Color.Lerp(new Color(.009f,.016f,.029f),new Color(.126f,.151f,.176f),daylight);
         rainAir=Color.Lerp(rainAir,new Color(.148f,.124f,.141f),gold*daylight*.61f);
-        rainAir=Color.Lerp(rainAir,new Color(.121f,.138f,.148f),.67f*showerKey);
+        rainAir=Color.Lerp(rainAir,new Color(.159f,.171f,.177f),.62f*showerKey);
         Shader.SetGlobalVector("_RainAir",new Vector4(rainAir.r,rainAir.g,rainAir.b,shower));
         var fairFog=Color.Lerp(new Color(.135f,.18f,.31f),Color.Lerp(new Color(.609f,.729f,.84f),new Color(.895f,.591f,.396f),gold),daylight);
         // Snow scatters the available sky light: keep dusk warm at the horizon
@@ -670,12 +674,14 @@ public class Home3DEnvironmentController:MonoBehaviour {
         var snowAir=Color.Lerp(new Color(.109f,.15f,.229f),Color.Lerp(new Color(.71f,.767f,.829f),new Color(.817f,.702f,.652f),gold*.59f),daylight);
         RenderSettings.fogColor=Color.Lerp(Color.Lerp(fairFog,rainAir.gamma,shower),snowAir,veil);
         RenderSettings.ambientMode=AmbientMode.Trilight;
-        var ambient=Color.Lerp(new Color(.176f,.243f,.369f),Color.Lerp(new Color(.448f,.557f,.716f),new Color(.527f,.591f,.678f),cloud),daylight);
+        var ambient=Color.Lerp(new Color(.176f,.243f,.369f),Color.Lerp(new Color(.465f,.567f,.705f),new Color(.552f,.604f,.662f),cloud),daylight);
         warmth=Mathf.MoveTowards(warmth,room?1:0,Time.deltaTime*.86f);
+        float nearbyLamp=0,nearbyWeight=0;
         foreach(var f in fixtures){
             float dist=transform.position.y>24?95:(f.light.transform.position-transform.position).sqrMagnitude;
             float fade=balanced?1-Mathf.SmoothStep(0,1,(dist-123f)/167f):1;
             float device=manager&&manager.living?manager.living.Brightness(f.light,warmth):warmth;
+            float bounceWeight=1-Mathf.SmoothStep(0,1,(dist-4)/48);nearbyLamp+=Mathf.Clamp01(device)*bounceWeight;nearbyWeight+=bounceWeight;
             f.light.intensity=f.power*Mathf.SmoothStep(0,1,device)*fade*(f.light.type==LightType.Spot?.71f:1.117f);
             f.light.enabled=device>.001f&&fade>0;
             if(f.light.type==LightType.Spot&&f.light.transform.root.name=="Overhead fixtures")
@@ -684,7 +690,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         
         WindowLight();
         Shader.SetGlobalVector("_InteriorFlux",new Vector4(daylight*(1-.23f*cloud+.25f*cover),warmth,Mathf.Clamp01(.19f+gold*.81f)*(1-.75f*cloud),cover));
-        var indirect=new Color(1,.864f,.695f)*(.177f*warmth+.088f*daylight);
+        float lampGlow=inside*Mathf.Clamp01(nearbyLamp/Mathf.Max(1,nearbyWeight));var indirect=new Color(1,.90f,.78f)*(.118f*lampGlow+.081f*daylight);
         RenderSettings.ambientSkyColor=ambient*(1+.077f*gold+.086f*veil*daylight+.09f*showerKey+.05f*snowKey);
         RenderSettings.ambientEquatorColor=ambient*(.806f-.107f*showerKey-.064f*snowKey)+indirect*(.91f+.34f*noon);
         RenderSettings.ambientGroundColor=ambient*Color.Lerp(new Color(.49f,.454f,.412f),new Color(.81f,.896f,.974f),cover)*(1-.12f*showerKey-.057f*snowKey)+indirect;
@@ -697,7 +703,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
             tint.shadows.Override(Color.Lerp(new Color(.477f,.498f,.529f),new Color(.451f,.483f,.561f),honey));
             tint.highlights.Override(Color.Lerp(new Color(.544f,.509f,.476f),new Color(.581f,.508f,.456f),honey));
         }
-        if(volume.profile.TryGet<ColorAdjustments>(out var color))color.postExposure.Override(.11f-.59f*daylight+inside*(1.196f+.041f*warmth)+gold*.24f+cloud*.34f-.115f*rain-.155f*cover);
+        if(volume.profile.TryGet<ColorAdjustments>(out var color))color.postExposure.Override(.11f-.59f*daylight+inside*(Mathf.Lerp(1.15f,.97f+.105f*cloud,daylight)+.035f*lampGlow)+gold*.24f+cloud*.34f-.115f*rain-.155f*cover);
     }
     public void Cycle(){automatic=false;Forecast((sky+1)%WeatherNames.Length);}
 
