@@ -1,0 +1,92 @@
+Shader "Home/CedarAir" {
+ SubShader { Tags {"Queue"="Transparent-39" "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent"}
+ Pass {
+ Blend One OneMinusSrcAlpha ZWrite Off ZTest Always Cull Off
+ HLSLPROGRAM
+ #pragma target 4.5
+ #pragma vertex vert
+ #pragma fragment frag
+ #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+ #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+ #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+ #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+ float4 _GardenSky,_AirLight; TEXTURE2D(_GlenHeight); SAMPLER(sampler_GlenHeight); float _GlenBase;
+ float3 _GardenSun; TEXTURE3D(_VaporField); SAMPLER(sampler_VaporField);
+ float4 vert(float3 p:POSITION):SV_POSITION{return float4(p.xy*2,0,1);}
+ half4 frag(float4 p:SV_POSITION):SV_Target{
+   float2 uv=p.xy/_ScaledScreenParams.xy;
+   float depth=SampleSceneDepth(uv);
+   float3 eye=_WorldSpaceCameraPos;
+   float3 ray=ComputeWorldSpacePosition(uv,depth,UNITY_MATRIX_I_VP)-eye;
+   float len=length(ray);
+   ray/=max(.001,len);
+   float reach=min(len,_AirLight.z);
+   float jitter=frac(52.982*frac(dot(p.xy,float2(.06711056,.00583715))));
+   // Integrate direct radiance and transmittance up to the first visible surface.
+   float facing=saturate(dot(ray,_GardenSun));
+   float forward=pow(facing,8);
+   float phase=.39+.58*facing*facing+2.06*forward+2.8*pow(facing,70);
+   float gold=_GardenSky.y,cloud=_GardenSky.z;
+   float visibilitySum=0, opticalDepth=0;
+   float veil=0,litVeil=0;
+   float dawn=1-smoothstep(7.15,9.25,_GardenSky.w);
+   float moisture=gold*(.41+.59*dawn)*(1-.74*cloud);
+   float2 drift=float2(.00163,.00074)*_Time.y;
+   int n=(int)_AirLight.w;
+   float stepSize=reach/n;
+   [loop]for(int k=0;k<n;k++){
+     float t=(k+.5+.66*(jitter-.5))*stepSize;
+     float3 pos=eye+ray*t;
+     float4 sc=TransformWorldToShadowCoord(pos);
+     float visibility=MainLightRealtimeShadow(sc);
+     float3 room=min(pos-float3(-22,2.5,6.2),float3(12,6.9,28.5)-pos);
+     float interior=saturate(min(room.x,min(room.y,room.z))*2);
+     float height=exp2(-.255*max(0,pos.y-2.2));
+     float atWindow=1-smoothstep(.3,5.2,min(room.x,room.z));
+     float rho=height*(1+interior*(2.8+5.4*atWindow))*(1-.42*t/_AirLight.z);
+     float lit=saturate((visibility-.125)*1.143);
+     visibilitySum+=lit*rho;
+     // Pool mist in open, low ground only. Stop at visible geometry.
+     if(moisture>.018 && pos.y<5.7 && interior<.99){
+         float2 bank=(pos.xz-float2(5,-4))*float2(.116,.178);
+         float water=exp2(-dot(bank,bank));
+         float3 broad=float3(pos.xz*.024+drift,pos.y*.064);
+         float plume=SAMPLE_TEXTURE3D_LOD(_VaporField,sampler_VaporField,broad,0).r;
+         float curl=SAMPLE_TEXTURE3D_LOD(_VaporField,sampler_VaporField,broad*2.63+float3(.317-drift.x,.154,.271),0).r;
+         float terrainY=SAMPLE_TEXTURE2D_LOD(_GlenHeight,sampler_GlenHeight,pos.xz/160+.5,0).r+_GlenBase;
+         float floorY=max(terrainY,1.86*water);
+         float clearance=pos.y-floorY;
+         float eddy=SAMPLE_TEXTURE3D_LOD(_VaporField,sampler_VaporField,broad*5.71+float3(-drift.y,.15+plume*.065,drift.x),0).r;
+         float field=.62*plume+.27*curl+.11*eddy;
+         float pockets=smoothstep(.26,.64,field);
+         float h=max(0,clearance-.12-.37*pockets);
+         float pool=exp2(-h*(1.7+.71*(1-field)))*(.064+.86*pockets)*(.34+.94*water);
+         float stream=exp2(-7.3*pow(abs(clearance-.38-.84*curl),2))*smoothstep(.37,.72,eddy+.26*(plume-.45));
+         float layer=(pool+.22*stream)*smoothstep(2.7,8,t)*(1-interior);
+         layer*=smoothstep(-.15,.11,clearance)*(1-smoothstep(4.2,5.7,pos.y));
+         float weight=layer*exp2(-.023*veil*stepSize);
+         veil+=weight;litVeil+=weight*lit;
+     }
+     opticalDepth+=rho*(1-.78*interior);
+   }
+   float3 key=lerp(float3(1,.818,.51),float3(1,.438,.154),gold);
+   float density=_AirLight.x*stepSize;
+   float scatter=1-exp2(-visibilitySum*density);
+   float extinction=1-exp2(-opticalDepth*stepSize*(.009+.019*cloud+.014*gold));
+   float3 fill=lerp(float3(.325,.46,.68),float3(.395,.364,.438),gold);
+   float shaft=smoothstep(.08,.72,visibilitySum/max(.001,opticalDepth))*(1-cloud);
+   float3 light=key*phase*scatter*(1-.88*cloud);
+   light*=1+shaft*gold*.135*(1-_AirLight.y);
+   fill=lerp(fill,float3(.259,.376,.514),.29*(1-gold)*smoothstep(9,27,reach));
+   light+=fill*extinction*(.68+.14*cloud);
+   float mist=1-exp2(-veil*stepSize*.081*moisture);
+   float illumination=litVeil/max(.001,veil);
+   float3 pearl=lerp(float3(.278,.32,.381),float3(.835,.617,.429),illumination*(.52+.46*facing));
+   pearl+=key*illumination*forward*.26; light=lerp(light,pearl,mist);
+   extinction+=mist*(1-extinction);
+   return half4(light,extinction);
+ }
+ ENDHLSL
+ }
+ }
+}

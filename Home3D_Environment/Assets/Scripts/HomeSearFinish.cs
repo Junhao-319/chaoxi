@@ -1,0 +1,11 @@
+using UnityEngine;using System.Linq;using System.Collections.Generic;
+public sealed class HomeSearFinish:MonoBehaviour{
+ float lastA=-2,lastB=-2;Mesh fish;Color[] raw;Renderer[] food;Transform stripes;List<(Transform part,int side,int band)> marks=new();Material mark;MaterialPropertyBlock block;
+ public void Paint(float a,float b,string type,HomeFieldStation f){if(Mathf.Abs(a-lastA)<.013f&&Mathf.Abs(b-lastB)<.013f)return;lastA=a;lastB=b;if(a<.001f&&b<.001f&&!stripes)return;
+ if(!stripes){food=GetComponentsInChildren<MeshRenderer>(true).Where(r=>r.enabled).Cast<Renderer>().ToArray();var fm=GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(x=>x.sharedMesh&&x.sharedMesh.name.StartsWith("Pond crucian"));if(fm){fish=fm.sharedMesh;raw=fish.colors;}stripes=HomeLivingRoom.Node("Actual grid contact",transform);block=new MaterialPropertyBlock();mark=HomeLivingRoom.Finish(new Color(.21f,.089f,.041f),.2f);bool aquatic=fish!=null;float height=aquatic?.034f:.039f,depth=aquatic?.087f:type=="胡萝卜"?.062f:.039f,width=aquatic?.030f:.039f;
+ for(int k=0;k<2;k++)for(int j=-2;j<=2;j++){float z=j*depth*.32f;float ww=width*.78f*Mathf.Sqrt(Mathf.Max(.05f,1-z*z/(depth*depth)));for(int i=0;i<5;i++){Vector3 Pt(float x){float off=height*Mathf.Sqrt(Mathf.Max(.01f,1-x*x/(width*width)-z*z/(depth*depth)));return new Vector3(x,(aquatic?0:height)+(k==0?-1:1)*(off+.0006f),z);}var p=Pt(Mathf.Lerp(-ww,ww,i/5f));var q=Pt(Mathf.Lerp(-ww,ww,(i+1)/5f));var r=f.Rod("Sear on "+k,stripes,p,q,.0016f+j%2*.00016f,mark);marks.Add((r,k,j));}}}
+ float brown=Mathf.Clamp01((a+b)*.38f);foreach(var r in food){if(!r||!r.sharedMaterial||!r.sharedMaterial.HasProperty("_BaseColor"))continue;Color bc=r.sharedMaterial.GetColor("_BaseColor");r.GetPropertyBlock(block);block.SetColor("_BaseColor",Color.Lerp(bc,new Color(.38f,.145f,.048f),brown*.71f));r.SetPropertyBlock(block);}
+ if(fish&&raw!=null&&raw.Length>0){var verts=fish.vertices;var c=new Color[raw.Length];for(int i=0;i<c.Length;i++){float surface=verts[i].x<0?a:b;c[i]=Color.Lerp(raw[i],new Color(.48f,.26f,.13f),Mathf.Clamp01(surface*.64f));if(surface>1.04f)c[i]=Color.Lerp(c[i],new Color(.12f,.075f,.05f),(surface-1.04f)*1.5f);}fish.SetColors(c);}
+ foreach(var x in marks)x.part.gameObject.SetActive((x.side==0?a:b)>.29f+.065f*Mathf.Abs(x.band));}
+ void OnDestroy(){if(mark)Destroy(mark);}
+}

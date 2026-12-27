@@ -1,0 +1,10 @@
+/Library/
+/Logs/
+/Temp/
+/Builds/
+/Recordings/
+/UserSettings/
+/OfflineUPM/
+*.log
+*.csproj
+*.slnx
