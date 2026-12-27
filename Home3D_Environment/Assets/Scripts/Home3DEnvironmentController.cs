@@ -341,6 +341,49 @@ public class Home3DEnvironmentController:MonoBehaviour {
         }
         Debug.Log("HOME_SIGNS "+signMaterials.Count);
     }
+
+    HomeClimateArchive31 climateArchive31;float climateSaveAt31;
+    public bool ClimateArchiveLocked31=>climateArchive31!=null&&climateArchive31.Locked;
+    public HomeClimateArchive31.State ClimateSnapshot31(){
+        if(!pack)throw new System.InvalidOperationException("Climate pack not ready");
+        var data=new HomeClimateArchive31.State{present=true,forecast=sky,season=season,mode=mode,automatic=automatic,
+         hour=hour,seasonBlend=seasonBlend,cloud=cloud,rain=rain,snow=snow,wet=wet,shadeWet=shadeWet,cover=cover,eave=eaveWater,
+         temperature=climateTemperature,air=atmosphere,windX=skyTravel31.x,windZ=skyTravel31.y,cloudVelocity=cloudVelocity,
+         rainVelocity=rainVelocity,snowVelocity=snowVelocity,weatherDelay=Mathf.Clamp(nextWeather-Time.time,0,320)};
+        pack.CaptureClimate31(data);return data;
+    }
+    bool SaveClimate31(){
+        if(climateArchive31==null||climateArchive31.Locked||!pack)return false;
+        return climateArchive31.Save(ClimateSnapshot31());
+    }
+    public bool AuditSaveClimate31(){
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--climate-state31")<0)throw new System.InvalidOperationException("Climate audit only");
+        return SaveClimate31();
+    }
+    public HomeClimateArchive31.State AuditLoadedClimate31(){
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--climate-state31")<0)throw new System.InvalidOperationException("Climate audit only");
+        return climateArchive31?.Data;
+    }
+    void RestoreClimate31(HomeClimateArchive31.State data){
+        if(!HomeClimateArchive31.State.Valid(data))return;
+        sky=data.forecast;season=data.season;mode=data.mode;automatic=data.automatic;nextWeather=Time.time+data.weatherDelay;
+        hour=data.hour;seasonBlend=data.seasonBlend;cloud=data.cloud;rain=data.rain;snow=data.snow;wet=data.wet;shadeWet=data.shadeWet;
+        cover=data.cover;eaveWater=data.eave;climateTemperature=temperature=data.temperature;atmosphere=data.air;
+        skyTravel31=new Vector2(data.windX,data.windZ);cloudVelocity=data.cloudVelocity;rainVelocity=data.rainVelocity;snowVelocity=data.snowVelocity;
+        pack.RestoreClimate31(data);
+        phase=hour>=7&&hour<17?2:hour>=5.4f&&hour<19.2f?3:4;
+        if(manager)manager.Lights(phase!=2);Room(phase!=2);
+    }
+    void OpenClimate31(){
+        climateArchive31=HomeClimateArchive31.Open();
+        if(climateArchive31==null)return;
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--climate-reload31")>=0)rate=0;
+        if(climateArchive31.Data.present){RestoreClimate31(climateArchive31.Data);Debug.Log("CLIMATE_RESTORED31 snow="+SnowDepth.ToString("F4")+" wet="+wet.ToString("F4"));}
+        climateSaveAt31=Time.unscaledTime+45;
+    }
+    void OnApplicationPause(bool paused){if(paused)SaveClimate31();}
+    void OnApplicationQuit(){SaveClimate31();}
+
     void Start(){
         PlaceSigns();
         BuildCloudShadow();
@@ -372,7 +415,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         roomTail.reverbPreset=AudioReverbPreset.User;roomTail.dryLevel=0;roomTail.room=-7500;
         bird=Ambience("Finch",new Vector3(-12,6,5),2);
         outsideFilter=bird.gameObject.AddComponent<AudioLowPassFilter>();
-        seasonBlend=season;pack=gameObject.AddComponent<Home3DSnowpack>();Rain();OrchardStart();
+        seasonBlend=season;pack=gameObject.AddComponent<Home3DSnowpack>();Rain();OrchardStart();OpenClimate31();
         var fabric=lamp.GetTexture("_BaseMap");
         lamp.shader=Resources.Load<Shader>("HomeLinen");
         lamp.SetTexture("_BaseMap",fabric);
@@ -400,6 +443,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         }
         SetPrecipitation(false);
         pack.Step(Time.deltaTime*rate,snow,rain,temperature,daylight,cover);
+        if(climateArchive31!=null&&Time.unscaledTime>=climateSaveAt31){climateSaveAt31=Time.unscaledTime+45;SaveClimate31();}
     }
     public static bool Sheltered(Vector3 p){
         if(HomeCampCanvas.Covered(p)||HomeRabbitGarden.Covers(p)||HomeSeedhouse.Covers(p)||HomeOrchardLoft.Covers(p))return true;
@@ -615,7 +659,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         windSpeed=wind;
         windBearing=.38f+.44f*Mathf.Sin(Time.time*.037f)+.24f*Mathf.Sin(Time.time*.079f);
         Shader.SetGlobalVector("_OrchardAir",new Vector4(Mathf.Cos(windBearing),Mathf.Sin(windBearing),rain,snow));
-        if(Application.isPlaying&&skyTravelFrame31!=Time.frameCount){skyTravelFrame31=Time.frameCount;skyTravel31+=new Vector2(Mathf.Cos(windBearing),Mathf.Sin(windBearing))*Time.deltaTime*Mathf.Lerp(.00072f,.00186f,cloud); }
+        if(Application.isPlaying&&skyTravelFrame31!=Time.frameCount&&(rate!=0||climateArchive31==null)){skyTravelFrame31=Time.frameCount;skyTravel31+=new Vector2(Mathf.Cos(windBearing),Mathf.Sin(windBearing))*Time.deltaTime*Mathf.Lerp(.00072f,.00186f,cloud); }
         Shader.SetGlobalVector("_SkyTravel31",new Vector4(skyTravel31.x,skyTravel31.y,0,0));
         float annual=Mathf.Sin(seasonBlend*Mathf.PI*.5f);
         temperature=13+13*annual+daylight*5-3*cloud;
@@ -658,7 +702,7 @@ public class Home3DEnvironmentController:MonoBehaviour {
         RenderSettings.skybox.SetFloat("_Exposure",Mathf.Lerp(.12f,.85f,daylight));
         float dawn=Mathf.Exp(-Mathf.Pow((hour-6.58f)/1.14f,2))*(.003f+.006f*Mathf.Clamp01(1-Mathf.Min(seasonBlend,4-seasonBlend)));
         float targetFog=sky==5?.026f:dawn+.011f*snow+.0028f*rain;
-        atmosphere=rate==0?targetFog:Mathf.MoveTowards(atmosphere,targetFog,Time.deltaTime*.004f);
+        atmosphere=rate==0?(climateArchive31!=null?atmosphere:targetFog):Mathf.MoveTowards(atmosphere,targetFog,Time.deltaTime*.004f);
         Shader.SetGlobalFloat("_ValleyFog",Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.012f,.026f,atmosphere)));
         RenderSettings.fogDensity=(.0058f+.0085f*cloud+.0042f*rain+atmosphere+.005f*gold)*(1-.68f*inside)*(1-.25f*showerKey-.12f*snowKey);
         // Share the cloud base radiance with the ridge, forest and URP fog.

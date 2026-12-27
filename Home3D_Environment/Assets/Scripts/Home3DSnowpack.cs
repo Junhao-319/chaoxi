@@ -80,5 +80,19 @@ public sealed class Home3DSnowpack:MonoBehaviour {
         }
         previous=mass;Upload();
     }
+
+    // Exact 16-bit local snow cells (sub-3 micrometre equivalent depth). This
+    // preserves footprints and collected depressions across an actual process restart.
+    public void CaptureClimate31(HomeClimateArchive31.State s){
+        var bytes=new byte[N*N*2];for(int k=0;k<depth.Length;k++){ushort v=(ushort)RoundToInt(Clamp01(depth[k])*65535);bytes[k*2]=(byte)(v&255);bytes[k*2+1]=(byte)(v>>8);}
+        s.drifts=System.Convert.ToBase64String(bytes);s.footprints=(Vector4[])prints.Clone();s.tail=tail;s.trackCount=trackLimit;s.pendingStep=elapsed;s.previousMass=previous;
+    }
+    public void RestoreClimate31(HomeClimateArchive31.State s){
+        if(!HomeClimateArchive31.State.Valid(s))throw new System.InvalidOperationException("Invalid climate depth map");
+        byte[] bytes=System.Convert.FromBase64String(s.drifts);for(int k=0;k<depth.Length;k++){depth[k]=(bytes[k*2]+bytes[k*2+1]*256)/65535f;map[k]=(byte)RoundToInt(depth[k]*255);}
+        System.Array.Copy(s.footprints,prints,64);tail=s.tail;trackLimit=s.trackCount;previous=s.previousMass;elapsed=s.pendingStep;last=transform.position;
+        Shader.SetGlobalInt("_SnowTrackCount",trackLimit);Upload();
+    }
+
     void OnDestroy(){if(data)Destroy(data);if(ground)Destroy(ground);}
 }
